@@ -112,6 +112,9 @@ struct WattHelperMain {
         } catch {
             // An absent or invalid protected record never permits a privileged listener.
             fputs("WattHelper: validated trust configuration required\n", stderr)
+            #if DEBUG
+            fputs("WattHelper: \(error)\n", stderr)
+            #endif
             exit(78)
         }
     }
@@ -124,7 +127,7 @@ struct WattHelperMain {
         let supplied = URL(fileURLWithPath: recordPath)
         let resolved = supplied.resolvingSymlinksInPath()
         guard supplied.isFileURL, recordPath.hasPrefix("/"), !recordPath.contains("\0"),
-              resolved.path == supplied.standardizedFileURL.path,
+              resolved.path == recordPath || resolved.path == supplied.path,
               resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
         var info = stat()
         guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
@@ -136,11 +139,13 @@ struct WattHelperMain {
         let record = try ProtectedHelperRecord.read(at: resolved, requiredOwner: geteuid())
         var code: SecCode?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { throw ProtectedTrustError.invalidCode }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { throw ProtectedTrustError.invalidCode }
         var requirement: SecRequirement?
         let policy = HelperTrustPolicy.protectedInstallation(record)
         guard SecRequirementCreateWithString(try policy.helperRequirement as CFString, [], &requirement) == errSecSuccess,
               let requirement,
-              SecCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
+              SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
             throw ProtectedTrustError.invalidCode
         }
         let listener = NSXPCListener.anonymous()
