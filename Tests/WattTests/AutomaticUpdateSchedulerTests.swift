@@ -394,6 +394,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         let scheduler = EnergyAwareUpdateScheduler(waiting: waiting, activities: activities)
         var runs = 0
         let id = scheduler.schedule(after: 30) { runs += 1 }
+        await wait { waiting.requests.count == 1 }
         XCTAssertEqual(waiting.requests.count, 1)
         XCTAssertEqual(waiting.requests[0].delay, 30, accuracy: 0.001)
         XCTAssertEqual(waiting.requests[0].tolerance, 3, accuracy: 0.001)
@@ -404,8 +405,9 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertEqual(runs, 0)
 
         let again = scheduler.schedule(after: 30) { runs += 1 }
+        await wait { waiting.requests.count == 2 }
         waiting.resume()
-        await settle()
+        await wait { runs == 1 }
         XCTAssertEqual(runs, 1)
         XCTAssertNotEqual(again, id)
     }
