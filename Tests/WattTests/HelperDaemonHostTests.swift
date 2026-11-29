@@ -66,12 +66,31 @@ final class HelperDaemonHostTests: XCTestCase {
         let recordURL = directory.appendingPathComponent("helper-trust.json")
         try JSONEncoder().encode(record).write(to: recordURL)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: recordURL.path)
-        let endpointURL = directory.appendingPathComponent("endpoint")
+
+        let ping = HelperRequest(command: .ping, generation: UUID())
+        let pingReply = try ask(ping, helperURL: helperURL, recordURL: recordURL, directory: directory)
+        XCTAssertEqual(pingReply.status, .ready)
+        XCTAssertNil(pingReply.capture)
+        XCTAssertEqual(pingReply.build, HelperIdentity.build)
+        XCTAssertEqual(pingReply.requestID, ping.id)
+
+        let unbound = HelperRequest(command: .prepareUpdate, generation: UUID())
+        let unboundReply = try ask(unbound, helperURL: helperURL, recordURL: recordURL, directory: directory)
+        XCTAssertEqual(unboundReply.status, .unavailable)
+        XCTAssertNil(unboundReply.capture)
+        XCTAssertEqual(unboundReply.requestID, unbound.id)
+    }
+
+    private func ask(_ request: HelperRequest, helperURL: URL, recordURL: URL, directory: URL) throws -> HelperReply {
+        let requestURL = directory.appendingPathComponent("request-\(request.id.uuidString)")
+        let replyURL = directory.appendingPathComponent("reply-\(request.id.uuidString)")
+        try HelperWire.encode(request).write(to: requestURL)
         let process = Process()
         process.executableURL = helperURL
         var environment = ProcessInfo.processInfo.environment
         environment["WATT_HELPER_TEST_RECORD"] = recordURL.path
-        environment["WATT_HELPER_TEST_ENDPOINT"] = endpointURL.path
+        environment["WATT_HELPER_TEST_REQUEST"] = requestURL.path
+        environment["WATT_HELPER_TEST_REPLY"] = replyURL.path
         if let profile = environment["LLVM_PROFILE_FILE"], !profile.isEmpty {
             let expanded = profile
                 .replacingOccurrences(of: "%p", with: "helper")
@@ -86,66 +105,17 @@ final class HelperDaemonHostTests: XCTestCase {
         process.standardError = error
         process.standardOutput = Pipe()
         try process.run()
-        defer {
-            if process.isRunning { process.terminate() }
-        }
         let deadline = Date().addingTimeInterval(5)
-        while !FileManager.default.fileExists(atPath: endpointURL.path) && process.isRunning && Date() < deadline {
+        while process.isRunning && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
-        if !FileManager.default.fileExists(atPath: endpointURL.path) {
-            let stderr = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            XCTFail("helper did not publish an endpoint: \(stderr)")
-            return
+        if process.isRunning {
+            process.terminate()
+            XCTFail("helper did not answer \(request.command)")
+            throw ProtectedTrustError.invalidCode
         }
-        let endpointData = try Data(contentsOf: endpointURL)
-        let endpoint = try XCTUnwrap(try NSKeyedUnarchiver.unarchivedObject(ofClass: NSXPCListenerEndpoint.self, from: endpointData))
-        let connection = NSXPCConnection(listenerEndpoint: endpoint)
-        connection.remoteObjectInterface = NSXPCInterface(with: WattHelperXPC.self)
-        let helperRequirement = try ExactCodeIdentity.requirement(hashes: record.helperHashes, identifier: HelperIdentity.helperIdentifier)
-        connection.setCodeSigningRequirement(helperRequirement)
-        connection.resume()
-        defer { connection.invalidate() }
-
-        let ping = HelperRequest(command: .ping, generation: UUID())
-        let pingReply = try exchange(ping, over: connection)
-        XCTAssertEqual(pingReply.status, .ready)
-        XCTAssertNil(pingReply.capture)
-        XCTAssertEqual(pingReply.build, HelperIdentity.build)
-        XCTAssertEqual(pingReply.requestID, ping.id)
-
-        let unbound = HelperRequest(command: .prepareUpdate, generation: UUID())
-        let unboundReply = try exchange(unbound, over: connection)
-        XCTAssertEqual(unboundReply.status, .unavailable)
-        XCTAssertNil(unboundReply.capture)
-        XCTAssertEqual(unboundReply.requestID, unbound.id)
-    }
-
-    private func exchange(_ request: HelperRequest, over connection: NSXPCConnection) throws -> HelperReply {
-        let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-            XCTFail("helper connection failed: \(error.localizedDescription)")
-        } as? WattHelperXPC
-        let service = try XCTUnwrap(proxy)
-        let data = try HelperWire.encode(request)
-        let box = ReplyBox()
-        service.exchange(data) { box.finish($0) }
-        let replyData = box.wait(timeout: 3)
-        return try HelperWire.decodeReply(replyData, for: request)
-    }
-}
-
-private final class ReplyBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private var data = Data()
-
-    func finish(_ data: Data) {
-        lock.withLock { self.data = data }
-        semaphore.signal()
-    }
-
-    func wait(timeout: TimeInterval) -> Data {
-        _ = semaphore.wait(timeout: .now() + timeout)
-        return lock.withLock { data }
+        let stderr = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertEqual(process.terminationStatus, 0, stderr)
+        return try HelperWire.decodeReply(Data(contentsOf: replyURL), for: request)
     }
 }

@@ -120,9 +120,10 @@ struct WattHelperMain {
     }
 
     #if DEBUG
-    /// Debug tests can listen anonymously when a caller-owned record matches this
+    /// Debug tests can ask for one reply when a caller-owned record matches this
     /// process. Release builds do not compile this path, and it never registers
-    /// the privileged mach service.
+    /// the privileged mach service. An XPC endpoint cannot be archived for another
+    /// process, so the test passes the request and reply as files.
     private static func runPinnedTestListener(recordPath: String) throws {
         let supplied = URL(fileURLWithPath: recordPath)
         let resolved = supplied.resolvingSymlinksInPath()
@@ -133,9 +134,11 @@ struct WattHelperMain {
         guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
               info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600,
               info.st_nlink == 1 else { throw ProtectedTrustError.unsafePath }
-        guard let endpointPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_ENDPOINT"],
-              endpointPath.hasPrefix("/"), !endpointPath.contains("\0"),
-              !endpointPath.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
+        guard let requestPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_REQUEST"],
+              let replyPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_REPLY"],
+              requestPath.hasPrefix("/"), replyPath.hasPrefix("/"),
+              !requestPath.contains("\0"), !replyPath.contains("\0"),
+              !requestPath.hasPrefix("/Library"), !replyPath.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
         let record = try ProtectedHelperRecord.read(at: resolved, requiredOwner: geteuid())
         var code: SecCode?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { throw ProtectedTrustError.invalidCode }
@@ -148,14 +151,32 @@ struct WattHelperMain {
               SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
             throw ProtectedTrustError.invalidCode
         }
-        let listener = NSXPCListener.anonymous()
-        let delegate = ListenerDelegate(policy: policy)
-        listener.delegate = delegate
-        listener.setConnectionCodeSigningRequirement(try policy.appRequirement)
-        listener.resume()
-        let endpoint = try NSKeyedArchiver.archivedData(withRootObject: listener.endpoint, requiringSecureCoding: true)
-        try endpoint.write(to: URL(fileURLWithPath: endpointPath), options: .atomic)
-        withExtendedLifetime(delegate) { RunLoop.current.run() }
+        let requestData = try Data(contentsOf: URL(fileURLWithPath: requestPath))
+        let session = Session(coordinator: HelperSamplerCoordinator(), instance: UUID())
+        let box = DebugReply()
+        session.exchange(requestData) { box.finish($0) }
+        guard box.wait(timeout: 5) else { throw ProtectedTrustError.invalidCode }
+        try box.data.write(to: URL(fileURLWithPath: replyPath), options: .atomic)
     }
-    #endif
+
+private final class DebugReply: @unchecked Sendable {
+    private let lock = NSLock()
+    private let semaphore = DispatchSemaphore(value: 0)
+    private(set) var data = Data()
+    private var finished = false
+
+    func finish(_ data: Data) {
+        lock.withLock {
+            self.data = data
+            finished = true
+        }
+        semaphore.signal()
+    }
+
+    func wait(timeout: TimeInterval) -> Bool {
+        if semaphore.wait(timeout: .now() + timeout) == .timedOut { return false }
+        return lock.withLock { finished }
+    }
+}
+#endif
 }
