@@ -1,4 +1,6 @@
+import Darwin
 import Foundation
+import Security
 #if SWIFT_PACKAGE
 import WattHelperShared
 import WattHelperRuntime
@@ -94,6 +96,12 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
 struct WattHelperMain {
     static func main() {
         do {
+            #if DEBUG
+            if let recordPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_RECORD"] {
+                try runPinnedTestListener(recordPath: recordPath)
+                return
+            }
+            #endif
             let policy = try HelperTrustPolicy.configuredHelperProcess()
             let delegate = ListenerDelegate(policy: policy)
             let listener = NSXPCListener(machServiceName: HelperIdentity.machService)
@@ -107,4 +115,42 @@ struct WattHelperMain {
             exit(78)
         }
     }
+
+    #if DEBUG
+    /// Debug tests can listen anonymously when a caller-owned record matches this
+    /// process. Release builds do not compile this path, and it never registers
+    /// the privileged mach service.
+    private static func runPinnedTestListener(recordPath: String) throws {
+        let supplied = URL(fileURLWithPath: recordPath)
+        let resolved = supplied.resolvingSymlinksInPath()
+        guard supplied.isFileURL, recordPath.hasPrefix("/"), !recordPath.contains("\0"),
+              resolved.path == supplied.standardizedFileURL.path,
+              resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
+        var info = stat()
+        guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
+              info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600,
+              info.st_nlink == 1 else { throw ProtectedTrustError.unsafePath }
+        guard let endpointPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_ENDPOINT"],
+              endpointPath.hasPrefix("/"), !endpointPath.contains("\0"),
+              !endpointPath.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
+        let record = try ProtectedHelperRecord.read(at: resolved, requiredOwner: geteuid())
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { throw ProtectedTrustError.invalidCode }
+        var requirement: SecRequirement?
+        let policy = HelperTrustPolicy.protectedInstallation(record)
+        guard SecRequirementCreateWithString(try policy.helperRequirement as CFString, [], &requirement) == errSecSuccess,
+              let requirement,
+              SecCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
+            throw ProtectedTrustError.invalidCode
+        }
+        let listener = NSXPCListener.anonymous()
+        let delegate = ListenerDelegate(policy: policy)
+        listener.delegate = delegate
+        listener.setConnectionCodeSigningRequirement(try policy.appRequirement)
+        listener.resume()
+        let endpoint = try NSKeyedArchiver.archivedData(withRootObject: listener.endpoint, requiringSecureCoding: true)
+        try endpoint.write(to: URL(fileURLWithPath: endpointPath), options: .atomic)
+        withExtendedLifetime(delegate) { RunLoop.current.run() }
+    }
+    #endif
 }
