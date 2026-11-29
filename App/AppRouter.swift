@@ -829,9 +829,10 @@ final class AppRouter: ObservableObject {
     }
 
     /// Schedules launch and periodic checks while the preference is on.
+    /// The launch check uses a tolerant timer. Later checks use a background activity.
     /// Missing update configuration does not schedule anything.
     func startAutomaticUpdates(preferences: PreferencesStore,
-                               scheduler: any UpdateScheduling = TaskUpdateScheduler(),
+                               scheduler: any UpdateScheduling = EnergyAwareUpdateScheduler(),
                                timing: AutomaticUpdateTiming = .production,
                                jitter: any UpdateJitter = SystemUpdateJitter()) {
         guard automaticUpdateCoordinator == nil, canScheduleAutomaticChecks else { return }

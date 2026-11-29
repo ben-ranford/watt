@@ -335,6 +335,219 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertFalse(harness.routes.contains(.update))
     }
 
+    func testWakePlanUsesATimerBelowTenMinutesAndABackgroundActivityAfter() {
+        switch UpdateWakePlan.make(delay: .nan) {
+        case .tolerantTimer(let delay, let tolerance):
+            XCTAssertEqual(delay, 0, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 0, accuracy: 0.001)
+        default:
+            XCTFail("a non-finite delay must not arm a background activity")
+        }
+        switch UpdateWakePlan.make(delay: -5) {
+        case .tolerantTimer(let delay, let tolerance):
+            XCTAssertEqual(delay, 0, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 0, accuracy: 0.001)
+        default:
+            XCTFail("a negative delay must not arm a background activity")
+        }
+        switch UpdateWakePlan.make(delay: 10 * 60 - 1) {
+        case .tolerantTimer(let delay, let tolerance):
+            XCTAssertEqual(delay, 599, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 59.9, accuracy: 0.001)
+        default:
+            XCTFail("a check under 10 minutes must use a tolerant timer")
+        }
+        switch UpdateWakePlan.make(delay: 10 * 60) {
+        case .backgroundActivity(let interval, let tolerance):
+            XCTAssertEqual(interval, 600, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 60, accuracy: 0.001)
+        default:
+            XCTFail("a check of 10 minutes or more must use a background activity")
+        }
+        let production = AutomaticUpdateTiming.production
+        switch UpdateWakePlan.make(delay: production.launchDelay) {
+        case .tolerantTimer(let delay, let tolerance):
+            XCTAssertEqual(delay, 30, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 3, accuracy: 0.001)
+        default:
+            XCTFail("the launch check must stay on a short tolerant timer")
+        }
+        switch UpdateWakePlan.make(delay: production.interval) {
+        case .backgroundActivity(let interval, let tolerance):
+            XCTAssertEqual(interval, 24 * 60 * 60, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 8_640, accuracy: 0.001)
+        default:
+            XCTFail("the daily check must be a background activity")
+        }
+        switch UpdateWakePlan.make(delay: production.initialBackoff) {
+        case .backgroundActivity(let interval, let tolerance):
+            XCTAssertEqual(interval, 15 * 60, accuracy: 0.001)
+            XCTAssertEqual(tolerance, 90, accuracy: 0.001)
+        default:
+            XCTFail("a failed check must retry through a background activity")
+        }
+    }
+
+    func testShortDelayWaitsWithToleranceAndCancelSkipsTheCheck() async {
+        let waiting = ScriptedTolerantWait()
+        let activities = ScriptedActivityCenter()
+        let scheduler = EnergyAwareUpdateScheduler(waiting: waiting, activities: activities)
+        var runs = 0
+        let id = scheduler.schedule(after: 30) { runs += 1 }
+        XCTAssertEqual(waiting.requests.count, 1)
+        XCTAssertEqual(waiting.requests[0].delay, 30, accuracy: 0.001)
+        XCTAssertEqual(waiting.requests[0].tolerance, 3, accuracy: 0.001)
+        XCTAssertTrue(activities.arms.isEmpty)
+        scheduler.cancel(id)
+        waiting.resume()
+        await settle()
+        XCTAssertEqual(runs, 0)
+
+        let again = scheduler.schedule(after: 30) { runs += 1 }
+        waiting.resume()
+        await settle()
+        XCTAssertEqual(runs, 1)
+        XCTAssertNotEqual(again, id)
+    }
+
+    func testZeroDelayYieldsWithoutArmingABackgroundActivity() async {
+        let activities = ScriptedActivityCenter()
+        let scheduler = EnergyAwareUpdateScheduler(waiting: TaskTolerantUpdateWait(), activities: activities)
+        var runs = 0
+        _ = scheduler.schedule(after: 0) { runs += 1 }
+        await wait { runs == 1 }
+        XCTAssertEqual(runs, 1)
+        XCTAssertTrue(activities.arms.isEmpty)
+    }
+
+    func testLongDelayUsesOneBackgroundActivityAndHonorsDeferral() async {
+        let waiting = ScriptedTolerantWait()
+        let activities = ScriptedActivityCenter()
+        let scheduler = EnergyAwareUpdateScheduler(waiting: waiting, activities: activities)
+        var runs = 0
+        let id = scheduler.schedule(after: 24 * 60 * 60) { runs += 1 }
+        XCTAssertTrue(waiting.requests.isEmpty)
+        XCTAssertEqual(activities.arms.count, 1)
+        XCTAssertEqual(activities.arms[0].interval, 86_400, accuracy: 0.001)
+        XCTAssertEqual(activities.arms[0].tolerance, 8_640, accuracy: 0.001)
+        XCTAssertEqual(activities.fireLatest(shouldDefer: true), Optional(UpdateActivityDisposition.deferred))
+        XCTAssertEqual(runs, 0)
+        XCTAssertEqual(activities.invalidations, 0)
+        XCTAssertEqual(activities.fireLatest(shouldDefer: false), Optional(UpdateActivityDisposition.finished))
+        XCTAssertEqual(runs, 1)
+
+        scheduler.cancel(id)
+        XCTAssertEqual(activities.invalidations, 0, "a finished activity is no longer armed")
+        let pending = scheduler.schedule(after: 15 * 60) { runs += 1 }
+        XCTAssertEqual(activities.arms.count, 2)
+        scheduler.cancel(pending)
+        XCTAssertEqual(activities.invalidations, 1)
+        XCTAssertNil(activities.fireLatest(shouldDefer: false))
+        XCTAssertEqual(runs, 1)
+    }
+
+    func testBusyRetrySchedulesTheNextActivityAfterTheCurrentOneFinishes() async {
+        let activities = ScriptedActivityCenter()
+        let scheduler = EnergyAwareUpdateScheduler(waiting: ScriptedTolerantWait(), activities: activities)
+        var second = false
+        _ = scheduler.schedule(after: 24 * 60 * 60) {
+            _ = scheduler.schedule(after: 15 * 60) { second = true }
+        }
+        XCTAssertEqual(activities.fireLatest(shouldDefer: false), Optional(UpdateActivityDisposition.finished))
+        XCTAssertEqual(activities.arms.count, 1)
+        XCTAssertFalse(second)
+        await settle()
+        XCTAssertEqual(activities.arms.count, 2)
+        XCTAssertEqual(activities.arms[1].interval, 15 * 60, accuracy: 0.001)
+        XCTAssertEqual(activities.fireLatest(shouldDefer: false), Optional(UpdateActivityDisposition.finished))
+        XCTAssertTrue(second)
+    }
+
+    func testSystemActivityCanBeArmedAndInvalidatedWithoutRunning() {
+        let center = SystemUpdateActivityCenter()
+        var runs = 0
+        center.arm(interval: 24 * 60 * 60, tolerance: 60 * 60) { _ in
+            runs += 1
+            return .finished
+        }
+        center.invalidate()
+        XCTAssertEqual(runs, 0)
+        XCTAssertEqual(SystemUpdateActivityCenter.identifier, "io.github.ben-ranford.watt.automatic-update")
+    }
+
+    func testProductionLaunchWiresTheEnergyAwareScheduler() throws {
+        let scheduler = try source("Services/AutomaticUpdateScheduler.swift")
+        XCTAssertTrue(scheduler.contains("NSBackgroundActivityScheduler"))
+        XCTAssertTrue(scheduler.contains("try await Task.sleep(for: .seconds(max(0, delay)), tolerance: .seconds(max(0, tolerance)))"))
+        XCTAssertFalse(scheduler.contains("while true"))
+        XCTAssertFalse(scheduler.contains("Task.sleep(nanoseconds:"))
+        let router = try source("App/AppRouter.swift")
+        XCTAssertTrue(router.contains("EnergyAwareUpdateScheduler()"))
+        XCTAssertFalse(router.contains("TaskUpdateScheduler"))
+        let fallback = try source("App/WattFallbackStatusItem.swift")
+        XCTAssertTrue(fallback.contains("router.startAutomaticUpdates(preferences: preferences)"))
+        let adapter = try source("App/StatusItemAdapter.swift")
+        XCTAssertTrue(adapter.contains("router.startAutomaticUpdates(preferences: preferences)"))
+    }
+
+    func testAutomaticCheckWithholdsABuildOutsideTheSignedCohort() async throws {
+        let rig = try UpdateRig()
+        try rig.publish(build: 2, rollout: stagedRollout())
+        rig.adapter.rolloutBucket = 50
+        rig.adapter.rolloutNow = { Date(timeIntervalSince1970: 1_700_000_000) }
+        let harness = Harness(service: rig.service, timing: timing(interval: 80), automaticInstall: true)
+        harness.router.configureUpdateInstallation(adapter: rig.adapter)
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 0)
+        await settle()
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertEqual(rig.driver.stageCount, 0)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertTrue(harness.routes.isEmpty)
+        XCTAssertEqual(harness.router.updates.state, .idle)
+        XCTAssertFalse(harness.router.upToDatePresented)
+        XCTAssertFalse(harness.router.couldntCheckPresented)
+        XCTAssertEqual(harness.scheduler.nextDelay, 80)
+
+        let offered = Harness(service: rig.service, timing: timing(), automaticInstall: false)
+        XCTAssertTrue(offered.router.checkForUpdatesFromMenu(presentationID: offered.router.beginMenuSetupPresentation()))
+        await settle()
+        XCTAssertEqual(offered.routes, [.softwareUpdate])
+        XCTAssertEqual(offered.router.updates.state, .available(version: "2"))
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertEqual(rig.driver.stageCount, 0)
+    }
+
+    func testAdmittedRolloutStillRefusesAnUntrustedSilentInstall() async throws {
+        let rig = try UpdateRig()
+        try rig.publish(build: 2, rollout: stagedRollout(critical: false))
+        rig.adapter.rolloutBucket = 0
+        rig.adapter.rolloutNow = { Date(timeIntervalSince1970: 1_700_000_000) }
+        if let release = rig.source.release {
+            var signature = release.signature
+            signature[0] ^= 0xff
+            rig.source.release = SignedUpdate(payload: release.payload, signature: signature)
+        }
+        let rejected = try await installAutomatically(rig: rig, helperChanged: true)
+        await settle()
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertEqual(rig.driver.stageCount, 0)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rejected.router.updates.state, .failed(.untrustedIdentity, nil))
+        XCTAssertTrue(rejected.routes.isEmpty)
+    }
+
+    private func stagedRollout(critical: Bool = false) -> UpdateRollout {
+        UpdateRollout(basis: 1_700_000_000, interval: 86_400, steps: [1, 2, 5, 10, 20, 50, 100],
+                      paused: false, percent: 1, critical: critical, halted: false)
+    }
+
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
     private func installAutomatically(rig: UpdateRig, helperChanged: Bool) async throws -> Harness {
         let harness = Harness(service: rig.service, timing: timing(), automaticInstall: true)
         harness.router.configureUpdateInstallation(adapter: rig.adapter)
@@ -483,11 +696,11 @@ private final class UpdateRig {
         try publish(build: 2)
     }
 
-    func publish(build: UInt64) throws {
+    func publish(build: UInt64, rollout: UpdateRollout? = nil) throws {
         source.bytes = Data("watt-update-\(build)".utf8)
         let payload = try JSONEncoder().encode(UpdateManifest(identity: "test.watt", build: build,
                                                               sha256: Data(SHA256.hash(data: source.bytes)),
-                                                              minimumSystemVersion: "13.0"))
+                                                              minimumSystemVersion: "13.0", rollout: rollout))
         source.release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
     }
 }
@@ -541,4 +754,50 @@ private final class RigDriver: UpdateInstallationDriver {
     }
     func discard(receipt: OperationReceipt) throws { staged[receipt.id] = nil }
     func stagingAbsent(receipt: OperationReceipt) throws -> Bool { staged[receipt.id] == nil }
+}
+
+@MainActor
+private final class ScriptedTolerantWait: TolerantUpdateWaiting {
+    struct Request: Equatable {
+        let delay: TimeInterval
+        let tolerance: TimeInterval
+    }
+    private(set) var requests: [Request] = []
+    private var continuations: [CheckedContinuation<Void, Error>] = []
+
+    func wait(delay: TimeInterval, tolerance: TimeInterval) async throws {
+        requests.append(Request(delay: delay, tolerance: tolerance))
+        try await withCheckedThrowingContinuation { continuations.append($0) }
+    }
+
+    func resume() {
+        guard !continuations.isEmpty else { return }
+        continuations.removeFirst().resume()
+    }
+}
+
+@MainActor
+private final class ScriptedActivityCenter: UpdateActivityCenter {
+    struct Arm {
+        let interval: TimeInterval
+        let tolerance: TimeInterval
+    }
+    private(set) var arms: [Arm] = []
+    private(set) var invalidations = 0
+    private var fire: (@MainActor (Bool) -> UpdateActivityDisposition)?
+
+    func arm(interval: TimeInterval, tolerance: TimeInterval,
+             fire: @escaping @MainActor (Bool) -> UpdateActivityDisposition) {
+        arms.append(Arm(interval: interval, tolerance: tolerance))
+        self.fire = fire
+    }
+
+    func invalidate() {
+        invalidations += 1
+        fire = nil
+    }
+
+    func fireLatest(shouldDefer: Bool) -> UpdateActivityDisposition? {
+        fire?(shouldDefer)
+    }
 }
