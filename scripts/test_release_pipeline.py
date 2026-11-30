@@ -43,6 +43,32 @@ class VersionTests(unittest.TestCase):
         with self.assertRaises(release_lib.ReleaseError):
             release_lib.build_number('0.1.0')
 
+    def test_manifest_is_not_older_than_the_latest_published_tag(self) -> None:
+        # Release Please proposed 1.3.1 after v1.4.0 was already the manifest.
+        # A draft release has no git tag until it is published, so that run
+        # walked every commit and kept a Release-As: 1.3.1 footer.
+        self.assertTrue(release_lib.version_regresses('1.4.0', '1.3.1'))
+        self.assertFalse(release_lib.version_regresses('1.4.0', '1.4.0'))
+        self.assertFalse(release_lib.version_regresses('1.4.0', '1.4.1'))
+        self.assertFalse(release_lib.version_regresses('1.4.0', '1.5.0'))
+        listed = run(['git', 'tag', '--list', 'v[0-9]*'])
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        versions = []
+        for line in listed.stdout.splitlines():
+            tag = line.strip()
+            if release_lib.TAG_RE.fullmatch(tag):
+                versions.append(tag[1:])
+        self.assertTrue(
+            versions,
+            'expected published vX.Y.Z tags; the Release workflow fetches them',
+        )
+        latest = max(versions, key=release_lib.parse_version)
+        manifest = release_lib.marketing_version(ROOT)
+        self.assertFalse(
+            release_lib.version_regresses(latest, manifest),
+            'manifest %s is behind published tag v%s' % (manifest, latest),
+        )
+
     def test_repository_baseline_matches_identity(self) -> None:
         version = release_lib.marketing_version(ROOT)
         encoded = release_lib.build_number(version)
@@ -377,6 +403,32 @@ class ProjectTests(unittest.TestCase):
             r'MARKETING_VERSION = \d+\.\d+\.\d+ // x-release-please-version',
         )
 
+    def test_project_defines_each_object_once(self) -> None:
+        # Xcode keeps the last of two definitions, so a merge that repeats an
+        # object silently drops whatever only the first copy listed.
+        project = (ROOT / 'Watt.xcodeproj/project.pbxproj').read_text()
+        ids = re.findall(r'^\s+([0-9A-Z]{24}) = \{', project, re.M)
+        repeated = sorted({identifier for identifier in ids if ids.count(identifier) > 1})
+        self.assertEqual(repeated, [])
+
+    def test_every_test_build_file_is_compiled_into_watt_tests(self) -> None:
+        project = (ROOT / 'Watt.xcodeproj/project.pbxproj').read_text()
+        references = {
+            match.group(1): match.group(2)
+            for match in re.finditer(r'^\s+([0-9A-Z]{24}) = \{[^\n]*?PBXFileReference[^\n]*?path = "?(Tests/WattTests/[^";]+\.swift)"?;', project, re.M)
+        }
+        build_files = {
+            match.group(1): match.group(2)
+            for match in re.finditer(r'^\s+"?([0-9A-Z]{24})"? = \{[^\n]*?PBXBuildFile"?; "?fileRef"? = "?([0-9A-Z]{24})"?', project, re.M)
+        }
+        phase = re.search(r'^\s+F3F7794F02C2CA8B565DE4A3 = \{[^\n]*?"?files"? = \(([^)]*)\)', project, re.M)
+        self.assertIsNotNone(phase)
+        compiled = {item.strip().strip('"') for item in phase.group(1).split(',') if item.strip()}
+        expected = {build for build, ref in build_files.items() if ref in references}
+        self.assertTrue({'A5A8B1000000000000000004', 'BATTTEST0000000000000002'} <= expected)
+        missing = sorted(references[build_files[build]] for build in expected - compiled)
+        self.assertEqual(missing, [])
+
     def test_app_info_plist_expands_custom_keys_before_signing(self) -> None:
         import plistlib
         app = plistlib.loads((ROOT / 'Resources/App/Info.plist').read_bytes())
@@ -478,6 +530,19 @@ Build settings for action build and target WattTests:
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_draft_release_creates_its_git_tag(self) -> None:
+        config = json.loads((ROOT / 'release-please-config.json').read_text())
+        package = config['packages']['.']
+        self.assertIs(package['draft'], True)
+        self.assertIs(package['force-tag-creation'], True)
+        self.assertIs(package['include-component-in-tag'], False)
+        import yaml
+        workflow = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
+        checkout = next(
+            step for step in workflow['jobs']['test']['steps'] if step.get('name') == 'Checkout'
+        )
+        self.assertIs(checkout['with']['fetch-tags'], True)
+
     def test_workflow_is_pinned_and_does_not_interpolate_untrusted_input(self) -> None:
         import yaml
         workflow = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
