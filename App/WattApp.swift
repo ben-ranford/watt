@@ -34,6 +34,9 @@ enum InstalledHelperAdoption {
             service?.connectionLost()
             powerStore?.invalidateComponents()
         }
+        helper.transport.onResponsiveness = { [weak router] responding in
+            router?.settingsHelperSetup.noteHelperResponding(responding)
+        }
         await router.settingsHelperSetup.refreshStatus()
         return nil
     }
@@ -382,6 +385,9 @@ struct WattApp: App {
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
         }
+        productionHelper?.transport.onResponsiveness = { [weak appRouter] responding in
+            appRouter?.settingsHelperSetup.noteHelperResponding(responding)
+        }
         if productionHelper == nil, !Self.isHarnessLaunch, !protectedFolder,
            appRouter.settingsHelperSetup.unavailableReason == .installationRequired {
             let installer = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/WattHelperInstaller")
@@ -483,7 +489,7 @@ struct WattApp: App {
 
     private var statusLabel: MenuBarStatusLabel {
         MenuBarStatusLabel(reading: powerStore.statusReading, preferences: preferences,
-                           helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                           helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff)
     }
 
     private var settingsMenuBarExcerpt: Bool {

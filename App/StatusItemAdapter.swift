@@ -19,7 +19,7 @@ struct StatusItemAdapter: NSViewRepresentable {
         let view = StatusAnchorView()
         view.updateAccessibility = { [weak view] in
             view?.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
-                                      helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                                      helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff)
         }
         view.install = { [weak view] in
             guard let view, !applicationDelegate.isTerminating else { return }
@@ -60,7 +60,7 @@ struct StatusItemAdapter: NSViewRepresentable {
                 router.reopen(preferences: preferences)
             }
             view.makeMenu = { StatusItemContextMenu.makeMenu(router: router, preferences: preferences,
-                componentsAvailable: { !router.settingsHelperSetup.helperSwitchedOff && !powerStore.availableComponentIDs.isEmpty }) }
+                componentsAvailable: { !router.settingsHelperSetup.componentsHeldOff && !powerStore.availableComponentIDs.isEmpty }) }
             #if DEBUG
             let arguments = ProcessInfo.processInfo.arguments
             if J93FixtureLaunch.requested {
@@ -249,7 +249,7 @@ struct StatusItemAdapter: NSViewRepresentable {
 
     func updateNSView(_ nsView: StatusAnchorView, context: Context) {
         nsView.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
-                                   helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                                   helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff)
     }
 
     static func dismantleNSView(_ nsView: StatusAnchorView, coordinator: ()) {

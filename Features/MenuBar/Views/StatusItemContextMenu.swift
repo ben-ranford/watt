@@ -37,8 +37,9 @@ enum StatusItemContextMenu {
             }
             menu.addItem(.separator())
         }
-        let effectiveMode: WattDisplayMode = router.settingsHelperSetup.helperSwitchedOff ? .delta : preferences.displayMode
-        let componentsCanBeSelected = !router.settingsHelperSetup.helperSwitchedOff
+        let helperDown = router.settingsHelperSetup.componentsHeldOff
+        let effectiveMode: WattDisplayMode = helperDown ? .delta : preferences.displayMode
+        let componentsCanBeSelected = !helperDown
             && preferences.componentReadings && componentsAvailable()
         let readings = NSMenu()
         // Unavailable component readings use the wider menu (250pt). Available
@@ -54,7 +55,7 @@ enum StatusItemContextMenu {
         for mode in WattDisplayMode.allCases {
             if mode == .iconOnly { readings.addItem(.separator()) }
             add(mode.title, to: readings) {
-                guard mode != .components || (!router.settingsHelperSetup.helperSwitchedOff
+                guard mode != .components || (!router.settingsHelperSetup.componentsHeldOff
                     && preferences.componentReadings && componentsAvailable()) else { return }
                 preferences.displayMode = mode
             }
@@ -62,7 +63,7 @@ enum StatusItemContextMenu {
             readings.items.last?.state = effectiveMode == mode ? .on : .off
             readings.items.last?.setAccessibilityLabel(mode.title)
         }
-        if router.settingsHelperSetup.helperSwitchedOff || !preferences.componentReadings || !componentsAvailable() {
+        if router.settingsHelperSetup.componentsHeldOff || !preferences.componentReadings || !componentsAvailable() {
             readings.addItem(.separator())
             add("Turn On Helper…", to: readings, action: router.showSettings)
         }

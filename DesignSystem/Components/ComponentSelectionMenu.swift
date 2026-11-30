@@ -9,7 +9,7 @@ struct ComponentSelectionMenu: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(preferences: preferences) {
-            helper.helperSwitchedOff ? [] : powerStore.availableComponentIDs
+            helper.componentsHeldOff ? [] : powerStore.availableComponentIDs
         }
     }
 
