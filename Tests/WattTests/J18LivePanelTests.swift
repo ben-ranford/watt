@@ -198,7 +198,7 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         XCTAssertEqual(offHost.fittingSize.height, omitted.fittingSize.height, accuracy: 1)
         XCTAssertGreaterThan(onHost.fittingSize.height, offHost.fittingSize.height)
         let desktopOn = panelHost(reading: desktopReading)
-        let desktopOff = panelHost(reading: desktopReading, componentReadingsEnabled: false)
+        let desktopOff = panelHost(componentReadingsEnabled: false, reading: desktopReading)
         XCTAssertGreaterThan(desktopOn.fittingSize.height, desktopOff.fittingSize.height)
         XCTAssertNil(StatusPanelModel(reading: desktopReading).panelHeight)
         print("STATUS_PANEL_LAYOUT chargingOn=\(onHost.fittingSize.height) chargingOff=\(offHost.fittingSize.height) desktopOn=\(desktopOn.fittingSize.height) desktopOff=\(desktopOff.fittingSize.height)")
