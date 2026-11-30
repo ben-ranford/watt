@@ -227,13 +227,11 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                 .environmentObject(powerStore)
                 .environmentObject(preferences))
         popover.contentViewController = host
+        StatusPanelAnchor.register(popover)
         panel = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         host.view.layoutSubtreeIfNeeded()
-        let fitted = host.view.fittingSize
-        if fitted.height > 1 {
-            popover.contentSize = NSSize(width: max(fitted.width, WattSpacing.panelWidth), height: fitted.height)
-        }
+        StatusPanelMetrics.fit(host.view)
         router.statusPanelPresented = true
         powerStore.refreshComponentSamplingNeed()
     }

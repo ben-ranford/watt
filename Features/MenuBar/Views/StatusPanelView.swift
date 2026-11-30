@@ -112,12 +112,15 @@ struct StatusPanelModel {
     }
     var summaryLabel: String { hasNoReading ? NoReadingPresentation.title : isDesktop ? "System draw status" : "Battery status" }
     var showsComponents: Bool { includesComponents && !setupIncomplete && !hasNoReading && !hasOptimisedChargingHold && !hasFullOnAdapter && !hasInsufficientCharger }
+    /// The Components section is drawn only while per-component readings are on.
+    /// Off removes the header, the placeholder, and the off row.
+    var showsComponentSection: Bool { showsComponents && componentReadingsEnabled }
     /// Compact states contain only the three-row power table. Let the native
     /// Form report its content height instead of constraining it to a fixed
     /// frame, which made the Form's scroll container compete with the rows
     /// for vertical space.
-    /// The tall panel frame reserves rows for a full component list. An
-    /// unavailable placeholder is one row, so the popover should hug that content.
+    /// The component list uses the same content height. A fixed frame made the
+    /// grouped Form scroll instead of growing the dropdown.
     var showsUnavailableComponents: Bool {
         showsComponents && components.isEmpty && !componentsOff
     }
@@ -128,7 +131,11 @@ struct StatusPanelModel {
     var unavailableComponentsValue: String { componentsNeedInstall ? "Install" : "—" }
     var unavailableComponentsSubtitle: String { componentsNeedInstall ? componentsInstallSubtitle : "Unavailable" }
     var usesIntrinsicPowerTableHeight: Bool {
-        !setupIncomplete && !isDesktop && (hasNoReading || !showsComponents || showsUnavailableComponents)
+        if setupIncomplete { return false }
+        // Readings on, readings off, and the helper-off status all hug the rows
+        // that are actually on screen. A fixed height is what made the list scroll.
+        if showsComponents { return true }
+        return !isDesktop && (hasNoReading || !showsComponents)
     }
     var panelHeight: CGFloat? {
         if setupIncomplete { return setupSaveFailed ? WattSpacing.setupPanelErrorHeight : WattSpacing.setupPanelHeight }
@@ -214,7 +221,7 @@ struct StatusPanelModel {
                 StatusPanelAccessibilityRow(label: "Battery", value: battery)
             ]
         }
-        if showsComponents {
+        if showsComponentSection {
             rows += components.isEmpty
                 ? [StatusPanelAccessibilityRow(label: "Components",
                     value: componentsNeedInstall ? unavailableComponentsSubtitle : unavailableComponentsValue,
@@ -377,7 +384,7 @@ struct StatusPanelView: View {
                     .wattFade(.state, when: model.isDesktop, enabled: motionEnabled)
                 }
 
-                if model.showsComponents {
+                if model.showsComponents, model.componentReadingsEnabled {
                     Section {
                         if model.helperSwitchedOff {
                             LabeledContent {
@@ -392,21 +399,6 @@ struct StatusPanelView: View {
                                     Text(HelperOffPresentation.subtitle)
                                         .font(WattTypography.subheadline)
                                         .foregroundStyle(.secondary)
-                                }
-                            }
-                        } else if model.componentsOff {
-                            LabeledContent {
-                                Button("Turn On…", action: onSettings)
-                                    .buttonStyle(.bordered)
-                                    .wattControlLabel("Turn On…")
-                                    .accessibilityIdentifier("J2.2.turnOn")
-                            } label: {
-                                VStack(alignment: .leading, spacing: WattSpacing.xxs) {
-                                    Text("Off").font(WattTypography.body)
-                                    Text("Approve the helper to see CPU/GPU estimates.")
-                                        .font(WattTypography.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         } else if model.components.isEmpty && model.componentsNeedInstall {
