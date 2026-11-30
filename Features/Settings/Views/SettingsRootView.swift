@@ -524,6 +524,7 @@ struct SettingsHelperRows: View {
     static let pendingStatus = "Waiting for approval…"
     static let openSettings = "Open System Settings"
     static let statusSubtitle = "Reading CPU and GPU power."
+    static let offSubtitle = "CPU and GPU readings need the helper."
     static let privacy = "Reads power sensors only. No network, nothing leaves this Mac."
     static let turnOn = "Turn On…"
     static let approvalNote = "Administrator approval is required in Login Items & Extensions."
@@ -836,7 +837,9 @@ final class SettingsHelperSetup: ObservableObject {
         guard helperServiceAvailable else {
             return unavailableReason == .installationRequired ? installPresence.statusSubtitle : unavailableReason.message
         }
-        return state == .requiresApproval ? SettingsHelperRows.pendingSubtitle : SettingsHelperRows.statusSubtitle
+        if state == .requiresApproval { return SettingsHelperRows.pendingSubtitle }
+        // A reachable service is not a live reading. Off and removed still need the helper.
+        return helperOn ? SettingsHelperRows.statusSubtitle : SettingsHelperRows.offSubtitle
     }
     var isLoading: Bool { state == .loading }
     // Preferences and telemetry samples are not evidence that a helper is installed/alive.

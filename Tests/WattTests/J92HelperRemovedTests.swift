@@ -45,6 +45,10 @@ final class J92HelperRemovedTests: XCTestCase {
         XCTAssertTrue(preferences.showSymbol)
         XCTAssertEqual(preferences.precision, .decimal)
         XCTAssertEqual(router.settingsHelperSetup.statusTitle, "Off")
+        XCTAssertEqual(router.settingsHelperSetup.statusSubtitle, SettingsHelperRows.offSubtitle)
+        XCTAssertNotEqual(router.settingsHelperSetup.statusSubtitle, SettingsHelperRows.statusSubtitle)
+        XCTAssertTrue(router.settingsHelperSetup.helperServiceAvailable)
+        XCTAssertNotNil(router.settingsHelperSetup.service)
         XCTAssertEqual(router.settingsHelperSetup.actionTitle, "Turn On…")
         let reading = J92FixtureLaunch.makeStore().currentReading
         XCTAssertEqual(MenuBarStatusLabel(reading: reading, preferences: preferences).text, "+42.1 W")
@@ -52,6 +56,9 @@ final class J92HelperRemovedTests: XCTestCase {
         await router.settingsHelperSetup.refreshStatus(preferences: preferences)
         XCTAssertTrue(router.settingsHelperSetup.wasRemoved)
         XCTAssertFalse(router.settingsHelperSetup.helperOn)
+        XCTAssertTrue(router.settingsHelperSetup.helperServiceAvailable)
+        XCTAssertEqual(router.settingsHelperSetup.statusTitle, "Off")
+        XCTAssertEqual(router.settingsHelperSetup.statusSubtitle, SettingsHelperRows.offSubtitle)
     }
 
     func testPendingRemovalCannotShowRemovedState() async {

@@ -292,6 +292,88 @@ final class FirstRunPolishTests: XCTestCase {
                        "Helper not installed")
     }
 
+    func testHelperStatusSubtitleMatchesEveryState() async {
+        let reading = "Reading CPU and GPU power."
+        let needsHelper = "CPU and GPU readings need the helper."
+        XCTAssertEqual(SettingsHelperRows.statusSubtitle, reading)
+        XCTAssertEqual(SettingsHelperRows.offSubtitle, needsHelper)
+        XCTAssertFalse(needsHelper.contains("\u{2014}"))
+
+        let connected = FakeHelperService()
+        connected.status = .connected
+        let on = SettingsHelperSetup(service: connected)
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.completed = true
+        await on.turnOn(preferences: preferences)
+        XCTAssertEqual(on.statusTitle, "On")
+        XCTAssertTrue(on.helperOn)
+        XCTAssertEqual(on.statusSubtitle, reading)
+
+        let off = SettingsHelperSetup(service: FakeHelperService())
+        XCTAssertTrue(off.helperServiceAvailable)
+        XCTAssertFalse(off.helperOn)
+        XCTAssertFalse(off.wasRemoved)
+        XCTAssertEqual(off.statusTitle, "Off")
+        XCTAssertEqual(off.statusSubtitle, needsHelper)
+        XCTAssertNotEqual(off.statusSubtitle, reading)
+
+        let router = AppRouter()
+        let removedPreferences = PreferencesStore(storage: InMemoryStorage())
+        removedPreferences.onboarding.completed = true
+        let helper = FakeHelperService()
+        helper.status = .connected
+        router.settingsHelperSetup.service = helper
+        await router.settingsHelperSetup.turnOn(preferences: removedPreferences)
+        XCTAssertEqual(router.settingsHelperSetup.statusSubtitle, reading)
+        router.removeFromSettings = { _ in
+            await helper.remove(receipt: OperationReceipt(createdAt: Date()))
+        }
+        let outcome = await router.removeVerifiedHelper(preferences: removedPreferences)
+        XCTAssertEqual(outcome, .verifiedAbsent)
+        XCTAssertTrue(router.settingsHelperSetup.wasRemoved)
+        XCTAssertFalse(router.settingsHelperSetup.helperOn)
+        XCTAssertNotNil(router.settingsHelperSetup.service)
+        XCTAssertTrue(router.settingsHelperSetup.helperServiceAvailable)
+        XCTAssertEqual(router.settingsHelperSetup.statusTitle, "Off")
+        XCTAssertEqual(router.settingsHelperSetup.statusSubtitle, needsHelper)
+        await router.settingsHelperSetup.refreshStatus(preferences: removedPreferences)
+        XCTAssertTrue(router.settingsHelperSetup.wasRemoved)
+        XCTAssertTrue(router.settingsHelperSetup.helperServiceAvailable)
+        XCTAssertEqual(router.settingsHelperSetup.statusTitle, "Off")
+        XCTAssertEqual(router.settingsHelperSetup.statusSubtitle, needsHelper)
+
+        let absent = SettingsHelperSetup()
+        absent.unavailableReason = .installationRequired
+        XCTAssertEqual(absent.statusTitle, "Not installed")
+        XCTAssertEqual(absent.statusSubtitle, "Watt? Helper isn’t installed.")
+
+        let unfinished = SettingsHelperSetup()
+        unfinished.unavailableReason = .installationRequired
+        unfinished.installPresence = .unfinished
+        XCTAssertEqual(unfinished.statusTitle, "Not finished")
+        XCTAssertEqual(unfinished.statusSubtitle, "Helper setup didn’t finish. Install it again to finish setting it up.")
+
+        let other = SettingsHelperSetup()
+        other.unavailableReason = .installationRequired
+        other.installPresence = .otherCopy
+        XCTAssertEqual(other.statusTitle, "Other copy")
+        XCTAssertEqual(other.statusSubtitle, "The helper is set up for a different copy of Watt?. Install it again to use it with this copy.")
+
+        let unavailable = SettingsHelperSetup()
+        XCTAssertEqual(unavailable.statusTitle, "Unavailable")
+        XCTAssertEqual(unavailable.statusSubtitle, HelperUnavailableReason.missingBundle.message)
+        XCTAssertNotEqual(unavailable.statusSubtitle, reading)
+
+        let pending = FakeHelperService()
+        pending.status = .pending
+        let approval = SettingsHelperSetup(service: pending)
+        await approval.turnOn(preferences: PreferencesStore(storage: InMemoryStorage()))
+        XCTAssertEqual(approval.statusTitle, "Waiting for approval…")
+        XCTAssertEqual(approval.statusSubtitle, SettingsHelperRows.pendingSubtitle)
+        XCTAssertTrue(approval.helperServiceAvailable)
+        XCTAssertNotEqual(approval.statusSubtitle, needsHelper)
+    }
+
     func testFailedInstallRechecksWhatIsOnThisMac() async {
         let setup = SettingsHelperSetup()
         setup.unavailableReason = .installationRequired
