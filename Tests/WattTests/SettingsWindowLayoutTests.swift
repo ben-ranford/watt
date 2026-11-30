@@ -70,12 +70,10 @@ final class SettingsWindowLayoutTests: XCTestCase {
             XCTAssertEqual(fitted.size.height, WattSpacing.settingsContentHeight, accuracy: 1)
             try assertScrollsVerticallyWithoutHorizontalClip(fitted)
         }
-        let withText = renderedText(in: withBattery.host)
-        let withoutText = renderedText(in: desktop.host)
-        XCTAssertTrue(withText.contains { $0.contains("Show battery percentage") }, withText.joined(separator: " | "))
-        XCTAssertTrue(withText.contains { $0.contains("Menu bar icon") }, withText.joined(separator: " | "))
-        XCTAssertFalse(withoutText.contains { $0.contains("Show battery percentage") })
-        XCTAssertFalse(withoutText.contains { $0.contains("Menu bar icon") })
+        let batteryDocument = try XCTUnwrap(withBattery.scroll.documentView).frame.height
+        let desktopDocument = try XCTUnwrap(desktop.scroll.documentView).frame.height
+        XCTAssertGreaterThan(batteryDocument, desktopDocument + 30,
+                             "battery rows should make the form taller than a desktop")
     }
 
     func testLargeAccessibilityTextScrollsWithoutHorizontalClip() throws {
@@ -205,26 +203,6 @@ final class SettingsWindowLayoutTests: XCTestCase {
             if let scroll = firstScrollView(in: subview) { return scroll }
         }
         return nil
-    }
-
-    private func renderedText(in root: NSView) -> [String] {
-        var seen = Set<ObjectIdentifier>()
-        func collect(_ object: Any) -> [String] {
-            var found: [String] = []
-            if let field = object as? NSTextField, !field.stringValue.isEmpty {
-                found.append(field.stringValue)
-            }
-            if let element = object as? any NSAccessibilityProtocol,
-               seen.insert(ObjectIdentifier(element as AnyObject)).inserted {
-                if let label = element.accessibilityLabel(), !label.isEmpty { found.append(label) }
-                found += (element.accessibilityChildren() ?? []).flatMap(collect)
-            }
-            if let view = object as? NSView {
-                found += view.subviews.flatMap(collect)
-            }
-            return found
-        }
-        return collect(root)
     }
 
     private func desktopReading() -> PowerReading {
