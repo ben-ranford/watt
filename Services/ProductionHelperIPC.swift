@@ -4,6 +4,11 @@ import Darwin
 import WattHelperShared
 #endif
 
+/// Sendable so an XPC callback can name a failure without inheriting the main actor.
+enum HelperTransportFailure: Error, Sendable {
+    case disconnected, timedOut, invalidReply, busy
+}
+
 /// Counts entries into XPC callbacks. Those callbacks run on the XPC queue, so the
 /// counters stay off the main actor and out of `ProductionHelperIPC`'s isolated state.
 private final class XPCEventCounter: @unchecked Sendable {
@@ -18,7 +23,7 @@ private final class XPCEventCounter: @unchecked Sendable {
 
 @MainActor
 final class ProductionHelperIPC: HelperIPCTransport {
-    enum Failure: Error { case disconnected, timedOut, invalidReply, busy }
+    typealias Failure = HelperTransportFailure
     private let trust: HelperTrustPolicy?
     private let connectionFactory: (@MainActor () -> NSXPCConnection)?
     private let xpcEvents = XPCEventCounter()
@@ -90,7 +95,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
         let events = xpcEvents
         let ended: @Sendable () -> Void = { [weak self, events] in
             events.addConnection()
-            Task { @MainActor [weak self] in self?.invalidate(generation: generation) }
+            self?.noteConnectionEnded(generation: generation)
         }
         opened.invalidationHandler = ended
         opened.interruptionHandler = ended
@@ -121,42 +126,64 @@ final class ProductionHelperIPC: HelperIPCTransport {
         let generation = connectionGeneration
         guard pending.count < 8, pending[request.id] == nil else { throw Failure.busy }
         let data = try HelperWire.encode(request)
+        let id = request.id
+        let events = xpcEvents
+        let onError: @Sendable (Error) -> Void = { [weak self, events] _ in
+            events.addProxyError()
+            self?.noteProxyDisconnected(id: id)
+        }
+        let onReply: @Sendable (Data) -> Void = { [weak self] response in
+            self?.noteReply(response, for: request)
+        }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                pending[request.id] = continuation
-                deadlines[request.id] = Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .seconds(request.command == .diagnosticCapture || request.command == .sample ? 5 : 3)) }
-                    catch { return }
-                    self?.finish(request.id, result: .failure(Failure.timedOut))
-                    self?.invalidate()
-                }
-                let id = request.id
-                let events = xpcEvents
-                let onError: @Sendable (Error) -> Void = { [weak self, events] in
-                    events.addProxyError()
-                    Task { @MainActor [weak self] in self?.finish(id, result: .failure(.disconnected)) }
-                }
-                guard let proxy = connection.remoteObjectProxyWithErrorHandler(onError) as? WattHelperXPC else {
-                    finish(request.id, result: .failure(Failure.disconnected))
-                    return
-                }
-                let onReply: @Sendable (Data) -> Void = { [weak self] response in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.pending[id] != nil else { return }
-                        do {
-                            let reply = try HelperWire.decodeReply(response, for: request)
-                            if let instance = self.daemonInstance, instance != reply.daemonInstance { throw Failure.invalidReply }
-                            self.finish(id, result: .success(reply))
-                        } catch {
-                            self.finish(id, result: .failure(error))
-                            self.invalidate()
-                        }
-                    }
-                }
-                proxy.exchange(data, withReply: onReply)
+                self.begin(request, data: data, on: connection, continuation: continuation, onError: onError, onReply: onReply)
             }
         } onCancel: {
             Task { @MainActor [weak self] in self?.invalidate(generation: generation) }
+        }
+    }
+
+    private func begin(_ request: HelperRequest, data: Data, on connection: NSXPCConnection,
+                       continuation: CheckedContinuation<HelperReply, Error>,
+                       onError: @escaping @Sendable (Error) -> Void,
+                       onReply: @escaping @Sendable (Data) -> Void) {
+        pending[request.id] = continuation
+        deadlines[request.id] = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(request.command == .diagnosticCapture || request.command == .sample ? 5 : 3)) }
+            catch { return }
+            self?.finish(request.id, result: .failure(Failure.timedOut))
+            self?.invalidate()
+        }
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler(onError) as? WattHelperXPC else {
+            finish(request.id, result: .failure(Failure.disconnected))
+            return
+        }
+        proxy.exchange(data, withReply: onReply)
+    }
+
+    /// XPC calls this off the main actor. The hop stays in a nonisolated method so the callback itself stays `@Sendable`.
+    private nonisolated func noteConnectionEnded(generation: UUID) {
+        Task { @MainActor in self.invalidate(generation: generation) }
+    }
+
+    private nonisolated func noteProxyDisconnected(id: UUID) {
+        Task { @MainActor in self.finish(id, result: .failure(HelperTransportFailure.disconnected)) }
+    }
+
+    private nonisolated func noteReply(_ response: Data, for request: HelperRequest) {
+        Task { @MainActor in self.accept(response, for: request) }
+    }
+
+    private func accept(_ response: Data, for request: HelperRequest) {
+        guard pending[request.id] != nil else { return }
+        do {
+            let reply = try HelperWire.decodeReply(response, for: request)
+            if let instance = daemonInstance, instance != reply.daemonInstance { throw Failure.invalidReply }
+            finish(request.id, result: .success(reply))
+        } catch {
+            finish(request.id, result: .failure(error))
+            invalidate()
         }
     }
 
