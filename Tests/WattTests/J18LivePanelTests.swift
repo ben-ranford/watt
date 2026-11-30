@@ -279,20 +279,19 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         controller.view.layoutSubtreeIfNeeded()
         StatusPanelMetrics.fit(controller.view)
-        let popoverOn = controller.view.fittingSize
+        let popoverVisible = StatusPanelMetrics.visibleHeight(for: controller.view)
+        let popoverOn = StatusPanelMetrics.fittedContentSize(of: controller) ?? controller.view.fittingSize
         XCTAssertEqual(popover.contentSize.height,
-                       StatusPanelMetrics.contentSize(fitting: popoverOn,
-                                                      visibleHeight: StatusPanelMetrics.visibleHeight(for: controller.view)).height,
+                       StatusPanelMetrics.contentSize(fitting: popoverOn, visibleHeight: popoverVisible).height,
                        accuracy: 1)
         preferences.componentReadings = false
         flushLayout()
         controller.view.layoutSubtreeIfNeeded()
         StatusPanelMetrics.fit(controller.view)
-        let popoverOff = controller.view.fittingSize
+        let popoverOff = StatusPanelMetrics.fittedContentSize(of: controller) ?? controller.view.fittingSize
         XCTAssertGreaterThan(popoverOn.height, popoverOff.height)
         XCTAssertEqual(popover.contentSize.height,
-                       StatusPanelMetrics.contentSize(fitting: popoverOff,
-                                                      visibleHeight: StatusPanelMetrics.visibleHeight(for: controller.view)).height,
+                       StatusPanelMetrics.contentSize(fitting: popoverOff, visibleHeight: popoverVisible).height,
                        accuracy: 1)
     }
 

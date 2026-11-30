@@ -82,13 +82,23 @@ enum StatusPanelMetrics {
         view.window?.screen?.visibleFrame.height ?? NSScreen.main?.visibleFrame.height ?? 0
     }
 
+    /// The live hosting view repeats the popover's current height. A new host
+    /// of the same root view is unconstrained, so turning Components off can shrink it.
+    @MainActor
+    static func fittedContentSize(of controller: NSViewController) -> CGSize? {
+        guard let measuring = controller as? StatusPanelContentMeasuring else { return nil }
+        let fitted = measuring.statusPanelContentSize()
+        guard fitted.width > 1, fitted.height > 1, fitted.height < 8_000 else { return nil }
+        return fitted
+    }
+
     /// Applies the fitted size to the open popover or menu-bar window.
     /// A matching size is left alone so layout does not loop.
     @MainActor
     static func fit(_ view: NSView) {
-        guard let host = hostingView(from: view), host.window != nil else { return }
+        guard let host = hostingView(from: view), let window = host.window else { return }
         host.layoutSubtreeIfNeeded()
-        let fitted = host.fittingSize
+        let fitted = window.contentViewController.flatMap(fittedContentSize(of:)) ?? host.fittingSize
         guard fitted.width > 1, fitted.height > 1 else { return }
         let visible = visibleHeight(for: host)
         let size = contentSize(fitting: fitted, visibleHeight: visible)
@@ -99,7 +109,6 @@ enum StatusPanelMetrics {
             popover.contentSize = size
             return
         }
-        guard let window = host.window else { return }
         let current = window.contentRect(forFrameRect: window.frame).size
         guard abs(current.width - size.width) > 0.5 || abs(current.height - size.height) > 0.5 else { return }
         let contentFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
@@ -153,6 +162,21 @@ enum StatusPanelAnchor {
             responder = current.nextResponder
         }
         return nil
+    }
+}
+
+@MainActor
+private protocol StatusPanelContentMeasuring: AnyObject {
+    func statusPanelContentSize() -> CGSize
+}
+
+@MainActor
+extension NSHostingController: StatusPanelContentMeasuring {
+    func statusPanelContentSize() -> CGSize {
+        let probe = NSHostingView(rootView: rootView)
+        probe.frame = NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 1)
+        probe.layoutSubtreeIfNeeded()
+        return probe.fittingSize
     }
 }
 
