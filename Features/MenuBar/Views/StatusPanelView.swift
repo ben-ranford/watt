@@ -407,7 +407,7 @@ struct StatusPanelView: View {
                     .wattFade(.state, when: model.isDesktop, enabled: motionEnabled)
                 }
 
-                if model.showsComponentSection {
+                if model.showsComponents, model.showsComponentSection {
                     Section {
                         if model.showsHelperOff {
                             LabeledContent {
