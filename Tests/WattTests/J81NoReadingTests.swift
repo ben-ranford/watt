@@ -368,6 +368,7 @@ final class J81NoReadingTests: XCTestCase {
         XCTAssertFalse(telemetry.contains("IORegistryEntryCreateCFProperties"))
         XCTAssertFalse(telemetry.contains("IOServiceOpen"))
         XCTAssertFalse(telemetry.contains("AppleSMC"))
+        XCTAssertTrue(telemetry.contains("SMCSystemPowerReader.read()"))
         let storeSource = try source("Services/PowerReadingStore.swift")
         XCTAssertTrue(storeSource.contains("try await Task.sleep(for: duration, tolerance: leeway)"))
         XCTAssertTrue(storeSource.contains("func setComponentSamplingPolicy"))

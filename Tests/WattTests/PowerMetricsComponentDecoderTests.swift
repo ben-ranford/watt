@@ -129,6 +129,7 @@ final class PowerMetricsComponentDecoderTests: XCTestCase {
         }
         XCTAssertEqual(pair.cpuWatts, 1.23097, accuracy: 0.000_000_1)
         XCTAssertEqual(pair.gpuWatts, 0.594923, accuracy: 0.000_000_1)
+        XCTAssertEqual(try XCTUnwrap(pair.packageWatts), 1.82589, accuracy: 0.000_01)
     }
 
     func testRealLoadedCaptureDecodesInsideTheRailCeiling() throws {
@@ -138,6 +139,7 @@ final class PowerMetricsComponentDecoderTests: XCTestCase {
         }
         XCTAssertEqual(pair.cpuWatts, 15.8682, accuracy: 0.000_000_1)
         XCTAssertEqual(pair.gpuWatts, 30.5204, accuracy: 0.000_000_1)
+        XCTAssertEqual(try XCTUnwrap(pair.packageWatts), 46.3885, accuracy: 0.000_01)
         XCTAssertLessThan(pair.gpuWatts, PowerMetricsComponentDecoder.maximumRailMilliwatts / 1_000)
     }
 

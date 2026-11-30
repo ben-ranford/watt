@@ -125,7 +125,8 @@ struct ReadingSmoother {
             freshness: reading.freshness, source: reading.source, chargerWatts: charger,
             systemWatts: system, chargingHoldReason: reading.chargingHoldReason,
             chargerThreshold: reading.chargerThreshold, componentEstimate: reading.componentEstimate,
-            adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName)
+            adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName,
+            systemDrawOrigin: reading.systemDrawOrigin)
     }
 
     /// A nil latest value stays nil. Unsigned channels drop negatives. Signed
@@ -318,7 +319,8 @@ final class PowerReadingStore: ObservableObject {
         guard !Task.isCancelled, expectedGeneration == generation, refreshRequest == request else { return }
         switch outcome {
         case .success(let reading):
-            let smoothed = smoother.apply(reading, enabled: smoothReadingsEnabled())
+            let resolved = SystemDrawResolver.applyingHelperPackage(freshComponentEstimate?.packageWatts, to: reading)
+            let smoothed = smoother.apply(resolved, enabled: smoothReadingsEnabled())
             let published = (try? smoothed.validate()) != nil ? smoothed : reading
             if !accept(published, generation: expectedGeneration) {
                 smoother.discard(timestamp: reading.timestamp)

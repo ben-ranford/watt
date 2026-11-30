@@ -15,55 +15,69 @@ struct SystemPowerSourceSnapshot {
     /// `IOPSCopyExternalPowerAdapterDetails()`. Flat dictionary, often Watts only.
     /// Nil when no adapter is attached or the call returns nothing.
     let externalAdapter: [String: Any]?
+    /// SMC `PSTR` in watts, when that read was usable. Nil leaves the fallback order intact.
+    let systemTotalWatts: Double?
+    /// SMC `PDTR` in watts. Used only when the Mac has no battery and `PSTR` is absent.
+    let dcInputWatts: Double?
 
     init(descriptions: [[String: Any]], providingSource: String?, timestamp: Date,
-         batteryProperties: [String: Any]? = nil, externalAdapter: [String: Any]? = nil) {
+         batteryProperties: [String: Any]? = nil, externalAdapter: [String: Any]? = nil,
+         systemTotalWatts: Double? = nil, dcInputWatts: Double? = nil) {
         self.descriptions = descriptions
         self.providingSource = providingSource
         self.timestamp = timestamp
         self.batteryProperties = batteryProperties
         self.externalAdapter = externalAdapter
+        self.systemTotalWatts = systemTotalWatts
+        self.dcInputWatts = dcInputWatts
     }
+}
+
+/// Where the menu-bar system-draw watts came from.
+enum SystemDrawOrigin: String, Equatable, Sendable {
+    /// SMC `PSTR`, or `PDTR` on a Mac with no battery.
+    case smc
+    /// Helper `combined_power`: CPU + GPU + ANE over that powermetrics window.
+    case helper
+    /// On-battery pack voltage times current.
+    case gauge
+    /// `PowerTelemetryData.SystemLoad`.
+    case systemLoad
 }
 
 /// Menu-bar system draw, in watts.
 ///
-/// `PowerTelemetryData` is one IORegistry dictionary on `AppleSmartBattery`.
-/// On an M5 Pro running macOS 27.2.1, on battery, `SystemLoad` sat unchanged
-/// for about 56 seconds and then stepped. `SystemPowerIn` and `BatteryPower`
-/// live in that same dictionary and move with it. Polling faster cannot make
-/// that bucket fresher. It remains the system-draw value on AC (pack current
-/// there is charge current, not the Mac's draw), on a Mac with no usable
-/// gauge, and whenever the gauge is missing or implausible.
+/// The first source is the SMC. `PSTR` is whole-system power in watts and is
+/// documented as delayed by about one second. It is read again on every
+/// sample. `PowerTelemetryData.SystemLoad` and the pack current
+/// (`InstantAmperage`, `Amperage`) share a slow republish, about 30 to 60
+/// seconds on Apple silicon, so they cannot move a 2 second menu bar by
+/// themselves. On a Mac with no battery, a missing or zero `PSTR` uses
+/// `PDTR` (DC input) instead. On a laptop `PDTR` is charger input and is not
+/// system draw.
 ///
-/// These three `AppleSmartBattery` keys are the gas gauge. They are read with
-/// the same `IORegistryEntryCreateCFProperty` call the app already makes, so
-/// they add no entitlement, sandbox exception, or helper:
+/// The next source is a fresh helper sample's package power
+/// (`combined_power`, CPU + GPU + ANE). `powermetrics` is started with
+/// `-i 1000`, so that figure is a one-second integral, and the helper will
+/// not start another capture until three seconds after the previous start.
+/// It is not the whole Mac (display, SSD, and the rest of the board are
+/// outside it). The helper is not started only to fill this number.
 ///
-/// - `Voltage` is pack voltage in millivolts and updates about once a second.
-/// - `InstantAmperage` is the latest pack current in milliamps, signed
-///   (negative while discharging, positive while charging), at that same
-///   roughly 1 Hz cadence. It is the preferred live current.
-/// - `Amperage` is a short average of that current, still seconds rather than
-///   a minute, used when instant current is missing or stuck at zero.
+/// After that, the previous path remains. On battery the pack gauge is
+/// `|Voltage × current| / 1_000_000` watts, with `InstantAmperage` preferred
+/// and `Amperage` when instant current is missing or zero. `SystemLoad` is
+/// the last fallback, and the cross-check when the current keys are stuck at
+/// 0 while the telemetry bucket still reports real draw. On AC the gauge is
+/// charge current, so this last step stays on `SystemLoad`.
 ///
-/// On battery the pack is the only supply, so the live system draw is the
-/// pack power `|millivolts × milliamps| / 1_000_000`. A constant `SystemLoad`
-/// is indistinguishable from a stale one until the bucket steps, so a
-/// plausible gauge wins whenever the Mac is on battery instead of waiting for
-/// that step and jumping back to it. `SystemLoad` is the fallback, and the
-/// cross-check for a gauge whose current keys are present but stuck at 0
-/// while the telemetry bucket still reports real draw.
-///
-/// IOPS `Current` and `Voltage` are not used. On recent macOS that public
-/// copy is republished with the slow telemetry, not with the gauge. Adapter
-/// `Current` and `Voltage` describe the charger, not live system draw.
+/// IOPS `Current` and `Voltage` are not used. Adapter current and voltage
+/// describe the charger, not system draw.
 enum SystemDrawResolver {
-    /// Below a MacBook series string in millivolts. A value in volts fails this.
+    /// Below a laptop series pack in millivolts. A value in volts fails this.
     static let minimumPackMillivolts = 3_000.0
     /// Above a full series pack, with margin. A microvolt-scale value fails this.
     static let maximumPackMillivolts = 20_000.0
-    /// Above a short burst on a high-power MacBook. Amps stored as if they were
+    /// Above a short burst on a high-power laptop. Amps stored as if they were
     /// milliamps still fit; microamps do not.
     static let maximumPackMilliamps = 30_000.0
     /// Above a laptop system draw. A desktop has no pack gauge and keeps `SystemLoad`.
@@ -71,10 +85,35 @@ enum SystemDrawResolver {
     /// Telemetry at or above this, with a zeroed gauge, means the current keys are stuck.
     static let stuckGaugeSystemWatts = 0.5
 
-    static func systemWatts(systemLoad: Double?, batteryProperties: [String: Any]?, onBattery: Bool) -> Double? {
-        guard onBattery, let live = packWatts(batteryProperties) else { return systemLoad }
-        if live == 0, let systemLoad, systemLoad >= stuckGaugeSystemWatts { return systemLoad }
-        return live
+    static func systemWatts(systemLoad: Double?, batteryProperties: [String: Any]?, onBattery: Bool,
+                            systemTotal: Double? = nil, dcInput: Double? = nil,
+                            helperPackage: Double? = nil, hasBattery: Bool = true) -> Double? {
+        choose(systemLoad: systemLoad, batteryProperties: batteryProperties, onBattery: onBattery,
+               systemTotal: systemTotal, dcInput: dcInput, helperPackage: helperPackage,
+               hasBattery: hasBattery).watts
+    }
+
+    static func choose(systemLoad: Double?, batteryProperties: [String: Any]?, onBattery: Bool,
+                       systemTotal: Double? = nil, dcInput: Double? = nil,
+                       helperPackage: Double? = nil, hasBattery: Bool = true) -> (watts: Double?, origin: SystemDrawOrigin?) {
+        if let watts = SMCPowerDecoder.plausible(systemTotal) { return (watts, .smc) }
+        if !hasBattery, let watts = SMCPowerDecoder.plausible(dcInput) { return (watts, .smc) }
+        if let watts = SMCPowerDecoder.plausible(helperPackage) { return (watts, .helper) }
+        guard onBattery, let live = packWatts(batteryProperties) else {
+            if let systemLoad { return (systemLoad, .systemLoad) }
+            return (nil, nil)
+        }
+        if live == 0, let systemLoad, systemLoad >= stuckGaugeSystemWatts { return (systemLoad, .systemLoad) }
+        return (live, .gauge)
+    }
+
+    /// Helper package power replaces a slow system-draw source. An SMC reading
+    /// stays. A reading that did not come from this resolver is left alone.
+    static func applyingHelperPackage(_ package: Double?, to reading: PowerReading) -> PowerReading {
+        let replacesSlowSource = reading.systemDrawOrigin == .gauge || reading.systemDrawOrigin == .systemLoad
+        let fillsGap = reading.systemDrawOrigin == nil && reading.systemWatts == nil && reading.source == .system
+        guard replacesSlowSource || fillsGap, let watts = SMCPowerDecoder.plausible(package) else { return reading }
+        return reading.replacingSystemDraw(watts, origin: .helper)
     }
 
     /// `|Voltage × current|` in watts. Instant current wins when it is non-zero.
@@ -149,12 +188,16 @@ enum SystemPowerSourceParser {
             ? (adapterSubtitle ?? sourceDetail)
             : (PowerSourceCopy.timeDetail(minutes: minutes, state: state) ?? sourceDetail)
         let telemetry = measurement(snapshot.batteryProperties?["PowerTelemetryData"])
-        // Battery watts stay on BatteryPower. Only system draw consults the gauge.
+        // Battery watts stay on BatteryPower. System draw prefers the SMC.
         let onBattery = state == .discharging && snapshot.providingSource == kIOPSBatteryPowerValue
-        let systemWatts = SystemDrawResolver.systemWatts(
+        let draw = SystemDrawResolver.choose(
             systemLoad: watts(telemetry?["SystemLoad"]),
             batteryProperties: snapshot.batteryProperties,
-            onBattery: onBattery)
+            onBattery: onBattery,
+            systemTotal: snapshot.systemTotalWatts,
+            dcInput: snapshot.dcInputWatts,
+            hasBattery: battery != nil)
+        let systemWatts = draw.watts
         let chargerWatts = watts(telemetry?["SystemPowerIn"])
         let hasSystemDraw = systemWatts != nil
         let hasChargerInput = chargerWatts != nil && snapshot.providingSource == kIOPSACPowerValue
@@ -179,7 +222,8 @@ enum SystemPowerSourceParser {
                                 systemDraw: hasSystemDraw ? .available : .unsupported, components: .unsupported),
             source: .system, chargerWatts: hasChargerInput ? chargerWatts : nil,
             systemWatts: systemWatts,
-            adapterRatedWatts: identity.watts, adapterName: identity.name)
+            adapterRatedWatts: identity.watts, adapterName: identity.name,
+            systemDrawOrigin: draw.origin)
         try reading.validate()
         return reading
     }
@@ -366,11 +410,14 @@ final class SystemPowerSourceTelemetryService: TelemetryService {
             descriptions.append(description)
         }
         let external = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue()
+        let sensor = SMCSystemPowerReader.read()
         return SystemPowerSourceSnapshot(descriptions: descriptions,
                                          providingSource: IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?,
                                          timestamp: timestamp,
                                          batteryProperties: Self.smartBatteryProperties(),
-                                         externalAdapter: SystemPowerSourceParser.bridgedDictionary(external))
+                                         externalAdapter: SystemPowerSourceParser.bridgedDictionary(external),
+                                         systemTotalWatts: sensor.systemTotal,
+                                         dcInputWatts: sensor.dcInput)
     }
 
     private static func smartBatteryProperties() -> [String: Any]? {
