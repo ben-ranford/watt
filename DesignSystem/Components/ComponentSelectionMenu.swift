@@ -58,7 +58,7 @@ struct ComponentSelectionMenu: NSViewRepresentable {
 
         func refresh() {
             guard let button else { return }
-            let available = preferences.componentReadings ? availableIDs() : []
+            let available = (preferences.componentReadings || helper.helperResponding) ? availableIDs() : []
             for item in button.itemArray {
                 let id = available.first { $0.lowercased() == item.title.lowercased() }
                 let selected = preferences.selectedComponents.contains { $0.lowercased() == item.title.lowercased() }

@@ -75,9 +75,18 @@ struct StatusPanelModel {
     var system: String { PowerFormatter.watts(available(reading.capabilities.systemDraw) ? reading.systemWatts : nil, signed: false) }
     /// An earlier loss stays on screen only until the helper answers again.
     private var helperBlocksComponents: Bool { helperSwitchedOff && !helperResponding }
-    var components: [PowerComponent] { !helperBlocksComponents && componentReadingsEnabled && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
-    var componentsOff: Bool { helperBlocksComponents || !componentReadingsEnabled }
+    /// Installed, approved, and answering wins over a saved off preference.
+    /// Otherwise Remove Helper, or a helper that has stopped answering, leaves Components off.
+    private var readingsOn: Bool { componentReadingsEnabled || helperResponding }
+    var components: [PowerComponent] { !helperBlocksComponents && readingsOn && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
+    var componentsOff: Bool { helperBlocksComponents || !readingsOn }
     var showsHelperOff: Bool { showsComponents && helperBlocksComponents }
+    /// Absent when Components is off. The helper-off status row is the one exception.
+    var showsComponentSection: Bool {
+        guard showsComponents else { return false }
+        if helperBlocksComponents { return true }
+        return readingsOn
+    }
     /// "On" when the helper is answering and watt rows have not arrived yet.
     var componentsPowerLabel: String? {
         guard showsComponents, helperResponding, !componentsOff, components.isEmpty, !componentsNeedInstall else { return nil }
@@ -226,14 +235,11 @@ struct StatusPanelModel {
                 StatusPanelAccessibilityRow(label: "Battery", value: battery)
             ]
         }
-        if showsComponents {
+        if showsComponentSection {
             if !components.isEmpty {
                 rows += components.map { StatusPanelAccessibilityRow(label: $0.name, value: PowerFormatter.watts($0.watts, signed: false)) }
             } else if showsHelperOff {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: "Off", subtitle: HelperOffPresentation.subtitle))
-            } else if componentsOff {
-                rows.append(StatusPanelAccessibilityRow(label: "Components", value: "Off",
-                    subtitle: "Approve the helper to see CPU/GPU estimates."))
             } else if let componentsPowerLabel {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: componentsPowerLabel,
                     subtitle: SettingsHelperRows.statusSubtitle))
@@ -401,7 +407,7 @@ struct StatusPanelView: View {
                     .wattFade(.state, when: model.isDesktop, enabled: motionEnabled)
                 }
 
-                if model.showsComponents {
+                if model.showsComponentSection {
                     Section {
                         if model.showsHelperOff {
                             LabeledContent {
@@ -416,21 +422,6 @@ struct StatusPanelView: View {
                                     Text(HelperOffPresentation.subtitle)
                                         .font(WattTypography.subheadline)
                                         .foregroundStyle(.secondary)
-                                }
-                            }
-                        } else if model.componentsOff {
-                            LabeledContent {
-                                Button("Turn On…", action: onSettings)
-                                    .buttonStyle(.bordered)
-                                    .wattControlLabel("Turn On…")
-                                    .accessibilityIdentifier("J2.2.turnOn")
-                            } label: {
-                                VStack(alignment: .leading, spacing: WattSpacing.xxs) {
-                                    Text("Off").font(WattTypography.body)
-                                    Text("Approve the helper to see CPU/GPU estimates.")
-                                        .font(WattTypography.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         } else if model.components.isEmpty && model.componentsNeedInstall {

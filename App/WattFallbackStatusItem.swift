@@ -265,9 +265,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     /// when that display mode is selected. Either one keeps the helper sampler.
     /// Sampling stays off while Components is held off. Once the helper answers,
     /// it starts again so the dropdown can leave "off" without a relaunch.
-    static func componentSamplingNeeded(componentReadings: Bool, helperHeldOff: Bool,
-                                        panelPresented: Bool, showsComponentsInMenuBar: Bool) -> Bool {
-        guard componentReadings, !helperHeldOff else { return false }
+    static func componentSamplingNeeded(componentReadings: Bool, helperResponding: Bool = false,
+                                        helperHeldOff: Bool, panelPresented: Bool,
+                                        showsComponentsInMenuBar: Bool) -> Bool {
+        guard (componentReadings || helperResponding), !helperHeldOff else { return false }
         if panelPresented { return true }
         return showsComponentsInMenuBar
     }
@@ -275,6 +276,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private var componentSamplingNeeded: Bool {
         Self.componentSamplingNeeded(
             componentReadings: preferences.componentReadings,
+            helperResponding: router.settingsHelperSetup.helperResponding,
             helperHeldOff: router.settingsHelperSetup.componentsHeldOff,
             panelPresented: router.statusPanelPresented,
             showsComponentsInMenuBar: preferences.displayMode == .components)
@@ -289,7 +291,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         button.font = font
         let label = MenuBarStatusLabel(reading: powerStore.statusReading,
                                        preferences: preferences,
-                                       helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff)
+                                       helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                                       helperResponding: router.settingsHelperSetup.helperResponding)
         if let image = label.batteryStatusBarImage() {
             button.image = image
         } else {

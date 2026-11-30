@@ -41,8 +41,9 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(setup.statusTitle, "Off")
         XCTAssertEqual(setup.statusSubtitle, SettingsHelperRows.offSubtitle)
         let off = menuBarPanel(setup: setup, preferences: preferences)
-        XCTAssertTrue(off.componentsOff)
-        XCTAssertEqual(off.accessibilityRows.last?.value, "Off")
+        XCTAssertFalse(off.showsComponentSection)
+        XCTAssertTrue(off.components.isEmpty)
+        XCTAssertFalse(off.accessibilityRows.contains { $0.label == "Components" })
 
         service.status = .connected
         await setup.turnOn(preferences: preferences)
@@ -87,9 +88,37 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         let removed = menuBarPanel(setup: setup, preferences: preferences)
         XCTAssertEqual(setup.statusTitle, "Off")
         XCTAssertFalse(setup.helperResponding)
-        XCTAssertTrue(removed.componentsOff)
+        XCTAssertFalse(removed.showsComponentSection)
         XCTAssertTrue(removed.components.isEmpty)
-        XCTAssertEqual(removed.accessibilityRows.last?.value, "Off")
+        XCTAssertFalse(removed.accessibilityRows.contains { $0.label == "Components" })
+    }
+
+    func testSavedOffPreferenceStillShowsReadingsOnceTheHelperAnswers() async {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.componentReadings = false
+        let setup = SettingsHelperSetup()
+        let service = FakeHelperService()
+        service.status = .connected
+        service.registrationOutcome = .success(.connected)
+        setup.service = service
+        await setup.refreshStatus(preferences: preferences)
+        XCTAssertFalse(preferences.componentReadings, "A passive status check does not rewrite the saved preference")
+        XCTAssertTrue(setup.helperOn)
+        let answering = menuBarPanel(setup: setup, preferences: preferences)
+        XCTAssertTrue(answering.showsComponentSection)
+        XCTAssertEqual(answering.components.map(\.name), ["CPU", "GPU", "Display", "Other"])
+
+        setup.noteHelperResponding(true)
+        let pinged = menuBarPanel(setup: setup, preferences: preferences)
+        XCTAssertFalse(preferences.componentReadings)
+        XCTAssertFalse(pinged.components.isEmpty)
+
+        preferences.componentReadings = false
+        setup.resetAfterVerifiedRemoval()
+        let removed = menuBarPanel(setup: setup, preferences: preferences)
+        XCTAssertFalse(setup.helperResponding)
+        XCTAssertFalse(removed.showsComponentSection)
+        XCTAssertTrue(removed.components.isEmpty)
     }
 
     func testAnsweringHelperIsSampledAgainAfterComponentsWereHeldOff() {
@@ -101,6 +130,9 @@ final class MenuBarComponentsLiveTests: XCTestCase {
             componentReadings: true, helperHeldOff: false, panelPresented: false, showsComponentsInMenuBar: false))
         XCTAssertTrue(WattFallbackStatusItem.componentSamplingNeeded(
             componentReadings: true, helperHeldOff: false, panelPresented: false, showsComponentsInMenuBar: true))
+        XCTAssertTrue(WattFallbackStatusItem.componentSamplingNeeded(
+            componentReadings: false, helperResponding: true, helperHeldOff: false,
+            panelPresented: true, showsComponentsInMenuBar: false))
     }
 
     func testMenuBarPassesTheLiveHelperAnswerIntoThePanel() throws {

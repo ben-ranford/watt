@@ -38,9 +38,9 @@ enum StatusItemContextMenu {
             menu.addItem(.separator())
         }
         let helperDown = router.settingsHelperSetup.componentsHeldOff
+        let componentsOn = preferences.componentReadings || router.settingsHelperSetup.helperResponding
         let effectiveMode: WattDisplayMode = helperDown ? .delta : preferences.displayMode
-        let componentsCanBeSelected = !helperDown
-            && preferences.componentReadings && componentsAvailable()
+        let componentsCanBeSelected = !helperDown && componentsOn && componentsAvailable()
         let readings = NSMenu()
         // Unavailable component readings use the wider menu (250pt). Available
         // readings use the compact menu (190pt). AppKit still owns all row
@@ -56,14 +56,15 @@ enum StatusItemContextMenu {
             if mode == .iconOnly { readings.addItem(.separator()) }
             add(mode.title, to: readings) {
                 guard mode != .components || (!router.settingsHelperSetup.componentsHeldOff
-                    && preferences.componentReadings && componentsAvailable()) else { return }
+                    && (preferences.componentReadings || router.settingsHelperSetup.helperResponding)
+                    && componentsAvailable()) else { return }
                 preferences.displayMode = mode
             }
             readings.items.last?.isEnabled = mode != .components || componentsCanBeSelected
             readings.items.last?.state = effectiveMode == mode ? .on : .off
             readings.items.last?.setAccessibilityLabel(mode.title)
         }
-        if router.settingsHelperSetup.componentsHeldOff || !preferences.componentReadings || !componentsAvailable() {
+        if router.settingsHelperSetup.componentsHeldOff || !componentsOn || !componentsAvailable() {
             readings.addItem(.separator())
             add("Turn On Helper…", to: readings, action: router.showSettings)
         }
