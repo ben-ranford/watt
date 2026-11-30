@@ -125,23 +125,23 @@ enum StatusPanelMetrics {
 }
 
 /// Remembers the popover that presents the dropdown so a later layout can resize it.
-enum StatusPanelAnchor {
-    private static var key: UInt8 = 0
+private final class StatusPanelAnchorKey: NSObject {}
 
+enum StatusPanelAnchor {
     static func register(_ popover: NSPopover) {
         guard let controller = popover.contentViewController else { return }
-        objc_setAssociatedObject(controller, &key, StatusPanelPopoverBox(popover), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(controller, StatusPanelAnchorKey.self, StatusPanelPopoverBox(popover), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     static func popover(from view: NSView) -> NSPopover? {
         if let controller = view.window?.contentViewController,
-           let box = objc_getAssociatedObject(controller, &key) as? StatusPanelPopoverBox {
+           let box = objc_getAssociatedObject(controller, StatusPanelAnchorKey.self) as? StatusPanelPopoverBox {
             return box.popover
         }
         var responder: NSResponder? = view
         while let current = responder {
             if let controller = current as? NSViewController,
-               let box = objc_getAssociatedObject(controller, &key) as? StatusPanelPopoverBox {
+               let box = objc_getAssociatedObject(controller, StatusPanelAnchorKey.self) as? StatusPanelPopoverBox {
                 return box.popover
             }
             responder = current.nextResponder
