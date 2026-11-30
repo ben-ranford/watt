@@ -128,7 +128,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
         let data = try HelperWire.encode(request)
         let id = request.id
         let events = xpcEvents
-        let onError: @Sendable (Error) -> Void = { [weak self, events] in
+        let onError: @Sendable (Error) -> Void = { [weak self, events] _ in
             events.addProxyError()
             self?.noteProxyDisconnected(id: id)
         }
