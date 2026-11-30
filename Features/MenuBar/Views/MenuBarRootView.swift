@@ -51,6 +51,7 @@ struct MenuBarRootView: View {
         } onQuit: {
             NSApplication.shared.terminate(nil)
         }
+        .background(StatusPanelFitHost())
         #if DEBUG
         .background { if J111FixtureLaunch.requested || J32FixtureLaunch.requested || J18FixtureLaunch.requested { J18PanelCaptureView() } }
         #endif
@@ -59,5 +60,158 @@ struct MenuBarRootView: View {
             router.endPanelSetupPresentation(setupPresentationID)
             setupPresentationID = nil
         }
+    }
+}
+
+/// The dropdown's content size. Height follows the fitted panel and is clamped
+/// to the visible screen only when the rows would not fit.
+enum StatusPanelMetrics {
+    static func contentSize(fitting: CGSize, visibleHeight: CGFloat) -> NSSize {
+        let width = max(WattSpacing.panelWidth, fitting.width.rounded(.up))
+        let fittedHeight = max(1, fitting.height.rounded(.up))
+        guard visibleHeight > 1 else { return NSSize(width: width, height: fittedHeight) }
+        let limit = max(1, visibleHeight.rounded(.down))
+        return NSSize(width: width, height: min(fittedHeight, limit))
+    }
+
+    static func clampsToVisibleScreen(fitting: CGSize, visibleHeight: CGFloat) -> Bool {
+        visibleHeight > 1 && fitting.height.rounded(.up) > visibleHeight.rounded(.down) + 0.5
+    }
+
+    @MainActor
+    static func visibleHeight(for view: NSView) -> CGFloat {
+        view.window?.screen?.visibleFrame.height ?? NSScreen.main?.visibleFrame.height ?? 0
+    }
+
+    /// The live hosting view repeats the popover's current height. A new host
+    /// of the same root view is unconstrained, so turning Components off can shrink it.
+    @MainActor
+    static func fittedContentSize(of controller: NSViewController) -> CGSize? {
+        guard let measuring = controller as? StatusPanelContentMeasuring else { return nil }
+        let fitted = measuring.statusPanelContentSize()
+        guard fitted.width > 1, fitted.height > 1, fitted.height < 8_000 else { return nil }
+        return fitted
+    }
+
+    /// Applies the fitted size to the open popover or menu-bar window.
+    /// A matching size is left alone so layout does not loop.
+    @MainActor
+    static func fit(_ view: NSView) {
+        guard let host = hostingView(from: view), let window = host.window else { return }
+        host.layoutSubtreeIfNeeded()
+        let fitted = window.contentViewController.flatMap(fittedContentSize(of:)) ?? host.fittingSize
+        guard fitted.width > 1, fitted.height > 1 else { return }
+        let visible = visibleHeight(for: host)
+        let size = contentSize(fitting: fitted, visibleHeight: visible)
+        if let popover = StatusPanelAnchor.popover(from: host) {
+            host.window?.contentViewController?.preferredContentSize = size
+            guard abs(popover.contentSize.width - size.width) > 0.5
+                    || abs(popover.contentSize.height - size.height) > 0.5 else { return }
+            popover.contentSize = size
+            return
+        }
+        let current = window.contentRect(forFrameRect: window.frame).size
+        guard abs(current.width - size.width) > 0.5 || abs(current.height - size.height) > 0.5 else { return }
+        let contentFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        var frame = window.frame
+        let growth = contentFrame.height - frame.height
+        frame.size = contentFrame.size
+        frame.origin.y -= growth
+        window.setFrame(frame, display: true, animate: false)
+    }
+
+    private static func hostingView(from view: NSView) -> NSView? {
+        var current: NSView? = view
+        var host: NSView?
+        while let next = current {
+            let typeName = String(describing: type(of: next))
+            if typeName.contains("NSHostingView") || NSStringFromClass(type(of: next)).contains("NSHostingView") {
+                host = next
+            }
+            current = next.superview
+        }
+        return host
+    }
+}
+
+/// Remembers the popover that presents the dropdown so a later layout can resize it.
+private final class StatusPanelAnchorKey: NSObject, @unchecked Sendable {
+    static let shared = StatusPanelAnchorKey()
+}
+
+enum StatusPanelAnchor {
+    private static var key: UnsafeRawPointer {
+        UnsafeRawPointer(Unmanaged.passUnretained(StatusPanelAnchorKey.shared).toOpaque())
+    }
+
+    static func register(_ popover: NSPopover) {
+        guard let controller = popover.contentViewController else { return }
+        objc_setAssociatedObject(controller, key, StatusPanelPopoverBox(popover), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    static func popover(from view: NSView) -> NSPopover? {
+        if let controller = view.window?.contentViewController,
+           let box = objc_getAssociatedObject(controller, key) as? StatusPanelPopoverBox {
+            return box.popover
+        }
+        var responder: NSResponder? = view
+        while let current = responder {
+            if let controller = current as? NSViewController,
+               let box = objc_getAssociatedObject(controller, key) as? StatusPanelPopoverBox {
+                return box.popover
+            }
+            responder = current.nextResponder
+        }
+        return nil
+    }
+}
+
+@MainActor
+private protocol StatusPanelContentMeasuring: AnyObject {
+    func statusPanelContentSize() -> CGSize
+}
+
+@MainActor
+extension NSHostingController: StatusPanelContentMeasuring {
+    func statusPanelContentSize() -> CGSize {
+        let probe = NSHostingView(rootView: rootView)
+        probe.frame = NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 1)
+        probe.layoutSubtreeIfNeeded()
+        return probe.fittingSize
+    }
+}
+
+private final class StatusPanelPopoverBox: NSObject {
+    weak var popover: NSPopover?
+    init(_ popover: NSPopover) { self.popover = popover }
+}
+
+/// Asks the open dropdown to adopt the panel's fitted height after each layout.
+private struct StatusPanelFitHost: NSViewRepresentable {
+    func makeNSView(context: Context) -> StatusPanelFitView { StatusPanelFitView() }
+    func updateNSView(_ view: StatusPanelFitView, context: Context) { view.scheduleFit() }
+}
+
+private final class StatusPanelFitView: NSView {
+    private var scheduled = false
+
+    func scheduleFit() {
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in
+            self?.scheduled = false
+            guard let self else { return }
+            StatusPanelMetrics.fit(self)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleFit()
+    }
+
+    override func layout() {
+        super.layout()
+        scheduleFit()
     }
 }

@@ -55,7 +55,8 @@ final class J43PanelSystemDrawTests: XCTestCase {
         XCTAssertTrue(StatusPanelModel(reading: stale).components.isEmpty)
         XCTAssertFalse(StatusPanelModel(reading: .unavailable).isDesktop)
         XCTAssertFalse(StatusPanelModel(reading: .sampleCharging).isDesktop)
-        XCTAssertEqual(StatusPanelModel(reading: .sampleCharging).panelHeight, 473)
+        XCTAssertNil(StatusPanelModel(reading: .sampleCharging).panelHeight)
+        XCTAssertTrue(StatusPanelModel(reading: .sampleCharging).usesIntrinsicPowerTableHeight)
     }
 
     func testNativePanelGeometryAndFooterActionsPreservePreferences() {
@@ -68,7 +69,13 @@ final class J43PanelSystemDrawTests: XCTestCase {
         var quits = 0
         let panel = StatusPanelView(reading: J43FixtureLaunch.reading,
             onSettings: { router.showSettings() }, onQuit: { quits += 1 })
-        XCTAssertEqual(NSHostingView(rootView: panel).fittingSize, NSSize(width: 320, height: 335))
+        let host = NSHostingView(rootView: panel)
+        let withoutComponents = NSHostingView(rootView: StatusPanelView(
+            reading: J43FixtureLaunch.reading, componentReadingsEnabled: false,
+            onSettings: {}, onQuit: {}))
+        XCTAssertEqual(host.fittingSize.width, 320, accuracy: 1)
+        XCTAssertNil(StatusPanelModel(reading: J43FixtureLaunch.reading).panelHeight)
+        XCTAssertGreaterThan(host.fittingSize.height, withoutComponents.fittingSize.height)
         router.showStatusPanel()
         panel.onSettings()
         panel.onQuit()
