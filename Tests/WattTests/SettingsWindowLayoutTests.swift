@@ -70,14 +70,12 @@ final class SettingsWindowLayoutTests: XCTestCase {
             XCTAssertEqual(fitted.size.height, WattSpacing.settingsContentHeight, accuracy: 1)
             try assertScrollsVerticallyWithoutHorizontalClip(fitted)
         }
-        let withLabels = labels(in: withBattery.host)
-        let withoutLabels = labels(in: desktop.host)
-        try XCTSkipIf(withLabels.isEmpty || withoutLabels.isEmpty,
-                      "Native SwiftUI host exposes no AX labels in this test process.")
-        XCTAssertTrue(withLabels.contains("Show battery percentage"))
-        XCTAssertTrue(withLabels.contains("Menu bar icon"))
-        XCTAssertFalse(withoutLabels.contains("Show battery percentage"))
-        XCTAssertFalse(withoutLabels.contains("Menu bar icon"))
+        let withText = renderedText(in: withBattery.host)
+        let withoutText = renderedText(in: desktop.host)
+        XCTAssertTrue(withText.contains { $0.contains("Show battery percentage") }, withText.joined(separator: " | "))
+        XCTAssertTrue(withText.contains { $0.contains("Menu bar icon") }, withText.joined(separator: " | "))
+        XCTAssertFalse(withoutText.contains { $0.contains("Show battery percentage") })
+        XCTAssertFalse(withoutText.contains { $0.contains("Menu bar icon") })
     }
 
     func testLargeAccessibilityTextScrollsWithoutHorizontalClip() throws {
@@ -209,16 +207,24 @@ final class SettingsWindowLayoutTests: XCTestCase {
         return nil
     }
 
-    private func labels(in root: NSView) -> [String] {
+    private func renderedText(in root: NSView) -> [String] {
         var seen = Set<ObjectIdentifier>()
         func collect(_ object: Any) -> [String] {
-            guard let element = object as? any NSAccessibilityProtocol,
-                  seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return [] }
-            let own = element.accessibilityLabel().map { [$0] } ?? []
-            return own + (element.accessibilityChildren() ?? []).flatMap(collect)
-                + ((object as? NSView)?.subviews ?? []).flatMap(collect)
+            var found: [String] = []
+            if let field = object as? NSTextField, !field.stringValue.isEmpty {
+                found.append(field.stringValue)
+            }
+            if let element = object as? any NSAccessibilityProtocol,
+               seen.insert(ObjectIdentifier(element as AnyObject)).inserted {
+                if let label = element.accessibilityLabel(), !label.isEmpty { found.append(label) }
+                found += (element.accessibilityChildren() ?? []).flatMap(collect)
+            }
+            if let view = object as? NSView {
+                found += view.subviews.flatMap(collect)
+            }
+            return found
         }
-        return collect(root).filter { !$0.isEmpty }
+        return collect(root)
     }
 
     private func desktopReading() -> PowerReading {
