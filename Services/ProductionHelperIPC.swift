@@ -134,7 +134,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
                 let events = xpcEvents
                 let onError: @Sendable (Error) -> Void = { [weak self, events] in
                     events.addProxyError()
-                    Task { @MainActor [weak self] in self?.finish(id, result: .failure(.disconnected)) }
+                    Task { @MainActor [weak self] in self?.finish(id, result: .failure(Failure.disconnected)) }
                 }
                 guard let proxy = connection.remoteObjectProxyWithErrorHandler(onError) as? WattHelperXPC else {
                     finish(request.id, result: .failure(Failure.disconnected))
