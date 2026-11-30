@@ -238,9 +238,6 @@ struct StatusPanelModel {
                 rows += components.map { StatusPanelAccessibilityRow(label: $0.name, value: PowerFormatter.watts($0.watts, signed: false)) }
             } else if showsHelperOff {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: "Off", subtitle: HelperOffPresentation.subtitle))
-            } else if componentsOff {
-                rows.append(StatusPanelAccessibilityRow(label: "Components", value: "Off",
-                    subtitle: "Approve the helper to see CPU/GPU estimates."))
             } else if let componentsPowerLabel {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: componentsPowerLabel,
                     subtitle: SettingsHelperRows.statusSubtitle))

@@ -42,7 +42,8 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(setup.statusSubtitle, SettingsHelperRows.offSubtitle)
         let off = menuBarPanel(setup: setup, preferences: preferences)
         XCTAssertTrue(off.componentsOff)
-        XCTAssertEqual(off.accessibilityRows.last?.value, "Off")
+        XCTAssertFalse(off.showsComponentSection)
+        XCTAssertFalse(off.accessibilityRows.contains { $0.label == "Components" })
 
         service.status = .connected
         await setup.turnOn(preferences: preferences)
@@ -89,7 +90,8 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertFalse(setup.helperResponding)
         XCTAssertTrue(removed.componentsOff)
         XCTAssertTrue(removed.components.isEmpty)
-        XCTAssertEqual(removed.accessibilityRows.last?.value, "Off")
+        XCTAssertFalse(removed.showsComponentSection)
+        XCTAssertFalse(removed.accessibilityRows.contains { $0.label == "Components" })
     }
 
     func testAnsweringHelperIsSampledAgainAfterComponentsWereHeldOff() {
