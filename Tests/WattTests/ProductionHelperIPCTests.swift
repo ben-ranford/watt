@@ -180,6 +180,7 @@ final class ProductionHelperIPCTests: XCTestCase {
         let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
         var seen: [Bool] = []
         ipc.onResponsiveness = { seen.append($0) }
+        try ipc.openConnection()
         let request = HelperRequest(command: .ping, generation: UUID())
         let reply = try await ipc.request(request)
         XCTAssertEqual(reply.status, .ready)

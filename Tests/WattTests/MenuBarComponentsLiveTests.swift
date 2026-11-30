@@ -58,7 +58,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         let waiting = PowerReading(mode: .charging, watts: 12, batteryPercentage: 40,
                                    timestamp: Date(), batteryState: .charging,
                                    capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                   chargerWatts: 30, systemWatts: 18)
+                                   source: .fixture, chargerWatts: 30, systemWatts: 18)
         XCTAssertEqual(menuBarPanel(setup: setup, preferences: preferences, reading: waiting).componentsPowerLabel, "On")
 
         service.status = .failed(.denied)
