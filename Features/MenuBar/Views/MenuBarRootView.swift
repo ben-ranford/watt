@@ -131,7 +131,7 @@ private final class StatusPanelAnchorKey: NSObject, @unchecked Sendable {
 
 enum StatusPanelAnchor {
     private static var key: UnsafeRawPointer {
-        Unmanaged.passUnretained(StatusPanelAnchorKey.shared).toOpaque()
+        UnsafeRawPointer(Unmanaged.passUnretained(StatusPanelAnchorKey.shared).toOpaque())
     }
 
     static func register(_ popover: NSPopover) {
