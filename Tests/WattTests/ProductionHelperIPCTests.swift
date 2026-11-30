@@ -164,9 +164,11 @@ final class ProductionHelperIPCTests: XCTestCase {
         } catch {
             XCTFail("expected disconnected, got \(error)")
         }
-        let sawHandlers = await waitUntil { ipc.connectionHandlerEntries >= 2 && ipc.proxyErrorEntries >= 1 }
-        XCTAssertTrue(sawHandlers, "interruption, invalidation, and the proxy error handler must run on the XPC queue")
-        XCTAssertEqual(ipc.connectionHandlerEntries, 2)
+        // Both callbacks share one closure. The first hop tears the session down and
+        // clears the other callback, so XPC may only enter that closure once.
+        let sawHandlers = await waitUntil { ipc.connectionHandlerEntries >= 1 && ipc.proxyErrorEntries >= 1 }
+        XCTAssertTrue(sawHandlers, "a connection handler and the proxy error handler must run on the XPC queue")
+        XCTAssertGreaterThanOrEqual(ipc.connectionHandlerEntries, 1)
         XCTAssertGreaterThanOrEqual(ipc.proxyErrorEntries, 1)
         XCTAssertTrue(invalidated)
         await assertClosed(ipc)
