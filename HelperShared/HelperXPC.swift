@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 @objc public protocol WattHelperXPC {
-    func exchange(_ request: Data, withReply reply: @escaping (Data) -> Void)
+    /// The reply runs on the XPC queue. `@Sendable` keeps a main-actor client from isolating that closure onto the caller.
+    func exchange(_ request: Data, withReply reply: @escaping @Sendable (Data) -> Void)
 }
 
 public enum HelperIdentity {
