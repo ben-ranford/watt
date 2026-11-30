@@ -9,7 +9,8 @@ import WattHelperShared
 /// Connects a helper that was installed after this process started.
 @MainActor
 enum InstalledHelperAdoption {
-    static func adopt(into router: AppRouter, powerStore: PowerReadingStore?) async -> ServiceFailure? {
+    static func adopt(into router: AppRouter, powerStore: PowerReadingStore?,
+                      preferences: PreferencesStore? = nil) async -> ServiceFailure? {
         let helper: ProductionHelperComposition
         do { helper = try ProductionHelperComposition.adoptInstalled() }
         catch { return (error as? ServiceFailure) ?? .untrustedIdentity }
@@ -37,7 +38,10 @@ enum InstalledHelperAdoption {
         helper.transport.onResponsiveness = { [weak router] responding in
             router?.settingsHelperSetup.noteHelperResponding(responding)
         }
-        await router.settingsHelperSetup.refreshStatus()
+        await router.settingsHelperSetup.refreshStatus(preferences: preferences)
+        if router.settingsHelperSetup.helperOn {
+            preferences?.componentReadings = true
+        }
         return nil
     }
 }
@@ -436,7 +440,8 @@ struct WattApp: App {
             // before that, so launch does not open an older protected copy.
             Task { @MainActor in
                 @MainActor func adoptUpdatedHelper() async {
-                    guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore) else { return }
+                    guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore,
+                                                                            preferences: appPreferences) else { return }
                     appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
                         failure, presence: HelperInstallPresence.current(), connectedAfterUpdate: true)
                 }
@@ -489,7 +494,8 @@ struct WattApp: App {
 
     private var statusLabel: MenuBarStatusLabel {
         MenuBarStatusLabel(reading: powerStore.statusReading, preferences: preferences,
-                           helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff)
+                           helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                           helperResponding: router.settingsHelperSetup.helperResponding)
     }
 
     private var settingsMenuBarExcerpt: Bool {

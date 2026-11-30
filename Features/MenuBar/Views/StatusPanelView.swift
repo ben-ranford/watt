@@ -75,9 +75,18 @@ struct StatusPanelModel {
     var system: String { PowerFormatter.watts(available(reading.capabilities.systemDraw) ? reading.systemWatts : nil, signed: false) }
     /// An earlier loss stays on screen only until the helper answers again.
     private var helperBlocksComponents: Bool { helperSwitchedOff && !helperResponding }
-    var components: [PowerComponent] { !helperBlocksComponents && componentReadingsEnabled && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
-    var componentsOff: Bool { helperBlocksComponents || !componentReadingsEnabled }
+    /// Installed, approved, and answering wins over a saved off preference.
+    /// Otherwise Remove Helper, or a helper that has stopped answering, leaves Components off.
+    private var readingsOn: Bool { componentReadingsEnabled || helperResponding }
+    var components: [PowerComponent] { !helperBlocksComponents && readingsOn && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
+    var componentsOff: Bool { helperBlocksComponents || !readingsOn }
     var showsHelperOff: Bool { showsComponents && helperBlocksComponents }
+    /// Absent when Components is off. The helper-off status row is the one exception.
+    var showsComponentSection: Bool {
+        guard showsComponents else { return false }
+        if helperBlocksComponents { return true }
+        return readingsOn
+    }
     /// "On" when the helper is answering and watt rows have not arrived yet.
     var componentsPowerLabel: String? {
         guard showsComponents, helperResponding, !componentsOff, components.isEmpty, !componentsNeedInstall else { return nil }
@@ -124,9 +133,6 @@ struct StatusPanelModel {
     }
     var summaryLabel: String { hasNoReading ? NoReadingPresentation.title : isDesktop ? "System draw status" : "Battery status" }
     var showsComponents: Bool { includesComponents && !setupIncomplete && !hasNoReading && !hasOptimisedChargingHold && !hasFullOnAdapter && !hasInsufficientCharger }
-    /// The Components section is drawn only while per-component readings are on.
-    /// Off removes the header, the placeholder, and the off row.
-    var showsComponentSection: Bool { showsComponents && componentReadingsEnabled }
     /// Compact states contain only the three-row power table. Let the native
     /// Form report its content height instead of constraining it to a fixed
     /// frame, which made the Form's scroll container compete with the rows
@@ -405,7 +411,7 @@ struct StatusPanelView: View {
                     .wattFade(.state, when: model.isDesktop, enabled: motionEnabled)
                 }
 
-                if model.showsComponents, model.componentReadingsEnabled {
+                if model.showsComponents, model.showsComponentSection {
                     Section {
                         if model.showsHelperOff {
                             LabeledContent {
