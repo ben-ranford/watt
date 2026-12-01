@@ -6,11 +6,6 @@ import WattHelperShared
 import WattHelperRuntime
 #endif
 
-private final class ReplySender: @unchecked Sendable {
-    let send: (Data) -> Void
-    init(_ send: @escaping (Data) -> Void) { self.send = send }
-}
-
 private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     private let coordinator: HelperSamplerCoordinator
     private let instance: UUID
@@ -21,7 +16,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
         self.instance = instance
     }
 
-    func exchange(_ data: Data, withReply reply: @escaping (Data) -> Void) {
+    func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
         guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
         let admitted = lock.withLock {
             guard pending < 4 else { return false }
@@ -29,7 +24,6 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             return true
         }
         guard admitted else { reply(Data()); return }
-        let sender = ReplySender(reply)
         Task {
             defer { lock.withLock { pending -= 1 } }
             var capture: HelperCapture?
@@ -53,7 +47,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             }
             let response = HelperReply(request: request, build: HelperIdentity.build, daemonInstance: instance,
                                        status: status, capture: capture)
-            sender.send((try? HelperWire.encode(response)) ?? Data())
+            reply((try? HelperWire.encode(response)) ?? Data())
         }
     }
 }

@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 @objc public protocol WattHelperXPC {
-    func exchange(_ request: Data, withReply reply: @escaping (Data) -> Void)
+    /// The reply runs on the XPC queue. `@Sendable` keeps a main-actor client from isolating that closure onto the caller.
+    func exchange(_ request: Data, withReply reply: @escaping @Sendable (Data) -> Void)
 }
 
 public enum HelperIdentity {
@@ -11,7 +12,7 @@ public enum HelperIdentity {
     public static let machService = helperIdentifier
     public static let daemonPlist = helperIdentifier + ".plist"
     public static let executableName = "WattHelper"
-    public static let build = "1004000"
+    public static let build = "1004001"
 }
 
 public enum HelperSigningError: Error, Sendable { case missingTeam, invalidRequirement, invalidSignature }
