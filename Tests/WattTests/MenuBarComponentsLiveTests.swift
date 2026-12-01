@@ -294,6 +294,7 @@ private final class ComponentSampleSource: ComponentTelemetryService {
     func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> { outcome }
 }
 
+@MainActor
 private func componentPair(_ clock: FakeWattClock, cpu: Double, gpu: Double) -> ComponentEstimatePair {
     ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
                           cpuWatts: cpu, gpuWatts: gpu, provenance: "Test source with established units")
