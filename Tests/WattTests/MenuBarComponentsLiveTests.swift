@@ -307,7 +307,8 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(next.panelHeight, first.panelHeight)
     }
 
-    func testComponentSamplesContinueWhileEventsAreTracking() async {
+    @MainActor
+    func testComponentSamplesContinueWhileEventsAreTracking() {
         let clock = FakeWattClock()
         let components = RepeatingComponentSamples(clock: clock)
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock,
