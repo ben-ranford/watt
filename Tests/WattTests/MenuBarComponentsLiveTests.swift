@@ -307,6 +307,34 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(next.panelHeight, first.panelHeight)
     }
 
+    func testComponentSamplesContinueWhileEventsAreTracking() async {
+        let clock = FakeWattClock()
+        let components = RepeatingComponentSamples(clock: clock)
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock,
+                                      telemetry: IdleSystemTelemetry(),
+                                      componentTelemetry: components,
+                                      scheduler: TolerantRefreshScheduler())
+        store.retainComponentRowsWhileHelperAnswers(true)
+        store.setComponentSamplingPolicy { true }
+        let task = Task { await store.runSampling(interval: { 0.2 }) }
+        defer { task.cancel() }
+        let until = Date().addingTimeInterval(4.5)
+        while Date() < until && components.calls < 2 {
+            RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertGreaterThanOrEqual(components.calls, 2)
+        let shown = componentPanel(store)
+        XCTAssertEqual(shown.components.map(\.id), ["cpu", "gpu"])
+        XCTAssertEqual(shown.components.map(\.watts), [1.9, 0.5])
+        XCTAssertNil(shown.componentsPowerLabel)
+        clock.advance(by: 6)
+        let held = componentPanel(store)
+        XCTAssertEqual(held.components.map(\.id), shown.components.map(\.id))
+        XCTAssertEqual(held.components.map(\.watts), shown.components.map(\.watts))
+        XCTAssertNil(held.componentsPowerLabel)
+        XCTAssertEqual(held.panelHeight, shown.panelHeight)
+    }
+
     #if DEBUG || SWIFT_PACKAGE
     func testReconnectingDoesNotLeaveTheDropdownOnTheOldOffState() async {
         let session = J25FixtureSession()
@@ -350,6 +378,24 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         StatusPanelModel(reading: PowerReading.sampleCharging.presenting(store.freshComponentEstimate),
                          componentReadingsEnabled: false,
                          helperResponding: true)
+    }
+}
+
+@MainActor
+private final class IdleSystemTelemetry: TelemetryService {
+    func sample() async -> ServiceOutcome<PowerReading> { .success(.unavailable) }
+}
+
+@MainActor
+private final class RepeatingComponentSamples: ComponentTelemetryService {
+    let clock: FakeWattClock
+    private(set) var calls = 0
+    init(clock: FakeWattClock) { self.clock = clock }
+    func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> {
+        calls += 1
+        return .success(ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1),
+                                              duration: 1, cpuWatts: 1.9, gpuWatts: 0.5,
+                                              provenance: "Test source with established units"))
     }
 }
 

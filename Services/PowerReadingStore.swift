@@ -25,12 +25,62 @@ protocol RefreshScheduling: AnyObject {
 }
 
 /// Production sleep. A zero tolerance is an exact sleep; a positive one is leeway.
+/// The timer is on the common run-loop modes so it still fires while a status item
+/// is tracking events. A default-mode timer does not.
 @MainActor
 final class TolerantRefreshScheduler: RefreshScheduling {
     func pause(for delay: TimeInterval, tolerance: TimeInterval) async throws {
-        let duration = Duration.seconds(max(0, delay))
-        let leeway = Duration.seconds(max(0, tolerance))
-        try await Task.sleep(for: duration, tolerance: leeway)
+        let duration = max(0, delay)
+        if duration == 0 { return }
+        let pause = CommonModePause()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                pause.start(delay: duration, tolerance: max(0, tolerance), continuation: continuation)
+            }
+        } onCancel: {
+            pause.cancel()
+        }
+    }
+}
+
+/// One run-loop timer. Resumes its continuation at most once.
+private final class CommonModePause: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var timer: Timer?
+
+    func start(delay: TimeInterval, tolerance: TimeInterval, continuation: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        self.continuation = continuation
+        lock.unlock()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] timer in
+            timer.invalidate()
+            self?.finish(nil)
+        }
+        timer.tolerance = tolerance
+        RunLoop.main.add(timer, forMode: .common)
+        lock.lock()
+        if self.continuation == nil {
+            timer.invalidate()
+        } else {
+            self.timer = timer
+        }
+        lock.unlock()
+    }
+
+    func cancel() { finish(CancellationError()) }
+
+    private func finish(_ error: Error?) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        let scheduled = timer
+        timer = nil
+        lock.unlock()
+        scheduled?.invalidate()
+        guard let pending else { return }
+        if let error { pending.resume(throwing: error) }
+        else { pending.resume() }
     }
 }
 
@@ -97,16 +147,24 @@ final class PowerReadingStore: ObservableObject {
     /// Set when a follow-up reply was not a newer pair. The original capture can
     /// be older than the display window; the rows stay until that follow-up itself ages out.
     private var componentRowsHeld = false
+    /// While the helper is answering, a quiet sampler must not turn rows into the On placeholder.
+    private var componentRowsStayWhileHelperAnswers = false
     var freshComponentEstimate: ComponentEstimatePair? {
         guard componentFailure == nil, let pair = componentEstimate,
               let received = componentReceivedUptime,
               clock.uptime >= received,
-              componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
               clock.now >= pair.startedAt else { return nil }
-        if !componentRowsHeld, clock.now.timeIntervalSince(pair.startedAt) > Self.componentsStatusMaximumAge {
-            return nil
-        }
+        if componentRowsHeld || componentRowsStayWhileHelperAnswers { return pair }
+        guard componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
+              clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
         return pair
+    }
+
+    /// The menu bar calls this with the live helper answer. It does not start or stop sampling.
+    func retainComponentRowsWhileHelperAnswers(_ answering: Bool) {
+        guard componentRowsStayWhileHelperAnswers != answering else { return }
+        componentRowsStayWhileHelperAnswers = answering
+        objectWillChange.send()
     }
     private let clock: any WattClock
     private let telemetry: (any TelemetryService)?

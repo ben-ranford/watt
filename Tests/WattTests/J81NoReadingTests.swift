@@ -336,7 +336,8 @@ final class J81NoReadingTests: XCTestCase {
         }
         XCTAssertFalse(telemetry.contains("IORegistryEntryCreateCFProperties"))
         let storeSource = try source("Services/PowerReadingStore.swift")
-        XCTAssertTrue(storeSource.contains("try await Task.sleep(for: duration, tolerance: leeway)"))
+        XCTAssertTrue(storeSource.contains("RunLoop.main.add"))
+        XCTAssertTrue(storeSource.contains("forMode: .common"))
         XCTAssertTrue(storeSource.contains("func setComponentSamplingPolicy"))
         let app = try source("App/WattFallbackStatusItem.swift")
         let installStart = try XCTUnwrap(app.range(of: "func install()"))
