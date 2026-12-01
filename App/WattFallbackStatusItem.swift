@@ -58,7 +58,9 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // Install the policy first so the component loop does not arm a timer
         // before it knows the panel is hidden.
         powerStore.setComponentSamplingPolicy { [weak self] in
-            self?.componentSamplingNeeded ?? false
+            guard let self else { return false }
+            self.powerStore.retainComponentRowsWhileHelperAnswers(self.router.settingsHelperSetup.helperResponding)
+            return self.componentSamplingNeeded
         }
         startSampling()
 

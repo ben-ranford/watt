@@ -309,6 +309,32 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(next.panelHeight, first.panelHeight)
     }
 
+    @MainActor
+    func testComponentSamplesContinueWhileEventsAreTracking() {
+        let components = RepeatingComponentSamples(clock: SystemWattClock())
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: SystemWattClock(),
+                                      telemetry: IdleSystemTelemetry(),
+                                      componentTelemetry: components,
+                                      scheduler: TolerantRefreshScheduler())
+        store.retainComponentRowsWhileHelperAnswers(true)
+        store.setComponentSamplingPolicy { true }
+        let task = Task { await store.runSampling(interval: { 0.2 }) }
+        defer { task.cancel() }
+        spinEventTrackingRunLoop(until: Date().addingTimeInterval(6)) { components.calls < 2 }
+        XCTAssertGreaterThanOrEqual(components.calls, 2)
+        let shown = componentPanel(store)
+        XCTAssertEqual(shown.components.map(\.id), ["cpu", "gpu"])
+        XCTAssertEqual(shown.components.map(\.watts), [1.9, 0.5])
+        XCTAssertNil(shown.componentsPowerLabel)
+        task.cancel()
+        spinEventTrackingRunLoop(until: Date().addingTimeInterval(6)) { true }
+        let held = componentPanel(store)
+        XCTAssertEqual(held.components.map(\.id), shown.components.map(\.id))
+        XCTAssertEqual(held.components.map(\.watts), shown.components.map(\.watts))
+        XCTAssertNil(held.componentsPowerLabel)
+        XCTAssertEqual(held.panelHeight, shown.panelHeight)
+    }
+
     #if DEBUG || SWIFT_PACKAGE
     func testReconnectingDoesNotLeaveTheDropdownOnTheOldOffState() async {
         let session = J25FixtureSession()
@@ -352,6 +378,34 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         StatusPanelModel(reading: PowerReading.sampleCharging.presenting(store.freshComponentEstimate),
                          componentReadingsEnabled: false,
                          helperResponding: true)
+    }
+}
+
+/// Drives the main run loop in event-tracking mode only. `RunLoop.run` returns
+/// after one input, and it is not available from an async test, so the spin
+/// stays in this synchronous helper.
+@MainActor
+private func spinEventTrackingRunLoop(until limit: Date, while waiting: () -> Bool) {
+    while Date() < limit && waiting() {
+        RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.05))
+    }
+}
+
+@MainActor
+private final class IdleSystemTelemetry: TelemetryService {
+    func sample() async -> ServiceOutcome<PowerReading> { .success(.unavailable) }
+}
+
+@MainActor
+private final class RepeatingComponentSamples: ComponentTelemetryService {
+    let clock: any WattClock
+    private(set) var calls = 0
+    init(clock: any WattClock) { self.clock = clock }
+    func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> {
+        calls += 1
+        return .success(ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1),
+                                              duration: 1, cpuWatts: 1.9, gpuWatts: 0.5,
+                                              provenance: "Test source with established units"))
     }
 }
 
