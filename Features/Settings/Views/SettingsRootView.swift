@@ -345,11 +345,11 @@ struct SettingsRootView: View {
         .buttonStyle(.bordered)
         .navigationTitle(Self.title)
         .defaultFocus($focusedControl, .show)
-        .frame(width: uninstallExcerpt || (removalExcerpt && router.settingsHelperSetup.reconnectedFromLastInstall) ? 540 : helperExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt ? WattSpacing.settingsExcerptWidth : WattSpacing.settingsWidth)
-        .fixedSize(horizontal: false, vertical: uninstallExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt)
-        .frame(minHeight: uninstallExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt ? nil : helperExcerpt ? (componentsExcerpt ? 330 : WattSpacing.settingsExcerptHeight) : WattSpacing.settingsContentHeight,
-               idealHeight: uninstallExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt ? nil : helperExcerpt ? (componentsExcerpt ? 330 : WattSpacing.settingsExcerptHeight) : WattSpacing.settingsContentHeight,
-               maxHeight: uninstallExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt ? nil : helperExcerpt ? (componentsExcerpt ? 330 : WattSpacing.settingsExcerptHeight) : WattSpacing.settingsContentHeight)
+        .modifier(SettingsWindowFrame(
+            width: settingsFrameWidth(showsRemovedExcerpt: showsRemovedExcerpt),
+            intrinsicExcerpt: uninstallExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt,
+            helperExcerpt: helperExcerpt,
+            componentsExcerpt: componentsExcerpt))
         .alert(removal == .helper ? Self.removeHelperTitle : "Uninstall Watt?", isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), presenting: removal) { target in
@@ -435,6 +435,16 @@ struct SettingsRootView: View {
         }
     }
 
+    private func settingsFrameWidth(showsRemovedExcerpt: Bool) -> CGFloat {
+        if uninstallExcerpt || (removalExcerpt && router.settingsHelperSetup.reconnectedFromLastInstall) {
+            return 540
+        }
+        if helperExcerpt || menuBarExcerpt || relaunchExcerpt || removalExcerpt || showsRemovedExcerpt {
+            return WattSpacing.settingsExcerptWidth
+        }
+        return WattSpacing.settingsWidth
+    }
+
     private var generalSection: some View {
         Section("General") {
             Toggle("Open at login", isOn: $preferences.openAtLogin)
@@ -512,6 +522,42 @@ struct SettingsRootView: View {
     }
     private var version: String {
         "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"))"
+    }
+}
+
+/// Full Settings scrolls. Fixture excerpts keep the height they already had.
+/// Section footers, including the helper explanation, stay with their sections.
+private struct SettingsWindowFrame: ViewModifier {
+    var width: CGFloat
+    var intrinsicExcerpt: Bool
+    var helperExcerpt: Bool
+    var componentsExcerpt: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if intrinsicExcerpt || helperExcerpt {
+            content
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: intrinsicExcerpt)
+                .frame(minHeight: pinnedHeight, idealHeight: pinnedHeight, maxHeight: pinnedHeight)
+        } else {
+            ScrollView(.vertical) {
+                content
+                    .frame(width: width)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .scrollDisabled(true)
+            }
+            .accessibilityIdentifier("settings.scroll")
+            .frame(minWidth: width, idealWidth: width, maxWidth: width,
+                   minHeight: WattSpacing.settingsContentHeight,
+                   idealHeight: WattSpacing.settingsContentHeight,
+                   maxHeight: WattSpacing.settingsContentHeight)
+        }
+    }
+
+    private var pinnedHeight: CGFloat? {
+        guard !intrinsicExcerpt, helperExcerpt else { return nil }
+        return componentsExcerpt ? 330 : WattSpacing.settingsExcerptHeight
     }
 }
 
@@ -787,6 +833,34 @@ final class SettingsHelperSetup: ObservableObject {
         case .timedOut: return "Installing the helper took too long, so Watt? stopped waiting. Try again."
         default: return "Watt? couldn’t install the helper. Try again."
         }
+    }
+
+    /// Shown once when launch tried to update an older helper and did not finish.
+    static func launchUpdateFailureMessage(_ failure: ServiceFailure) -> String {
+        switch failure {
+        case .cancelled: return "The helper update was cancelled. Watt? will keep running."
+        case .timedOut: return "Updating the helper took too long, so Watt? stopped waiting. It will keep running."
+        default: return "Watt? couldn’t update the helper. It will keep running."
+        }
+    }
+
+    static let launchUpdateConnectionMessage = "Watt? updated the helper, but this copy couldn’t connect to it. Quit and open Watt? again."
+
+    func noteLaunchHelperUpdateStarted() {
+        isInstalling = true
+        installResult = nil
+    }
+
+    func noteLaunchHelperUpdateFinished() {
+        isInstalling = false
+    }
+
+    /// Records the one launch attempt. It does not start another install.
+    func recordLaunchHelperUpdateFailure(_ failure: ServiceFailure?, presence: HelperInstallPresence, connectedAfterUpdate: Bool = false) {
+        installResult = connectedAfterUpdate
+            ? Self.launchUpdateConnectionMessage
+            : Self.launchUpdateFailureMessage(failure ?? .unknownStatus)
+        installPresence = presence
     }
     var captureDiagnostic: (() async -> Void)?
     private var repairReceipt: (() -> OperationReceipt)?
