@@ -94,13 +94,18 @@ final class PowerReadingStore: ObservableObject {
     private var lastComponentStart: TimeInterval?
     private var componentExpiry: Task<Void, Never>?
     private var lastAcquisition: (id: UUID, startedAt: Date)?
+    /// Set when a follow-up reply was not a newer pair. The original capture can
+    /// be older than the display window; the rows stay until that follow-up itself ages out.
+    private var componentRowsHeld = false
     var freshComponentEstimate: ComponentEstimatePair? {
         guard componentFailure == nil, let pair = componentEstimate,
               let received = componentReceivedUptime,
               clock.uptime >= received,
               componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
-              clock.now >= pair.startedAt,
-              clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
+              clock.now >= pair.startedAt else { return nil }
+        if !componentRowsHeld, clock.now.timeIntervalSince(pair.startedAt) > Self.componentsStatusMaximumAge {
+            return nil
+        }
         return pair
     }
     private let clock: any WattClock
@@ -314,6 +319,7 @@ final class PowerReadingStore: ObservableObject {
         componentExpiry?.cancel()
         componentEstimate = nil
         componentReceivedUptime = nil
+        componentRowsHeld = false
         componentFailure = .disconnected
     }
 
@@ -357,6 +363,7 @@ final class PowerReadingStore: ObservableObject {
             componentReceivedUptime = clock.uptime
             componentEstimate = pair
             componentFailure = nil
+            componentRowsHeld = false
             scheduleComponentExpiry()
             ComponentDiagnostics.rows("updated")
         }
@@ -368,6 +375,7 @@ final class PowerReadingStore: ObservableObject {
         componentFailure = nil
         componentInitialAge = 0
         componentReceivedUptime = clock.uptime
+        componentRowsHeld = true
         scheduleComponentExpiry()
         ComponentDiagnostics.rows("held")
     }

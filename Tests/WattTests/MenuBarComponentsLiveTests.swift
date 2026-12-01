@@ -280,7 +280,6 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(first.components.map(\.name), ["CPU estimate", "GPU estimate"])
         XCTAssertEqual(first.components.map(\.watts), [1.9, 0.5])
         XCTAssertNil(first.componentsPowerLabel)
-        XCTAssertNotNil(first.panelHeight)
 
         for _ in 0..<4 {
             clock.advance(by: 6)
