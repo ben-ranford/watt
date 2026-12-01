@@ -12,7 +12,7 @@ public enum HelperIdentity {
     public static let machService = helperIdentifier
     public static let daemonPlist = helperIdentifier + ".plist"
     public static let executableName = "WattHelper"
-    public static let build = "1004094"
+    public static let build = "1004095"
 }
 
 public enum HelperSigningError: Error, Sendable { case missingTeam, invalidRequirement, invalidSignature }
