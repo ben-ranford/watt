@@ -217,7 +217,8 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(first.components.map(\.name), ["CPU estimate", "GPU estimate"])
         XCTAssertEqual(first.components.map(\.watts), [0.5, 0.1])
         XCTAssertNil(first.componentsPowerLabel)
-        XCTAssertNotNil(first.panelHeight)
+        // With the fitted dropdown the panel hugs its rows, so the row structure is what must hold.
+        XCTAssertTrue(first.usesIntrinsicPowerTableHeight)
         XCTAssertFalse(first.accessibilityRows.contains { $0.value == "On" })
 
         source.outcome = .failure(.unknownStatus)
