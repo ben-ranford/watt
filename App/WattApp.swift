@@ -6,6 +6,15 @@ import UserNotifications
 import WattHelperShared
 #endif
 
+/// Launch, including the process opened after a helper upgrade, asks the helper
+/// that is already installed. An answering helper stores Components on.
+@MainActor
+enum LaunchComponentsReconcile {
+    static func reconcile(setup: SettingsHelperSetup, preferences: PreferencesStore) async {
+        await setup.probeForMenuBar(preferences: preferences)
+    }
+}
+
 /// Connects a helper that was installed after this process started.
 @MainActor
 enum InstalledHelperAdoption {
@@ -439,7 +448,7 @@ struct WattApp: App {
             // longer inside the parent's launch wait. A newer helper is installed
             // before that, so launch does not open an older protected copy.
             Task { @MainActor in
-                await appRouter.settingsHelperSetup.probeForMenuBar(preferences: appPreferences)
+                await LaunchComponentsReconcile.reconcile(setup: appRouter.settingsHelperSetup, preferences: appPreferences)
                 @MainActor func adoptUpdatedHelper() async {
                     guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore,
                                                                             preferences: appPreferences) else { return }

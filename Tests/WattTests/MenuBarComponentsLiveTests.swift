@@ -1,4 +1,7 @@
 import XCTest
+#if SWIFT_PACKAGE
+import WattHelperShared
+#endif
 @testable import Watt
 
 /// Components on/off in the menu bar follows the helper while Watt stays open.
@@ -102,7 +105,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         service.registrationOutcome = .success(.connected)
         setup.service = service
         await setup.refreshStatus(preferences: preferences)
-        XCTAssertFalse(preferences.componentReadings, "A passive status check does not rewrite the saved preference")
+        XCTAssertTrue(preferences.componentReadings, "An answering helper stores Components on")
         XCTAssertTrue(setup.helperOn)
         let answering = menuBarPanel(setup: setup, preferences: preferences)
         XCTAssertTrue(answering.showsComponentSection)
@@ -110,7 +113,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
 
         setup.noteHelperResponding(true)
         let pinged = menuBarPanel(setup: setup, preferences: preferences)
-        XCTAssertFalse(preferences.componentReadings)
+        XCTAssertTrue(preferences.componentReadings)
         XCTAssertFalse(pinged.components.isEmpty)
 
         preferences.componentReadings = false
@@ -145,8 +148,58 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
         XCTAssertTrue(app.contains("onResponsiveness"))
         XCTAssertTrue(app.contains("noteHelperResponding"))
-        XCTAssertTrue(app.contains("probeForMenuBar"))
+        XCTAssertTrue(app.contains("LaunchComponentsReconcile.reconcile"))
         XCTAssertTrue(app.contains("armComponentsOptIn"))
+    }
+
+    func testLaunchAndUpgradeStoreComponentsWhenTheHelperAnswers() async {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.componentReadings = false
+        let setup = SettingsHelperSetup()
+        let service = FakeHelperService()
+        service.status = .connected
+        setup.service = service
+        let stayed = await LaunchHelperStartup.continuation(plan: .stay, update: {
+            XCTFail("a normal launch does not install the helper")
+            return nil
+        }, protectedCopyAfterUpdate: { nil })
+        guard case .stay(let helperUpdated, _) = stayed else {
+            return XCTFail("a normal launch stays with the helper that is already installed")
+        }
+        XCTAssertFalse(helperUpdated)
+        await LaunchComponentsReconcile.reconcile(setup: setup, preferences: preferences)
+        XCTAssertTrue(preferences.componentReadings)
+        XCTAssertTrue(setup.helperOn)
+        XCTAssertTrue(menuBarPanel(setup: setup, preferences: preferences).showsComponentSection)
+
+        let upgraded = PreferencesStore(storage: InMemoryStorage())
+        upgraded.componentReadings = false
+        let relaunch = SettingsHelperSetup()
+        let installed = FakeHelperService()
+        installed.status = .absent
+        relaunch.service = installed
+        let updated = await LaunchHelperStartup.continuation(plan: .updateInstalledHelper, update: { nil },
+                                                             protectedCopyAfterUpdate: { nil })
+        guard case .stay(let didUpdate, let failure) = updated else {
+            return XCTFail("an upgrade that stays in this process should be reported")
+        }
+        XCTAssertTrue(didUpdate)
+        XCTAssertNil(failure)
+        relaunch.armComponentsOptIn(upgraded, retry: false)
+        await relaunch.refreshStatus(preferences: upgraded)
+        XCTAssertFalse(upgraded.componentReadings, "The upgrade can return before the helper answers")
+        installed.status = .connected
+        await LaunchComponentsReconcile.reconcile(setup: relaunch, preferences: upgraded)
+        XCTAssertTrue(upgraded.componentReadings)
+        XCTAssertTrue(relaunch.helperOn)
+
+        upgraded.componentReadings = false
+        installed.status = .absent
+        relaunch.resetAfterVerifiedRemoval()
+        relaunch.noteHelperResponding(true)
+        await LaunchComponentsReconcile.reconcile(setup: relaunch, preferences: upgraded)
+        XCTAssertFalse(upgraded.componentReadings)
+        XCTAssertFalse(relaunch.helperResponding)
     }
 
     func testDelayedHelperAnswerPersistsTheComponentsPreference() async {
@@ -198,7 +251,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertFalse(hidden.showsComponentSection)
 
         await setup.probeForMenuBar(preferences: preferences)
-        XCTAssertFalse(preferences.componentReadings)
+        XCTAssertTrue(preferences.componentReadings)
         XCTAssertTrue(setup.helperOn)
         XCTAssertEqual(setup.statusTitle, "On")
         let shown = menuBarPanel(setup: setup, preferences: preferences)
@@ -207,39 +260,52 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertFalse(shown.accessibilityRows.contains { $0.label == "Components" && $0.value == "Off" })
     }
 
-    func testComponentRowsStayAcrossSamplesWhileTheHelperAnswers() async {
+    func testComponentRowsStayAcrossTheHelpersRealReplies() async {
         let clock = FakeWattClock()
-        let source = ComponentSampleSource()
-        source.outcome = .success(componentPair(clock, cpu: 0.5, gpu: 0.1))
-        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
+        let transport = ScriptedHelperReplies()
+        let firstCapture = railsCapture(clock, cpu: 1900, gpu: 500)
+        transport.samples = [
+            helperSampleReply(status: .sourceUnvalidated, capture: firstCapture),
+            helperSampleReply(status: .busy, capture: nil),
+            helperSampleReply(status: .sourceUnvalidated, capture: firstCapture),
+            helperSampleReply(status: .sourceUnvalidated, capture: HelperCapture(
+                acquisitionID: UUID(), startedAt: clock.now, duration: 1, stdout: Data(), stderr: Data(),
+                exitStatus: nil, status: .timedOut, terminationConfirmed: true)),
+            helperSampleReply(status: .unavailable, capture: nil)
+        ]
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock,
+                                      componentTelemetry: ProductionHelperTelemetry(transport: transport))
         await store.refreshComponents()
         let first = componentPanel(store)
         XCTAssertEqual(first.components.map(\.name), ["CPU estimate", "GPU estimate"])
-        XCTAssertEqual(first.components.map(\.watts), [0.5, 0.1])
+        XCTAssertEqual(first.components.map(\.watts), [1.9, 0.5])
         XCTAssertNil(first.componentsPowerLabel)
         XCTAssertNotNil(first.panelHeight)
-        XCTAssertFalse(first.accessibilityRows.contains { $0.value == "On" })
 
-        source.outcome = .failure(.unknownStatus)
-        clock.advance(by: 3)
-        await store.refreshComponents()
-        let held = componentPanel(store)
-        XCTAssertNil(store.componentFailure)
-        XCTAssertEqual(held.components.map(\.id), first.components.map(\.id))
-        XCTAssertEqual(held.components.map(\.watts), [0.5, 0.1])
-        XCTAssertNil(held.componentsPowerLabel)
-        XCTAssertEqual(held.panelHeight, first.panelHeight)
-        XCTAssertEqual(held.structure.componentIDs, first.structure.componentIDs)
+        for _ in 0..<4 {
+            clock.advance(by: 6)
+            if transport.samples.count == 1 {
+                transport.samples[0] = helperSampleReply(status: .unavailable, capture: nil)
+            }
+            await store.refreshComponents()
+            let held = componentPanel(store)
+            XCTAssertNil(store.componentFailure)
+            XCTAssertEqual(held.components.map(\.id), first.components.map(\.id))
+            XCTAssertEqual(held.components.map(\.watts), [1.9, 0.5])
+            XCTAssertNil(held.componentsPowerLabel)
+            XCTAssertEqual(held.panelHeight, first.panelHeight)
+            XCTAssertEqual(held.structure.componentIDs, first.structure.componentIDs)
+            XCTAssertFalse(held.accessibilityRows.contains { $0.label == "Components" && $0.value == "On" })
+        }
 
-        source.outcome = .success(componentPair(clock, cpu: 0.6, gpu: 0.2))
-        clock.advance(by: 3)
+        clock.advance(by: 6)
+        transport.samples = [helperSampleReply(status: .sourceUnvalidated, capture: railsCapture(clock, cpu: 2100, gpu: 700))]
         await store.refreshComponents()
         let next = componentPanel(store)
         XCTAssertEqual(next.components.map(\.id), first.components.map(\.id))
-        XCTAssertEqual(next.components.map(\.watts), [0.6, 0.2])
+        XCTAssertEqual(next.components.map(\.watts), [2.1, 0.7])
         XCTAssertNil(next.componentsPowerLabel)
         XCTAssertEqual(next.panelHeight, first.panelHeight)
-        XCTAssertGreaterThan(PowerReadingStore.componentSampleGap, PowerReadingStore.retryInterval)
     }
 
     #if DEBUG || SWIFT_PACKAGE
@@ -289,13 +355,27 @@ final class MenuBarComponentsLiveTests: XCTestCase {
 }
 
 @MainActor
-private final class ComponentSampleSource: ComponentTelemetryService {
-    var outcome: ServiceOutcome<ComponentEstimatePair> = .failure(.unknownStatus)
-    func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> { outcome }
+private final class ScriptedHelperReplies: ComponentHelperTransport {
+    var samples: [HelperReply] = []
+    func connect() async throws -> HelperPeer {
+        HelperPeer(identifier: "test", team: "test", protocolVersion: 1)
+    }
+    func request(_ request: HelperRequest) async throws -> HelperReply {
+        guard request.command == .sample, !samples.isEmpty else {
+            return HelperReply(request: request, build: "test", daemonInstance: UUID(), status: .busy, capture: nil)
+        }
+        return samples.removeFirst()
+    }
 }
 
 @MainActor
-private func componentPair(_ clock: FakeWattClock, cpu: Double, gpu: Double) -> ComponentEstimatePair {
-    ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
-                          cpuWatts: cpu, gpuWatts: gpu, provenance: "Test source with established units")
+private func railsCapture(_ clock: FakeWattClock, cpu: Int, gpu: Int) -> HelperCapture {
+    HelperCapture(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
+                  stdout: PowerMetricsFixture.oneSecondRails(cpu: cpu, gpu: gpu), stderr: Data(),
+                  exitStatus: 0, status: .completed, terminationConfirmed: true)
+}
+
+private func helperSampleReply(status: HelperReplyStatus, capture: HelperCapture?) -> HelperReply {
+    HelperReply(request: HelperRequest(command: .sample, generation: UUID()), build: "test",
+                daemonInstance: UUID(), status: status, capture: capture)
 }

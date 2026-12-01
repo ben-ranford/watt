@@ -786,6 +786,7 @@ final class SettingsHelperSetup: ObservableObject {
             approvals.close(.settings)
             ipcResponding = false
             componentsOptInArmed = false
+            componentsOptInBlocked = false
             componentsOptInProbe?.cancel()
             componentsOptInProbe = nil
             state = .notDetermined
@@ -837,12 +838,15 @@ final class SettingsHelperSetup: ObservableObject {
     }
 
     private var componentsOptInArmed = false
+    /// Remove Helper sets this so a late answer from the helper that just left cannot opt in again.
+    private var componentsOptInBlocked = false
     private var componentsOptInProbe: Task<Void, Never>?
 
     /// An install can return before the helper is answering. Remember that Components
     /// should turn on at the first answer, including one that arrives later.
     func armComponentsOptIn(_ preferences: PreferencesStore, retry: Bool = true) {
         activePreferences = preferences
+        componentsOptInBlocked = false
         componentsOptInArmed = true
         if helperResponding {
             persistComponentsOptIn()
@@ -870,10 +874,18 @@ final class SettingsHelperSetup: ObservableObject {
 
     private func persistComponentsOptIn() {
         guard componentsOptInArmed else { return }
-        activePreferences?.componentReadings = true
+        storeComponentsPreferenceIfAnswering()
         componentsOptInArmed = false
         componentsOptInProbe?.cancel()
         componentsOptInProbe = nil
+    }
+
+    /// Installed, approved, and answering stores Components on. Removal in this process does not.
+    private func storeComponentsPreferenceIfAnswering() {
+        guard !componentsOptInBlocked, helperResponding, let activePreferences else { return }
+        guard !activePreferences.componentReadings else { return }
+        activePreferences.componentReadings = true
+        ComponentDiagnostics.preference(on: true, reason: "helper answering")
     }
 
     /// Asks the helper whether it is answering. The menu bar uses this at launch
@@ -884,12 +896,17 @@ final class SettingsHelperSetup: ObservableObject {
 
     /// The privileged helper answered, or its session ended, while this process kept running.
     func noteHelperResponding(_ responding: Bool) {
+        if componentsOptInBlocked {
+            ipcResponding = false
+            return
+        }
         ipcResponding = responding
         // A working helper does not consult the "can't use it" disk check.
         // That check is for the off state, and it has to move while Watt is open.
         if !responding || !helperServiceAvailable { installPresence = presenceProbe() }
         if responding {
             persistComponentsOptIn()
+            storeComponentsPreferenceIfAnswering()
             return
         }
         if hasVerifiedConnection {
@@ -1076,6 +1093,7 @@ final class SettingsHelperSetup: ObservableObject {
         case .connected:
             state = .connected
             persistComponentsOptIn()
+            storeComponentsPreferenceIfAnswering()
         case .pending:
             state = .requiresApproval
             awaitApprovalDeadline()
@@ -1116,8 +1134,10 @@ final class SettingsHelperSetup: ObservableObject {
         helperSwitchedOff = false
         ipcResponding = false
         componentsOptInArmed = false
+        componentsOptInBlocked = true
         componentsOptInProbe?.cancel()
         componentsOptInProbe = nil
+        ComponentDiagnostics.preference(on: false, reason: "helper removed")
         installPresence = presenceProbe()
         close()
         state = .notDetermined
