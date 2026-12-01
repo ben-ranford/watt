@@ -38,10 +38,10 @@ enum InstalledHelperAdoption {
         helper.transport.onResponsiveness = { [weak router] responding in
             router?.settingsHelperSetup.noteHelperResponding(responding)
         }
-        await router.settingsHelperSetup.refreshStatus(preferences: preferences)
-        if router.settingsHelperSetup.helperOn {
-            preferences?.componentReadings = true
+        if let preferences {
+            router.settingsHelperSetup.armComponentsOptIn(preferences)
         }
+        await router.settingsHelperSetup.refreshStatus(preferences: preferences)
         return nil
     }
 }
@@ -439,6 +439,7 @@ struct WattApp: App {
             // longer inside the parent's launch wait. A newer helper is installed
             // before that, so launch does not open an older protected copy.
             Task { @MainActor in
+                await appRouter.settingsHelperSetup.probeForMenuBar(preferences: appPreferences)
                 @MainActor func adoptUpdatedHelper() async {
                     guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore,
                                                                             preferences: appPreferences) else { return }

@@ -64,6 +64,9 @@ final class PowerReadingStore: ObservableObject {
     static let chargerStatusMaximumAge: TimeInterval = 5
     static let onBatteryStatusMaximumAge: TimeInterval = 5
     static let componentsStatusMaximumAge: TimeInterval = 5
+    /// Leave a margin past the helper's minimum gap so a capture that is still
+    /// finishing is not asked again too soon and dropped.
+    static let componentSampleGap: TimeInterval = retryInterval + 0.25
     // Retain the last sample for diagnostics, but suppress qualified status after a failed update.
     var statusReading: PowerReading {
         if componentTelemetry != nil { return systemStatusReading.presenting(freshComponentEstimate) }
@@ -254,7 +257,7 @@ final class PowerReadingStore: ObservableObject {
             await refreshComponents()
             if Task.isCancelled { return }
             if !componentSamplingIsNeeded { continue }
-            let delay = max(0.05, Self.retryInterval - (clock.uptime - started))
+            let delay = max(0.05, Self.componentSampleGap - (clock.uptime - started))
             do { try await pauseWhileNeeded(delay: delay, tolerance: Self.samplingTolerance(for: delay)) }
             catch is CancellationError {
                 if Task.isCancelled { return }
@@ -326,15 +329,16 @@ final class PowerReadingStore: ObservableObject {
         guard !Task.isCancelled, generation == expectedGeneration, componentRequest == request else { return }
         switch outcome {
         case .failure(let failure):
-            componentEstimate = nil
-            componentFailure = failure
+            // A missed follow-up must not blank rows that are still on screen.
+            if componentEstimate == nil { componentFailure = failure }
         case .success(let pair):
             let elapsed = clock.uptime - started
             let age = clock.now.timeIntervalSince(pair.startedAt)
             guard (try? pair.validate()) != nil, elapsed >= 0, elapsed <= 5,
                   age >= pair.duration, age <= Self.componentsStatusMaximumAge,
                   lastAcquisition.map({ pair.acquisitionID != $0.id && pair.startedAt > $0.startedAt }) ?? true else {
-                componentEstimate = nil; componentFailure = .invalidData; return
+                if componentEstimate == nil { componentFailure = .invalidData }
+                return
             }
             lastAcquisition = (pair.acquisitionID, pair.startedAt)
             componentInitialAge = max(age, elapsed)

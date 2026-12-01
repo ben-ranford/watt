@@ -141,9 +141,105 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         let menu = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/MenuBarRootView.swift"), encoding: .utf8)
         XCTAssertTrue(menu.contains("helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff"))
         XCTAssertTrue(menu.contains("helperResponding: router.settingsHelperSetup.helperResponding"))
+        XCTAssertTrue(menu.contains("probeForMenuBar"))
         let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
         XCTAssertTrue(app.contains("onResponsiveness"))
         XCTAssertTrue(app.contains("noteHelperResponding"))
+        XCTAssertTrue(app.contains("probeForMenuBar"))
+        XCTAssertTrue(app.contains("armComponentsOptIn"))
+    }
+
+    func testDelayedHelperAnswerPersistsTheComponentsPreference() async {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.componentReadings = false
+        let setup = SettingsHelperSetup()
+        setup.unavailableReason = .installationRequired
+        setup.installHelper = { nil }
+        let failure = await setup.installFromInterface(preferences: preferences)
+        XCTAssertNil(failure)
+        XCTAssertFalse(preferences.componentReadings, "Install can return before the helper answers")
+        setup.noteHelperResponding(true)
+        XCTAssertTrue(preferences.componentReadings)
+        XCTAssertTrue(setup.helperResponding)
+
+        let later = PreferencesStore(storage: InMemoryStorage())
+        later.componentReadings = false
+        let service = FakeHelperService()
+        service.status = .absent
+        let slow = SettingsHelperSetup()
+        slow.service = service
+        slow.armComponentsOptIn(later, retry: false)
+        await slow.refreshStatus(preferences: later)
+        XCTAssertFalse(later.componentReadings)
+        XCTAssertFalse(slow.helperResponding)
+        service.status = .connected
+        await slow.refreshStatus(preferences: later)
+        XCTAssertTrue(slow.helperOn)
+        XCTAssertTrue(later.componentReadings)
+
+        let removed = PreferencesStore(storage: InMemoryStorage())
+        removed.componentReadings = false
+        let gone = SettingsHelperSetup()
+        gone.armComponentsOptIn(removed, retry: false)
+        gone.resetAfterVerifiedRemoval()
+        gone.noteHelperResponding(true)
+        XCTAssertFalse(removed.componentReadings)
+    }
+
+    func testDropdownProbeShowsComponentsWithoutASettingsPing() async {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.componentReadings = false
+        let setup = SettingsHelperSetup()
+        let service = FakeHelperService()
+        service.status = .connected
+        setup.service = service
+        let hidden = menuBarPanel(setup: setup, preferences: preferences)
+        XCTAssertFalse(setup.helperOn)
+        XCTAssertFalse(hidden.showsComponentSection)
+
+        await setup.probeForMenuBar(preferences: preferences)
+        XCTAssertFalse(preferences.componentReadings)
+        XCTAssertTrue(setup.helperOn)
+        XCTAssertEqual(setup.statusTitle, "On")
+        let shown = menuBarPanel(setup: setup, preferences: preferences)
+        XCTAssertTrue(shown.showsComponentSection)
+        XCTAssertEqual(shown.components.map(\.name), ["CPU", "GPU", "Display", "Other"])
+        XCTAssertFalse(shown.accessibilityRows.contains { $0.label == "Components" && $0.value == "Off" })
+    }
+
+    func testComponentRowsStayAcrossSamplesWhileTheHelperAnswers() async {
+        let clock = FakeWattClock()
+        let source = ComponentSampleSource()
+        source.outcome = .success(componentPair(clock, cpu: 0.5, gpu: 0.1))
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
+        await store.refreshComponents()
+        let first = componentPanel(store)
+        XCTAssertEqual(first.components.map(\.name), ["CPU estimate", "GPU estimate"])
+        XCTAssertEqual(first.components.map(\.watts), [0.5, 0.1])
+        XCTAssertNil(first.componentsPowerLabel)
+        XCTAssertNotNil(first.panelHeight)
+        XCTAssertFalse(first.accessibilityRows.contains { $0.value == "On" })
+
+        source.outcome = .failure(.unknownStatus)
+        clock.advance(by: 3)
+        await store.refreshComponents()
+        let held = componentPanel(store)
+        XCTAssertNil(store.componentFailure)
+        XCTAssertEqual(held.components.map(\.id), first.components.map(\.id))
+        XCTAssertEqual(held.components.map(\.watts), [0.5, 0.1])
+        XCTAssertNil(held.componentsPowerLabel)
+        XCTAssertEqual(held.panelHeight, first.panelHeight)
+        XCTAssertEqual(held.structure.componentIDs, first.structure.componentIDs)
+
+        source.outcome = .success(componentPair(clock, cpu: 0.6, gpu: 0.2))
+        clock.advance(by: 3)
+        await store.refreshComponents()
+        let next = componentPanel(store)
+        XCTAssertEqual(next.components.map(\.id), first.components.map(\.id))
+        XCTAssertEqual(next.components.map(\.watts), [0.6, 0.2])
+        XCTAssertNil(next.componentsPowerLabel)
+        XCTAssertEqual(next.panelHeight, first.panelHeight)
+        XCTAssertGreaterThan(PowerReadingStore.componentSampleGap, PowerReadingStore.retryInterval)
     }
 
     #if DEBUG || SWIFT_PACKAGE
@@ -184,4 +280,21 @@ final class MenuBarComponentsLiveTests: XCTestCase {
                          componentsNeedInstall: setup.canInstallHelper,
                          componentsInstallSubtitle: setup.componentsInstallSubtitle)
     }
+
+    private func componentPanel(_ store: PowerReadingStore) -> StatusPanelModel {
+        StatusPanelModel(reading: PowerReading.sampleCharging.presenting(store.freshComponentEstimate),
+                         componentReadingsEnabled: false,
+                         helperResponding: true)
+    }
+}
+
+@MainActor
+private final class ComponentSampleSource: ComponentTelemetryService {
+    var outcome: ServiceOutcome<ComponentEstimatePair> = .failure(.unknownStatus)
+    func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> { outcome }
+}
+
+private func componentPair(_ clock: FakeWattClock, cpu: Double, gpu: Double) -> ComponentEstimatePair {
+    ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
+                          cpuWatts: cpu, gpuWatts: gpu, provenance: "Test source with established units")
 }
