@@ -156,6 +156,56 @@ final class FirstRunPolishTests: XCTestCase {
         }
     }
 
+    /// Launch still names the helper copy when that copy should take over, even if
+    /// this folder also cannot install an update. An older build keeps the
+    /// quit-and-reopen message. The helper's own copy in a supported folder can check.
+    func testHelperHandoverWinsOverARefusedFolderAndAnOlderCopyDoesNotOfferADowngrade() throws {
+        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
+        func facts(launching: UInt64, installed: UInt64, runningPins: Bool, protectedCopy: Bool = false) -> LaunchHelperFacts {
+            LaunchHelperFacts(
+                helperInstalled: true, launchingBuild: launching, installedBuild: installed,
+                runningIsProtectedCopy: protectedCopy, protectedCopyURL: managed,
+                protectedCopyMatchesPins: true, runningMatchesPins: runningPins,
+                unfinishedInstallJournal: false, automaticHelperUpdateAllowed: true)
+        }
+
+        let older = facts(launching: 1_003_000, installed: 1_003_002, runningPins: false)
+        let olderCause = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: false, privacyProtected: false,
+            placement: .differentBuildElsewhere(managed: managed), launchFacts: older))
+        XCTAssertEqual(olderCause, .helperCopyElsewhere)
+        XCTAssertEqual(olderCause, LaunchHelperPolicy.updateCause(
+            facts: older, placement: .differentBuildElsewhere(managed: managed)))
+        XCTAssertFalse(olderCause.message.localizedCaseInsensitiveContains("turn on the helper"))
+        XCTAssertFalse(olderCause.message.localizedCaseInsensitiveContains("this folder"))
+        let olderRouter = AppRouter(updateConfigurationFailure: .untrustedIdentity)
+        olderRouter.updateUnavailableCause = olderCause
+        XCTAssertFalse(olderRouter.canCheckForUpdates)
+        XCTAssertEqual(olderRouter.updateUnavailableReason, olderCause.message)
+
+        let newer = facts(launching: 1_003_002, installed: 1_003_001, runningPins: false)
+        let newerCause = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false,
+            placement: .differentBuildElsewhere(managed: managed), launchFacts: newer))
+        XCTAssertEqual(newerCause, .helperCopyDiffers)
+        XCTAssertFalse(newerCause.message.localizedCaseInsensitiveContains("this folder"))
+
+        let same = facts(launching: 1_003_002, installed: 1_003_002, runningPins: true)
+        let handover = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false,
+            placement: .sameBuildElsewhere(managed: managed), launchFacts: same))
+        XCTAssertEqual(handover, .helperCopyElsewhere)
+
+        let protected = facts(launching: 1_003_002, installed: 1_003_002, runningPins: true, protectedCopy: true)
+        XCTAssertNil(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false,
+            placement: .managed, launchFacts: protected))
+        let ready = AppRouter(updateService: FakeUpdateService(), updates: UpdateStore(storage: InMemoryStorage()))
+        ready.updateUnavailableCause = .notConfigured
+        XCTAssertTrue(ready.canCheckForUpdates)
+        XCTAssertNil(ready.updateUnavailableReason)
+    }
+
     func testInstallLocationAllowsApplicationsAndRefusesOtherFolders() {
         let home = "/Users/ada"
         func modes(_ entries: [String: UInt32]) -> (String) -> UInt32? { { entries[$0] } }

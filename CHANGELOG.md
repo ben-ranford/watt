@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.4.1](https://github.com/ben-ranford/watt/compare/v1.4.0...v1.4.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **helper:** avoid main actor trap in XPC error handlers ([#106](https://github.com/ben-ranford/watt/issues/106)) ([cef6852](https://github.com/ben-ranford/watt/commit/cef6852dba19d0c14c9e33d5edc2145e14df4aac))
+* **helper:** update an older helper before handover ([#94](https://github.com/ben-ranford/watt/issues/94)) ([3a4e662](https://github.com/ben-ranford/watt/commit/3a4e6629cfede597dfd36d961f1253139734e5e1))
+* **release:** tag draft releases before the next pull request ([#98](https://github.com/ben-ranford/watt/issues/98)) ([874fc80](https://github.com/ben-ranford/watt/commit/874fc80096017fced2cdc2f86db2af78a2ce806b))
+* **settings:** cap window height and scroll content ([#105](https://github.com/ben-ranford/watt/issues/105)) ([29fc0f7](https://github.com/ben-ranford/watt/commit/29fc0f78d6d6027ed9e1682e99b6420ec555c7b7))
+* **updates:** prevent software update window content from clipping ([#99](https://github.com/ben-ranford/watt/issues/99)) ([3a21862](https://github.com/ben-ranford/watt/commit/3a218627a3baf0993ad8d418fa76ca5f29726474))
+
 ## [1.4.0](https://github.com/ben-ranford/watt/compare/v1.3.2...v1.4.0) (2026-11-26)
 
 
