@@ -2284,6 +2284,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('bash scripts/retry_on_timeout.sh 600 1 --', test)
         self.assertIn('swift test --configuration debug', steps['Unit tests (swift test)'])
         self.assertEqual(steps['Test coverage floor script'], 'python3 scripts/test_coverage_floor.py')
+        self.assertEqual(steps['Test release helper script'], 'python3 scripts/test_release_helper.py')
         coverage = steps['Enforce coverage floor']
         self.assertIn('python3 scripts/check_coverage_floor.py', coverage)
         self.assertIn('--xcresult "${RUNNER_TEMP}/WattTests.xcresult"', coverage)
@@ -2296,6 +2297,7 @@ class CIWorkflowTests(unittest.TestCase):
         release_build = steps['Build Debug and Release']
         self.assertIn('python3 scripts/print_release_update_settings.py', release_build)
         self.assertIn('[[ "${configuration}" == "Release" ]]', release_build)
+        self.assertIn('python3 scripts/check_release_helper.py "${products}/WattHelper"', release_build)
         for run in steps.values():
             self.assertNotIn('${{', run)
         packaged = next(step for step in job['steps'] if step.get('name') == 'Zip the Release app')
@@ -2320,7 +2322,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('WATT_SCREENSHOT_DIR', steps['Unit tests (xcodebuild)'])
         names = [step.get('name') for step in job['steps']]
         self.assertLess(names.index('Checkout'), names.index('Test coverage floor script'))
-        self.assertLess(names.index('Test coverage floor script'), names.index('Build Debug and Release'))
+        self.assertLess(names.index('Test coverage floor script'), names.index('Test release helper script'))
+        self.assertLess(names.index('Test release helper script'), names.index('Build Debug and Release'))
         self.assertLess(names.index('Unit tests (xcodebuild)'), names.index('Unit tests (swift test)'))
         self.assertLess(names.index('Unit tests (swift test)'), names.index('Enforce coverage floor'))
         self.assertLess(names.index('Unit tests (xcodebuild)'), names.index('Collect site screenshots'))

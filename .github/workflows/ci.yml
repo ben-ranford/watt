@@ -31,6 +31,9 @@ jobs:
       - name: Test coverage floor script
         run: python3 scripts/test_coverage_floor.py
 
+      - name: Test release helper script
+        run: python3 scripts/test_release_helper.py
+
       # No third-party packages today. The cache still keeps the SwiftPM build
       # directory so a later commit on the same PR can reuse compiled modules.
       - name: Cache SwiftPM
@@ -153,6 +156,9 @@ jobs:
             test -x "${products}/WattHelper"
             test -x "${products}/WattMaintenance"
             test -x "${products}/WattHelperInstaller"
+            if [[ "${configuration}" == "Release" ]]; then
+              python3 scripts/check_release_helper.py "${products}/WattHelper"
+            fi
           }
           build_configuration Debug
           build_configuration Release
