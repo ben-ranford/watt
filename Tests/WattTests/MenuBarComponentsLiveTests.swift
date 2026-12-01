@@ -319,10 +319,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         store.setComponentSamplingPolicy { true }
         let task = Task { await store.runSampling(interval: { 0.2 }) }
         defer { task.cancel() }
-        let until = Date().addingTimeInterval(4.5)
-        while Date() < until && components.calls < 2 {
-            RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.05))
-        }
+        spinEventTrackingRunLoop(seconds: 5)
         XCTAssertGreaterThanOrEqual(components.calls, 2)
         let shown = componentPanel(store)
         XCTAssertEqual(shown.components.map(\.id), ["cpu", "gpu"])
@@ -380,6 +377,13 @@ final class MenuBarComponentsLiveTests: XCTestCase {
                          componentReadingsEnabled: false,
                          helperResponding: true)
     }
+}
+
+/// Drives the main run loop in event-tracking mode only. `RunLoop.run` is not
+/// available from an async test, so the spin stays in this synchronous helper.
+@MainActor
+private func spinEventTrackingRunLoop(seconds: TimeInterval) {
+    RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(seconds))
 }
 
 @MainActor
