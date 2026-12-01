@@ -58,7 +58,11 @@ private final class CommonModePause: @unchecked Sendable {
             self?.finish(nil)
         }
         timer.tolerance = tolerance
+        // Common modes include event tracking, and the status-item popover runs
+        // in that mode. Add it there explicitly as well so a tracking-only loop
+        // still fires the sample pause.
         RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .eventTracking)
         lock.lock()
         if self.continuation == nil {
             timer.invalidate()
