@@ -54,7 +54,10 @@ struct MenuBarRootView: View {
         #if DEBUG
         .background { if J111FixtureLaunch.requested || J32FixtureLaunch.requested || J18FixtureLaunch.requested { J18PanelCaptureView() } }
         #endif
-        .onAppear { setupPresentationID = router.beginPanelSetupPresentation() }
+        .onAppear {
+            setupPresentationID = router.beginPanelSetupPresentation()
+            Task { await router.settingsHelperSetup.probeForMenuBar(preferences: preferences) }
+        }
         .onDisappear {
             router.endPanelSetupPresentation(setupPresentationID)
             setupPresentationID = nil

@@ -785,6 +785,9 @@ final class SettingsHelperSetup: ObservableObject {
             activeToken = nil
             approvals.close(.settings)
             ipcResponding = false
+            componentsOptInArmed = false
+            componentsOptInProbe?.cancel()
+            componentsOptInProbe = nil
             state = .notDetermined
             observeLifecycle()
         }
@@ -804,6 +807,8 @@ final class SettingsHelperSetup: ObservableObject {
             self.applyStatus(.failed(.timedOut))
         }
     }
+    deinit { componentsOptInProbe?.cancel() }
+
     init(service: (any HelperService)? = nil, approvals: HelperApprovalStore? = nil) {
         self.service = service
         self.approvals = approvals ?? HelperApprovalStore()
@@ -825,10 +830,56 @@ final class SettingsHelperSetup: ObservableObject {
         installPresence = presenceProbe()
         if let failure {
             installResult = Self.installFailureMessage(failure)
-        } else if helperOn {
-            activePreferences?.componentReadings = true
+        } else if let activePreferences {
+            armComponentsOptIn(activePreferences)
         }
         return failure
+    }
+
+    private var componentsOptInArmed = false
+    private var componentsOptInProbe: Task<Void, Never>?
+
+    /// An install can return before the helper is answering. Remember that Components
+    /// should turn on at the first answer, including one that arrives later.
+    func armComponentsOptIn(_ preferences: PreferencesStore, retry: Bool = true) {
+        activePreferences = preferences
+        componentsOptInArmed = true
+        if helperResponding {
+            persistComponentsOptIn()
+            return
+        }
+        componentsOptInProbe?.cancel()
+        guard retry else { return }
+        componentsOptInProbe = Task { [weak self] in
+            for _ in 0..<10 {
+                if Task.isCancelled { return }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard let self, self.componentsOptInArmed else { return }
+                if self.helperResponding {
+                    self.persistComponentsOptIn()
+                    return
+                }
+                await self.refreshStatus()
+                if self.helperResponding {
+                    self.persistComponentsOptIn()
+                    return
+                }
+            }
+        }
+    }
+
+    private func persistComponentsOptIn() {
+        guard componentsOptInArmed else { return }
+        activePreferences?.componentReadings = true
+        componentsOptInArmed = false
+        componentsOptInProbe?.cancel()
+        componentsOptInProbe = nil
+    }
+
+    /// Asks the helper whether it is answering. The menu bar uses this at launch
+    /// and when the dropdown opens, without opening Settings.
+    func probeForMenuBar(preferences: PreferencesStore) async {
+        await refreshStatus(preferences: preferences)
     }
 
     /// The privileged helper answered, or its session ended, while this process kept running.
@@ -837,7 +888,11 @@ final class SettingsHelperSetup: ObservableObject {
         // A working helper does not consult the "can't use it" disk check.
         // That check is for the off state, and it has to move while Watt is open.
         if !responding || !helperServiceAvailable { installPresence = presenceProbe() }
-        if !responding, hasVerifiedConnection {
+        if responding {
+            persistComponentsOptIn()
+            return
+        }
+        if hasVerifiedConnection {
             helperSwitchedOff = true
             guard state == .connected else { return }
             attempt = UUID()
@@ -1018,7 +1073,9 @@ final class SettingsHelperSetup: ObservableObject {
             }
         }
         switch status {
-        case .connected: state = .connected
+        case .connected:
+            state = .connected
+            persistComponentsOptIn()
         case .pending:
             state = .requiresApproval
             awaitApprovalDeadline()
@@ -1058,6 +1115,9 @@ final class SettingsHelperSetup: ObservableObject {
         hasVerifiedConnection = false
         helperSwitchedOff = false
         ipcResponding = false
+        componentsOptInArmed = false
+        componentsOptInProbe?.cancel()
+        componentsOptInProbe = nil
         installPresence = presenceProbe()
         close()
         state = .notDetermined
