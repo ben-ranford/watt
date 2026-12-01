@@ -94,13 +94,18 @@ final class PowerReadingStore: ObservableObject {
     private var lastComponentStart: TimeInterval?
     private var componentExpiry: Task<Void, Never>?
     private var lastAcquisition: (id: UUID, startedAt: Date)?
+    /// Set when a follow-up reply was not a newer pair. The original capture can
+    /// be older than the display window; the rows stay until that follow-up itself ages out.
+    private var componentRowsHeld = false
     var freshComponentEstimate: ComponentEstimatePair? {
         guard componentFailure == nil, let pair = componentEstimate,
               let received = componentReceivedUptime,
               clock.uptime >= received,
               componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
-              clock.now >= pair.startedAt,
-              clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
+              clock.now >= pair.startedAt else { return nil }
+        if !componentRowsHeld, clock.now.timeIntervalSince(pair.startedAt) > Self.componentsStatusMaximumAge {
+            return nil
+        }
         return pair
     }
     private let clock: any WattClock
@@ -314,6 +319,7 @@ final class PowerReadingStore: ObservableObject {
         componentExpiry?.cancel()
         componentEstimate = nil
         componentReceivedUptime = nil
+        componentRowsHeld = false
         componentFailure = .disconnected
     }
 
@@ -329,15 +335,27 @@ final class PowerReadingStore: ObservableObject {
         guard !Task.isCancelled, generation == expectedGeneration, componentRequest == request else { return }
         switch outcome {
         case .failure(let failure):
-            // A missed follow-up must not blank rows that are still on screen.
-            if componentEstimate == nil { componentFailure = failure }
+            // Busy, empty, and rejected follow-ups are not a new pair. Keep the rows
+            // that are already on screen while this helper is still being sampled.
+            if failure != .disconnected, componentEstimate != nil {
+                holdComponentRows()
+            } else if componentEstimate == nil {
+                componentFailure = failure
+                ComponentDiagnostics.rows("empty")
+            }
         case .success(let pair):
             let elapsed = clock.uptime - started
             let age = clock.now.timeIntervalSince(pair.startedAt)
-            guard (try? pair.validate()) != nil, elapsed >= 0, elapsed <= 5,
-                  age >= pair.duration, age <= Self.componentsStatusMaximumAge,
-                  lastAcquisition.map({ pair.acquisitionID != $0.id && pair.startedAt > $0.startedAt }) ?? true else {
-                if componentEstimate == nil { componentFailure = .invalidData }
+            let accepted = (try? pair.validate()) != nil && elapsed >= 0 && elapsed <= 5
+                && age >= pair.duration && age <= Self.componentsStatusMaximumAge
+                && (lastAcquisition.map { pair.acquisitionID != $0.id && pair.startedAt > $0.startedAt } ?? true)
+            guard accepted else {
+                if componentEstimate == nil {
+                    componentFailure = .invalidData
+                    ComponentDiagnostics.rows("empty")
+                } else {
+                    holdComponentRows()
+                }
                 return
             }
             lastAcquisition = (pair.acquisitionID, pair.startedAt)
@@ -345,14 +363,30 @@ final class PowerReadingStore: ObservableObject {
             componentReceivedUptime = clock.uptime
             componentEstimate = pair
             componentFailure = nil
-            componentExpiry?.cancel()
-            if clock is SystemWattClock {
-                let delay = max(0, Self.componentsStatusMaximumAge - componentInitialAge) + 0.01
-                componentExpiry = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-                    self?.objectWillChange.send()
-                }
-            }
+            componentRowsHeld = false
+            scheduleComponentExpiry()
+            ComponentDiagnostics.rows("updated")
+        }
+    }
+
+    /// A follow-up that is not a newer pair must not let the previous rows age out.
+    private func holdComponentRows() {
+        guard componentEstimate != nil else { return }
+        componentFailure = nil
+        componentInitialAge = 0
+        componentReceivedUptime = clock.uptime
+        componentRowsHeld = true
+        scheduleComponentExpiry()
+        ComponentDiagnostics.rows("held")
+    }
+
+    private func scheduleComponentExpiry() {
+        componentExpiry?.cancel()
+        guard clock is SystemWattClock else { return }
+        let delay = max(0, Self.componentsStatusMaximumAge - componentInitialAge) + 0.01
+        componentExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            self?.objectWillChange.send()
         }
     }
 
