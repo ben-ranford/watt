@@ -2357,6 +2357,65 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertEqual(notarise['env']['ASC_KEY_ID'], '${{ secrets.ASC_KEY_ID }}')
         self.assertEqual(notarise['env']['ASC_ISSUER_ID'], '${{ secrets.ASC_ISSUER_ID }}')
 
+    def test_ci_and_secret_scan_pin_node24_actions(self) -> None:
+        import yaml
+        pins = {
+            'actions/checkout': ('3d3c42e5aac5ba805825da76410c181273ba90b1', 'v7.0.1'),
+            'actions/cache': ('55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'v6.1.0'),
+            'actions/upload-artifact': ('cf430e030ddbb5b0abf93d22962f4752f3646cd9', 'v7.0.2'),
+        }
+        retired = (
+            '11bd71901bbe5b1630ceea73d27597364c9af683',
+            '0057852bfaa89a56745cba8c7296529d2fc39830',
+            'ea165f8d65b6e75b540449e92b4886f43607fa02',
+        )
+        for relative in ('.github/workflows/ci.yml', '.github/workflows/secret-scan.yml'):
+            text = (ROOT / relative).read_text()
+            for sha in retired:
+                self.assertNotIn(sha, text, relative)
+            workflow = yaml.safe_load(text)
+
+            def walk(node: object) -> None:
+                if isinstance(node, dict):
+                    if 'uses' in node:
+                        action, pin = str(node['uses']).split('@', 1)
+                        sha, version = pins[action]
+                        self.assertEqual(pin, sha, '%s %s' % (relative, action))
+                        self.assertIn('%s # %s' % (sha, version), text, '%s %s' % (relative, action))
+                    for value in node.values():
+                        walk(value)
+                elif isinstance(node, list):
+                    for value in node:
+                        walk(value)
+
+            walk(workflow)
+        ci = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        checkout = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Checkout')
+        # v7 keeps fetch-tags false and persist-credentials true. This job does not override either.
+        self.assertNotIn('with', checkout)
+        cache = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Cache SwiftPM')
+        self.assertEqual(set(cache['with']), {'path', 'key', 'restore-keys'})
+        shots = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Upload site screenshots')
+        packaged = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Upload the Release app')
+        self.assertIs(shots['with']['include-hidden-files'], True)
+        self.assertEqual(packaged['with']['compression-level'], 0)
+        # v7 zips by default (archive true). Leaving it unset keeps the v4 archive.
+        self.assertNotIn('archive', shots['with'])
+        self.assertNotIn('archive', packaged['with'])
+
+    def test_dependabot_updates_github_actions(self) -> None:
+        import yaml
+        config = yaml.safe_load((ROOT / '.github/dependabot.yml').read_text())
+        self.assertEqual(config['version'], 2)
+        actions = [
+            item for item in config['updates']
+            if item.get('package-ecosystem') == 'github-actions'
+        ]
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(actions[0]['directory'], '/')
+        self.assertEqual(actions[0]['schedule']['interval'], 'weekly')
+        self.assertEqual(actions[0]['commit-message']['prefix'], 'ci')
+
     def test_release_update_settings_match_public_config(self) -> None:
         import importlib.util
         spec = importlib.util.spec_from_file_location(
