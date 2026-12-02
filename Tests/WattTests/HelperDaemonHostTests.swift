@@ -43,18 +43,16 @@ final class HelperDaemonHostTests: XCTestCase {
         XCTAssertTrue(stderr.contains("validated trust configuration required"))
     }
 
-    func testPinnedRecordAcceptsPingAndRefusesAnUnboundUpdate() throws {
+    private func pinnedRecord() throws -> (helperURL: URL, directory: URL, recordURL: URL) {
         let helperURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/WattHelper")
-        let appURL = Bundle.main.executableURL
         let maintenanceURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/WattMaintenance")
         try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: helperURL.path), "Helper is embedded only in the app host")
-        let app = try XCTUnwrap(appURL)
+        let app = try XCTUnwrap(Bundle.main.executableURL)
         let directory = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".watt-helper-host-" + UUID().uuidString)
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-        defer { try? FileManager.default.removeItem(at: directory) }
         let record = try ProtectedHelperRecord(
             installationID: UUID(),
             generation: 1,
@@ -66,6 +64,15 @@ final class HelperDaemonHostTests: XCTestCase {
         let recordURL = directory.appendingPathComponent("helper-trust.json")
         try JSONEncoder().encode(record).write(to: recordURL)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: recordURL.path)
+        return (helperURL, directory, recordURL)
+    }
+
+    func testPinnedRecordAcceptsPingAndRefusesAnUnboundUpdate() throws {
+        let fixture = try pinnedRecord()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let helperURL = fixture.helperURL
+        let recordURL = fixture.recordURL
+        let directory = fixture.directory
 
         let ping = HelperRequest(command: .ping, generation: UUID())
         let pingReply = try ask(ping, helperURL: helperURL, recordURL: recordURL, directory: directory)
@@ -81,10 +88,37 @@ final class HelperDaemonHostTests: XCTestCase {
         XCTAssertEqual(unboundReply.requestID, unbound.id)
     }
 
-    private func ask(_ request: HelperRequest, helperURL: URL, recordURL: URL, directory: URL) throws -> HelperReply {
-        let requestURL = directory.appendingPathComponent("request-\(request.id.uuidString)")
-        let replyURL = directory.appendingPathComponent("reply-\(request.id.uuidString)")
-        try HelperWire.encode(request).write(to: requestURL)
+    func testSampleCarriesRawOutputAndAReceiptStopsTheSampler() throws {
+        let fixture = try pinnedRecord()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let sample = HelperRequest(command: .sample, generation: UUID())
+        let sampleReply = try ask(sample, helperURL: fixture.helperURL, recordURL: fixture.recordURL, directory: fixture.directory, timeout: 10)
+        XCTAssertEqual(sampleReply.status, .sourceUnvalidated)
+        XCTAssertEqual(sampleReply.command, .sample)
+        let capture = try XCTUnwrap(sampleReply.capture)
+        XCTAssertLessThanOrEqual(capture.stdout.count + capture.stderr.count, HelperLimits.captureBytes)
+        XCTAssertTrue(capture.duration.isFinite)
+        XCTAssertGreaterThanOrEqual(capture.duration, 0)
+
+        let bound = HelperRequest(command: .prepareUpdate, generation: UUID(), receipt: UUID())
+        let boundReply = try ask(bound, helperURL: fixture.helperURL, recordURL: fixture.recordURL, directory: fixture.directory)
+        XCTAssertEqual(boundReply.status, .preparingUpdate)
+        XCTAssertNil(boundReply.capture)
+        XCTAssertEqual(boundReply.receipt, bound.receipt)
+
+        let raw = try askRaw(Data("not-json".utf8), helperURL: fixture.helperURL, recordURL: fixture.recordURL, directory: fixture.directory)
+        XCTAssertTrue(raw.isEmpty)
+    }
+
+    private func ask(_ request: HelperRequest, helperURL: URL, recordURL: URL, directory: URL, timeout: TimeInterval = 5) throws -> HelperReply {
+        let data = try askRaw(try HelperWire.encode(request), helperURL: helperURL, recordURL: recordURL, directory: directory, name: request.id.uuidString, timeout: timeout)
+        return try HelperWire.decodeReply(data, for: request)
+    }
+
+    private func askRaw(_ request: Data, helperURL: URL, recordURL: URL, directory: URL, name: String = UUID().uuidString, timeout: TimeInterval = 5) throws -> Data {
+        let requestURL = directory.appendingPathComponent("request-\(name)")
+        let replyURL = directory.appendingPathComponent("reply-\(name)")
+        try request.write(to: requestURL)
         let process = Process()
         process.executableURL = helperURL
         var environment = ProcessInfo.processInfo.environment
@@ -105,17 +139,17 @@ final class HelperDaemonHostTests: XCTestCase {
         process.standardError = error
         process.standardOutput = Pipe()
         try process.run()
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(timeout)
         while process.isRunning && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
         if process.isRunning {
             process.terminate()
-            XCTFail("helper did not answer \(request.command)")
+            XCTFail("helper did not answer")
             throw ProtectedTrustError.invalidCode
         }
         let stderr = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         XCTAssertEqual(process.terminationStatus, 0, stderr)
-        return try HelperWire.decodeReply(Data(contentsOf: replyURL), for: request)
+        return try Data(contentsOf: replyURL)
     }
 }

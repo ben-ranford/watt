@@ -149,7 +149,7 @@ struct WattHelperMain {
         let session = Session(coordinator: HelperSamplerCoordinator(), instance: UUID())
         let box = DebugReply()
         session.exchange(requestData) { box.finish($0) }
-        guard box.wait(timeout: 5) else { throw ProtectedTrustError.invalidCode }
+        guard box.wait(timeout: 8) else { throw ProtectedTrustError.invalidCode }
         try box.data.write(to: URL(fileURLWithPath: replyPath), options: .atomic)
     }
 
