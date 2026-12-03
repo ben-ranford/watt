@@ -58,7 +58,9 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // Install the policy first so the component loop does not arm a timer
         // before it knows the panel is hidden.
         powerStore.setComponentSamplingPolicy { [weak self] in
-            self?.componentSamplingNeeded ?? false
+            guard let self else { return false }
+            self.powerStore.retainComponentRowsWhileHelperAnswers(self.router.settingsHelperSetup.helperResponding)
+            return self.componentSamplingNeeded
         }
         startSampling()
 
@@ -87,7 +89,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
             let menu = StatusItemContextMenu.makeMenu(router: self.router,
                 preferences: self.preferences,
                 componentsAvailable: {
-                    !self.router.settingsHelperSetup.helperSwitchedOff
+                    !self.router.settingsHelperSetup.componentsHeldOff
                         && !self.powerStore.availableComponentIDs.isEmpty
                 })
             button.highlight(true)
@@ -184,6 +186,19 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                 DispatchQueue.main.async { [weak self] in self?.powerStore.refreshComponentSamplingNeed() }
             }
             .store(in: &observations)
+        // Helper install, enable, and IPC answers publish here. The sampling
+        // policy and the status item both read that live state, not the value
+        // from launch. objectWillChange arrives before the new value, so the
+        // refresh waits until this turn finishes.
+        router.settingsHelperSetup.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    self?.powerStore.refreshComponentSamplingNeed()
+                    self?.scheduleButtonUpdate()
+                }
+            }
+            .store(in: &observations)
 
         // The normal launch does not mount the SwiftUI status-item bridge, so
         // route persisted setup here after installing its presentation handler.
@@ -248,10 +263,23 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
 
     /// Component watts are visible in the open panel, and in the status item
     /// when that display mode is selected. Either one keeps the helper sampler.
+    /// Sampling stays off while Components is held off. Once the helper answers,
+    /// it starts again so the dropdown can leave "off" without a relaunch.
+    static func componentSamplingNeeded(componentReadings: Bool, helperResponding: Bool = false,
+                                        helperHeldOff: Bool, panelPresented: Bool,
+                                        showsComponentsInMenuBar: Bool) -> Bool {
+        guard (componentReadings || helperResponding), !helperHeldOff else { return false }
+        if panelPresented { return true }
+        return showsComponentsInMenuBar
+    }
+
     private var componentSamplingNeeded: Bool {
-        guard preferences.componentReadings, !router.settingsHelperSetup.helperSwitchedOff else { return false }
-        if router.statusPanelPresented { return true }
-        return preferences.displayMode == .components
+        Self.componentSamplingNeeded(
+            componentReadings: preferences.componentReadings,
+            helperResponding: router.settingsHelperSetup.helperResponding,
+            helperHeldOff: router.settingsHelperSetup.componentsHeldOff,
+            panelPresented: router.statusPanelPresented,
+            showsComponentsInMenuBar: preferences.displayMode == .components)
     }
 
     private func updateButton() {
@@ -263,7 +291,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         button.font = font
         let label = MenuBarStatusLabel(reading: powerStore.statusReading,
                                        preferences: preferences,
-                                       helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                                       helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                                       helperResponding: router.settingsHelperSetup.helperResponding)
         if let image = label.batteryStatusBarImage() {
             button.image = image
         } else {

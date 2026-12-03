@@ -570,6 +570,7 @@ struct SettingsHelperRows: View {
     static let pendingStatus = "Waiting for approval…"
     static let openSettings = "Open System Settings"
     static let statusSubtitle = "Reading CPU and GPU power."
+    static let offSubtitle = "The helper isn’t running."
     static let privacy = "Reads power sensors only. No network, nothing leaves this Mac."
     static let turnOn = "Turn On…"
     static let approvalNote = "Administrator approval is required in Login Items & Extensions."
@@ -628,7 +629,7 @@ struct SettingsHelperRows: View {
                         .wattFade(.state, when: setup.canRepairHelper, enabled: motionEnabled)
                 }
                 if setup.canInstallHelper {
-                    Button("Install Helper…") { Task { await setup.installFromInterface() } }
+                    Button("Install Helper…") { Task { await setup.installFromInterface(preferences: preferences) } }
                         .disabled(removing || setup.isInstalling)
                         .wattControlLabel("Install Helper…")
                         .accessibilityIdentifier("settings.helper.install")
@@ -783,6 +784,11 @@ final class SettingsHelperSetup: ObservableObject {
             attempt = UUID()
             activeToken = nil
             approvals.close(.settings)
+            ipcResponding = false
+            componentsOptInArmed = false
+            componentsOptInBlocked = false
+            componentsOptInProbe?.cancel()
+            componentsOptInProbe = nil
             state = .notDetermined
             observeLifecycle()
         }
@@ -802,6 +808,8 @@ final class SettingsHelperSetup: ObservableObject {
             self.applyStatus(.failed(.timedOut))
         }
     }
+    deinit { componentsOptInProbe?.cancel() }
+
     init(service: (any HelperService)? = nil, approvals: HelperApprovalStore? = nil) {
         self.service = service
         self.approvals = approvals ?? HelperApprovalStore()
@@ -813,17 +821,101 @@ final class SettingsHelperSetup: ObservableObject {
     var canInstallHelper: Bool {
         installHelper != nil && service == nil && !helperOn && unavailableReason == .installationRequired
     }
-    func installFromInterface() async -> ServiceFailure? {
+    func installFromInterface(preferences: PreferencesStore? = nil) async -> ServiceFailure? {
+        if let preferences { activePreferences = preferences }
         guard canInstallHelper, !isInstalling, let installHelper else { return .unknownStatus }
         isInstalling = true
         installResult = nil
         let failure = await installHelper()
         isInstalling = false
+        installPresence = presenceProbe()
         if let failure {
             installResult = Self.installFailureMessage(failure)
-            installPresence = presenceProbe()
+        } else if let activePreferences {
+            armComponentsOptIn(activePreferences)
         }
         return failure
+    }
+
+    private var componentsOptInArmed = false
+    /// Remove Helper sets this so a late answer from the helper that just left cannot opt in again.
+    private var componentsOptInBlocked = false
+    private var componentsOptInProbe: Task<Void, Never>?
+
+    /// An install can return before the helper is answering. Remember that Components
+    /// should turn on at the first answer, including one that arrives later.
+    func armComponentsOptIn(_ preferences: PreferencesStore, retry: Bool = true) {
+        activePreferences = preferences
+        componentsOptInBlocked = false
+        componentsOptInArmed = true
+        if helperResponding {
+            persistComponentsOptIn()
+            return
+        }
+        componentsOptInProbe?.cancel()
+        guard retry else { return }
+        componentsOptInProbe = Task { [weak self] in
+            for _ in 0..<10 {
+                if Task.isCancelled { return }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                guard let self, self.componentsOptInArmed else { return }
+                if self.helperResponding {
+                    self.persistComponentsOptIn()
+                    return
+                }
+                await self.refreshStatus()
+                if self.helperResponding {
+                    self.persistComponentsOptIn()
+                    return
+                }
+            }
+        }
+    }
+
+    private func persistComponentsOptIn() {
+        guard componentsOptInArmed else { return }
+        storeComponentsPreferenceIfAnswering()
+        componentsOptInArmed = false
+        componentsOptInProbe?.cancel()
+        componentsOptInProbe = nil
+    }
+
+    /// Installed, approved, and answering stores Components on. Removal in this process does not.
+    private func storeComponentsPreferenceIfAnswering() {
+        guard !componentsOptInBlocked, helperResponding, let activePreferences else { return }
+        guard !activePreferences.componentReadings else { return }
+        activePreferences.componentReadings = true
+        ComponentDiagnostics.preference(on: true, reason: "helper answering")
+    }
+
+    /// Asks the helper whether it is answering. The menu bar uses this at launch
+    /// and when the dropdown opens, without opening Settings.
+    func probeForMenuBar(preferences: PreferencesStore) async {
+        await refreshStatus(preferences: preferences)
+    }
+
+    /// The privileged helper answered, or its session ended, while this process kept running.
+    func noteHelperResponding(_ responding: Bool) {
+        if componentsOptInBlocked {
+            ipcResponding = false
+            return
+        }
+        ipcResponding = responding
+        // A working helper does not consult the "can't use it" disk check.
+        // That check is for the off state, and it has to move while Watt is open.
+        if !responding || !helperServiceAvailable { installPresence = presenceProbe() }
+        if responding {
+            persistComponentsOptIn()
+            storeComponentsPreferenceIfAnswering()
+            return
+        }
+        if hasVerifiedConnection {
+            helperSwitchedOff = true
+            guard state == .connected else { return }
+            attempt = UUID()
+            failureReported = true
+            applyStatus(.failed(.disconnected))
+        }
     }
     /// Every failed install ends with a message, so the button never just resets.
     static func installFailureMessage(_ failure: ServiceFailure) -> String {
@@ -895,22 +987,30 @@ final class SettingsHelperSetup: ObservableObject {
     }
     @Published var unavailableReason: HelperUnavailableReason = .missingBundle
     var helperServiceAvailable: Bool { service != nil || helperOn }
-    /// Refines "not installed" with what is actually on disk. Launch and every failed
-    /// install refresh it through `presenceProbe`.
+    /// Refines "not installed" with what is actually on disk. Re-read it when the
+    /// helper is installed, starts or stops answering, or an install fails.
+    /// A launch check alone goes stale while Watt stays open.
     @Published var installPresence: HelperInstallPresence = .notInstalled
-    var presenceProbe: () -> HelperInstallPresence = { .notInstalled }
+    var presenceProbe: @MainActor () -> HelperInstallPresence = { .notInstalled }
+    /// Set when `ProductionHelperIPC` gets a ping reply, and cleared when that session ends.
+    @Published private(set) var ipcResponding = false
     var componentsInstallSubtitle: String { installPresence.componentsSubtitle }
+    /// The helper is installed or enabled and answering. This is what Components shows as on.
+    var helperResponding: Bool { helperOn || ipcResponding }
+    /// Sticky loss from an earlier session. A helper that is answering again is not off.
+    var componentsHeldOff: Bool { helperSwitchedOff && !helperResponding }
     var statusTitle: String {
         guard helperServiceAvailable else {
             return unavailableReason == .installationRequired ? installPresence.statusTitle : "Unavailable"
         }
-        return state == .requiresApproval ? SettingsHelperRows.pendingStatus : helperOn ? "On" : "Off"
+        return state == .requiresApproval ? SettingsHelperRows.pendingStatus : helperResponding ? "On" : "Off"
     }
     var statusSubtitle: String {
         guard helperServiceAvailable else {
             return unavailableReason == .installationRequired ? installPresence.statusSubtitle : unavailableReason.message
         }
-        return state == .requiresApproval ? SettingsHelperRows.pendingSubtitle : SettingsHelperRows.statusSubtitle
+        if state == .requiresApproval { return SettingsHelperRows.pendingSubtitle }
+        return helperResponding ? SettingsHelperRows.statusSubtitle : SettingsHelperRows.offSubtitle
     }
     var isLoading: Bool { state == .loading }
     // Preferences and telemetry samples are not evidence that a helper is installed/alive.
@@ -920,7 +1020,7 @@ final class SettingsHelperSetup: ObservableObject {
         return true // Verified P05 reconnect is also evidence, even without a Settings-owned service.
     }
     // Unsigned builds have no registration-capable service.
-    var canTurnOn: Bool { service != nil && !isLoading && !helperOn }
+    var canTurnOn: Bool { service != nil && !isLoading && !helperResponding }
 
     private func observeLifecycle() {
         lifecycleObservation = nil
@@ -942,7 +1042,11 @@ final class SettingsHelperSetup: ObservableObject {
         guard !isLoading else { return }
         if let preferences { activePreferences = preferences }
         let current = UUID(); attempt = current
-        guard let service else { state = .notDetermined; return }
+        guard let service else {
+            installPresence = presenceProbe()
+            state = .notDetermined
+            return
+        }
         if state != .connected { state = .loading }
         let status = await service.reconcile(receipt: approvals.checkpoint.receipt)
         guard attempt == current else { return }
@@ -986,7 +1090,10 @@ final class SettingsHelperSetup: ObservableObject {
             }
         }
         switch status {
-        case .connected: state = .connected
+        case .connected:
+            state = .connected
+            persistComponentsOptIn()
+            storeComponentsPreferenceIfAnswering()
         case .pending:
             state = .requiresApproval
             awaitApprovalDeadline()
@@ -1025,6 +1132,13 @@ final class SettingsHelperSetup: ObservableObject {
         reconnectedFromLastInstall = false
         hasVerifiedConnection = false
         helperSwitchedOff = false
+        ipcResponding = false
+        componentsOptInArmed = false
+        componentsOptInBlocked = true
+        componentsOptInProbe?.cancel()
+        componentsOptInProbe = nil
+        ComponentDiagnostics.preference(on: false, reason: "helper removed")
+        installPresence = presenceProbe()
         close()
         state = .notDetermined
     }

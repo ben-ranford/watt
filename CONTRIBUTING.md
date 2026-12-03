@@ -77,6 +77,7 @@ If you change `scripts/` or `.github/workflows/`:
 ```sh
 python3 scripts/test_release_pipeline.py
 python3 scripts/test_coverage_floor.py
+python3 scripts/test_release_helper.py
 ```
 
 If you change user-facing copy in the app, README, landing pages, or templates:

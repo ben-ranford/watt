@@ -148,13 +148,13 @@ final class J22ComponentsOffTests: XCTestCase {
     func testNativeOffControlsAndProductionPreferenceWiring() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
-        for token in ["if model.showsComponents, model.componentReadingsEnabled",
-                      ".buttonStyle(.bordered)", ".buttonStyle(.borderless)",
-                      "LabeledContent", "WattTypography.subheadline"] {
+        for token in [".buttonStyle(.bordered)", ".buttonStyle(.borderless)", "LabeledContent",
+                      "WattTypography.subheadline", "showsComponentSection"] {
             XCTAssertTrue(source.contains(token), token)
         }
-        for token in ["Text(\"Off\")", "Approve the helper to see CPU/GPU estimates.",
-                      "Button(\"Turn On…\", action: onSettings)", "J2.2.turnOn", "ScrollView"] {
+        XCTAssertFalse(source.contains("Approve the helper to see CPU/GPU estimates."))
+        XCTAssertFalse(source.contains("Button(\"Turn On…\", action: onSettings)"))
+        for token in ["Text(\"Off\")", "J2.2.turnOn", "ScrollView"] {
             XCTAssertFalse(source.contains(token), token)
         }
         for token in ["RoundedRectangle", "LinearGradient", ".shadow(", ".tint("] {

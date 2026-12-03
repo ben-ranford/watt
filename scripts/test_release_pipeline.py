@@ -2284,6 +2284,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('bash scripts/retry_on_timeout.sh 600 1 --', test)
         self.assertIn('swift test --configuration debug', steps['Unit tests (swift test)'])
         self.assertEqual(steps['Test coverage floor script'], 'python3 scripts/test_coverage_floor.py')
+        self.assertEqual(steps['Test release helper script'], 'python3 scripts/test_release_helper.py')
         coverage = steps['Enforce coverage floor']
         self.assertIn('python3 scripts/check_coverage_floor.py', coverage)
         self.assertIn('--xcresult "${RUNNER_TEMP}/WattTests.xcresult"', coverage)
@@ -2296,6 +2297,7 @@ class CIWorkflowTests(unittest.TestCase):
         release_build = steps['Build Debug and Release']
         self.assertIn('python3 scripts/print_release_update_settings.py', release_build)
         self.assertIn('[[ "${configuration}" == "Release" ]]', release_build)
+        self.assertIn('python3 scripts/check_release_helper.py "${products}/WattHelper"', release_build)
         for run in steps.values():
             self.assertNotIn('${{', run)
         packaged = next(step for step in job['steps'] if step.get('name') == 'Zip the Release app')
@@ -2320,7 +2322,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('WATT_SCREENSHOT_DIR', steps['Unit tests (xcodebuild)'])
         names = [step.get('name') for step in job['steps']]
         self.assertLess(names.index('Checkout'), names.index('Test coverage floor script'))
-        self.assertLess(names.index('Test coverage floor script'), names.index('Build Debug and Release'))
+        self.assertLess(names.index('Test coverage floor script'), names.index('Test release helper script'))
+        self.assertLess(names.index('Test release helper script'), names.index('Build Debug and Release'))
         self.assertLess(names.index('Unit tests (xcodebuild)'), names.index('Unit tests (swift test)'))
         self.assertLess(names.index('Unit tests (swift test)'), names.index('Enforce coverage floor'))
         self.assertLess(names.index('Unit tests (xcodebuild)'), names.index('Collect site screenshots'))
@@ -2356,6 +2359,65 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertNotIn('ASC_KEY_P8_BASE64', notarise['env'])
         self.assertEqual(notarise['env']['ASC_KEY_ID'], '${{ secrets.ASC_KEY_ID }}')
         self.assertEqual(notarise['env']['ASC_ISSUER_ID'], '${{ secrets.ASC_ISSUER_ID }}')
+
+    def test_ci_and_secret_scan_pin_node24_actions(self) -> None:
+        import yaml
+        pins = {
+            'actions/checkout': ('3d3c42e5aac5ba805825da76410c181273ba90b1', 'v7.0.1'),
+            'actions/cache': ('55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'v6.1.0'),
+            'actions/upload-artifact': ('cf430e030ddbb5b0abf93d22962f4752f3646cd9', 'v7.0.2'),
+        }
+        retired = (
+            '11bd71901bbe5b1630ceea73d27597364c9af683',
+            '0057852bfaa89a56745cba8c7296529d2fc39830',
+            'ea165f8d65b6e75b540449e92b4886f43607fa02',
+        )
+        for relative in ('.github/workflows/ci.yml', '.github/workflows/secret-scan.yml'):
+            text = (ROOT / relative).read_text()
+            for sha in retired:
+                self.assertNotIn(sha, text, relative)
+            workflow = yaml.safe_load(text)
+
+            def walk(node: object) -> None:
+                if isinstance(node, dict):
+                    if 'uses' in node:
+                        action, pin = str(node['uses']).split('@', 1)
+                        sha, version = pins[action]
+                        self.assertEqual(pin, sha, '%s %s' % (relative, action))
+                        self.assertIn('%s # %s' % (sha, version), text, '%s %s' % (relative, action))
+                    for value in node.values():
+                        walk(value)
+                elif isinstance(node, list):
+                    for value in node:
+                        walk(value)
+
+            walk(workflow)
+        ci = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        checkout = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Checkout')
+        # v7 keeps fetch-tags false and persist-credentials true. This job does not override either.
+        self.assertNotIn('with', checkout)
+        cache = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Cache SwiftPM')
+        self.assertEqual(set(cache['with']), {'path', 'key', 'restore-keys'})
+        shots = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Upload site screenshots')
+        packaged = next(step for step in ci['jobs']['macos']['steps'] if step.get('name') == 'Upload the Release app')
+        self.assertIs(shots['with']['include-hidden-files'], True)
+        self.assertEqual(packaged['with']['compression-level'], 0)
+        # v7 zips by default (archive true). Leaving it unset keeps the v4 archive.
+        self.assertNotIn('archive', shots['with'])
+        self.assertNotIn('archive', packaged['with'])
+
+    def test_dependabot_updates_github_actions(self) -> None:
+        import yaml
+        config = yaml.safe_load((ROOT / '.github/dependabot.yml').read_text())
+        self.assertEqual(config['version'], 2)
+        actions = [
+            item for item in config['updates']
+            if item.get('package-ecosystem') == 'github-actions'
+        ]
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(actions[0]['directory'], '/')
+        self.assertEqual(actions[0]['schedule']['interval'], 'weekly')
+        self.assertEqual(actions[0]['commit-message']['prefix'], 'ci')
 
     def test_release_update_settings_match_public_config(self) -> None:
         import importlib.util

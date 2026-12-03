@@ -174,6 +174,23 @@ final class ProductionHelperIPCTests: XCTestCase {
         await assertClosed(ipc)
     }
 
+    func testAnsweredPingMarksTheHelperRespondingUntilTheSessionEnds() async throws {
+        let fixture = ListenerFixture(behavior: .echo)
+        defer { fixture.close() }
+        let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        var seen: [Bool] = []
+        ipc.onResponsiveness = { seen.append($0) }
+        try ipc.openConnection()
+        let request = HelperRequest(command: .ping, generation: UUID())
+        let reply = try await ipc.request(request)
+        XCTAssertEqual(reply.status, .ready)
+        XCTAssertTrue(ipc.isResponding)
+        XCTAssertEqual(seen, [true])
+        ipc.invalidate()
+        XCTAssertFalse(ipc.isResponding)
+        XCTAssertEqual(seen, [true, false])
+    }
+
     func testEchoedReplyCompletesRequest() async throws {
         let fixture = ListenerFixture(behavior: .echo)
         defer { fixture.close() }

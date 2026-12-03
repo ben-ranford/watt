@@ -28,8 +28,9 @@ struct MenuBarRootView: View {
         let expectedSetup = preferences.onboarding
         let presentationID = setupPresentationID
         StatusPanelView(reading: powerStore.statusReading, chargerDescription: chargerDescription,
-                        helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff,
+                        helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
                         componentReadingsEnabled: preferences.componentReadings,
+                        helperResponding: router.settingsHelperSetup.helperResponding,
                         includesComponents: includesComponents,
                         setupIncomplete: SetupPromptPresentation.canPresent(expectedSetup),
                         setupSaveFailed: preferences.persistenceFailure != nil,
@@ -37,7 +38,7 @@ struct MenuBarRootView: View {
                         helperInstallOffered: router.settingsHelperSetup.canInstallHelper,
                         helperInstallSubtitle: router.settingsHelperSetup.componentsInstallSubtitle,
                         onInstallHelper: {
-                            Task { await router.settingsHelperSetup.installFromInterface() }
+                            Task { await router.settingsHelperSetup.installFromInterface(preferences: preferences) }
                             return
                         },
                         onContinueSetup: {
@@ -54,7 +55,10 @@ struct MenuBarRootView: View {
         #if DEBUG
         .background { if J111FixtureLaunch.requested || J32FixtureLaunch.requested || J18FixtureLaunch.requested { J18PanelCaptureView() } }
         #endif
-        .onAppear { setupPresentationID = router.beginPanelSetupPresentation() }
+        .onAppear {
+            setupPresentationID = router.beginPanelSetupPresentation()
+            Task { await router.settingsHelperSetup.probeForMenuBar(preferences: preferences) }
+        }
         .onDisappear {
             router.endPanelSetupPresentation(setupPresentationID)
             setupPresentationID = nil
