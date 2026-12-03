@@ -233,6 +233,146 @@ struct RunningApplicationRegistry: AppInstanceRegistry {
     }
 }
 
+/// The process that opened this one during a helper-upgrade handover.
+/// The new copy reads the pid from its launch arguments and does not create a
+/// menu bar item while that process is still running.
+enum RelaunchPredecessor {
+    static let argument = "--watt-predecessor-pid"
+
+    static func launchArguments(pid: Int32) -> [String] {
+        guard pid > 1 else { return [] }
+        return [argument, String(pid)]
+    }
+
+    /// Nil for an ordinary launch, a missing value, or this process's own pid.
+    static func pid(in arguments: [String], currentPID: Int32) -> Int32? {
+        guard let index = arguments.firstIndex(of: argument) else { return nil }
+        let valueIndex = arguments.index(after: index)
+        guard valueIndex < arguments.endIndex else { return nil }
+        let raw = arguments[valueIndex]
+        guard let pid = Int32(raw), pid > 1, pid != currentPID, String(pid) == raw else { return nil }
+        return pid
+    }
+}
+
+/// Fixture and capture launches. A helper-upgrade relaunch carries
+/// `RelaunchPredecessor.argument` and must stay on the production path so it
+/// still installs the menu bar item.
+enum LaunchMode {
+    static func isHarness(_ arguments: [String]) -> Bool {
+        let ignored: Set<String> = [RelaunchPredecessor.argument, "--watt-update-handshake"]
+        return arguments.dropFirst().contains { token in
+            token.hasPrefix("--watt-") && !ignored.contains(token)
+        }
+    }
+}
+
+enum StatusItemLaunchAction: Equatable {
+    case wait
+    case create
+}
+
+/// The menu bar item is created once launch has finished and the process that
+/// relaunched us has exited. Creating it earlier leaves a button that keeps
+/// updating on an item the menu bar never shows.
+enum StatusItemLaunchGate {
+    static func action(launchFinished: Bool, predecessorPID: Int32?, predecessorIsRunning: Bool) -> StatusItemLaunchAction {
+        guard launchFinished else { return .wait }
+        if let predecessorPID, predecessorPID > 1, predecessorIsRunning {
+            return .wait
+        }
+        return .create
+    }
+}
+
+enum StatusItemLaunchTiming {
+    static let predecessorPollNanoseconds: UInt64 = 50_000_000
+    static let predecessorPollAttempts = 600
+    /// Hosts whose status bar window is still zero-height at launch.
+    static let menuBarSettleNanoseconds: UInt64 = 500_000_000
+}
+
+/// `kill(pid, 0)` with `ESRCH` is how the relaunched copy sees the old process exit.
+enum ProcessLifetime {
+    static func isRunning(_ pid: Int32) -> Bool {
+        guard pid > 1 else { return false }
+        if kill(pid, 0) == 0 { return true }
+        return errno != ESRCH
+    }
+}
+
+@MainActor
+enum StatusItemLaunchSequence {
+    /// Polls until the predecessor has exited, then calls `install` once.
+    /// Waiting on the main thread here would deadlock: the predecessor is
+    /// blocked in `openApplication` until this process finishes launching.
+    static func run(
+        launchFinished: Bool,
+        predecessorPID: Int32?,
+        maxPauses: Int,
+        isRunning: @escaping @MainActor (Int32) -> Bool,
+        pause: @escaping @MainActor () async -> Void,
+        install: @escaping @MainActor () -> Void
+    ) async {
+        guard launchFinished, !Task.isCancelled else { return }
+        var pauses = 0
+        while let predecessorPID, predecessorPID > 1, isRunning(predecessorPID) {
+            if pauses >= maxPauses || Task.isCancelled { return }
+            pauses += 1
+            await pause()
+        }
+        guard !Task.isCancelled else { return }
+        var stillRunning = false
+        if let predecessorPID, predecessorPID > 1 {
+            stillRunning = isRunning(predecessorPID)
+        }
+        guard StatusItemLaunchGate.action(
+            launchFinished: true,
+            predecessorPID: predecessorPID,
+            predecessorIsRunning: stillRunning
+        ) == .create else { return }
+        install()
+    }
+}
+
+@MainActor
+protocol StatusItemPresenting: AnyObject {
+    var isVisible: Bool { get set }
+    var autosaveName: String? { get set }
+}
+
+@MainActor
+extension NSStatusItem: StatusItemPresenting {}
+
+/// A visible item with no autosave name. A name would restore `isVisible`,
+/// including a hidden item left behind by an overlapped relaunch.
+@MainActor
+enum StatusItemPresentation {
+    static func show(_ item: some StatusItemPresenting) {
+        item.autosaveName = nil
+        item.isVisible = true
+    }
+}
+
+/// Holds the menu bar item for as long as this object lives. `claim` is the
+/// only way in, and it forces the item visible.
+@MainActor
+final class StatusItemOwner<Item: StatusItemPresenting> {
+    private(set) var item: Item?
+
+    var retainsItem: Bool { item != nil }
+
+    func claim(_ created: Item) {
+        guard item == nil else { return }
+        StatusItemPresentation.show(created)
+        item = created
+    }
+
+    func release() {
+        item = nil
+    }
+}
+
 /// A finished update handoff quits this process. A confirm-quit prompt must not cancel it.
 enum UpdateHandoffQuit {
     static func reply(handoffRequiresQuit: Bool, confirmationAllowsQuit: Bool) -> NSApplication.TerminateReply {

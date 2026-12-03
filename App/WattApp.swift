@@ -63,7 +63,7 @@ struct WattApp: App {
     @StateObject private var preferences: PreferencesStore
 
     private static var isHarnessLaunch: Bool {
-        ProcessInfo.processInfo.arguments.dropFirst().contains { $0.hasPrefix("--watt-") && $0 != "--watt-update-handshake" }
+        LaunchMode.isHarness(ProcessInfo.processInfo.arguments)
     }
 
     init() {
@@ -438,7 +438,8 @@ struct WattApp: App {
             }
             // App.init can run before NSApplication has finished registering its
             // status-bar scene. The delegate installs the public NSStatusItem
-            // from applicationDidFinishLaunching instead.
+            // from applicationDidFinishLaunching, after any predecessor from a
+            // helper-upgrade relaunch has exited.
             applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
                                                             powerStore: appPowerStore,
                                                             preferences: appPreferences)
@@ -674,10 +675,31 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func installFallbackStatusItem(router: AppRouter, powerStore: PowerReadingStore,
                                    preferences: PreferencesStore) {
-        guard fallbackStatusItem == nil else { return }
+        guard !isTerminating, fallbackStatusItem == nil else { return }
         fallbackStatusItem = WattFallbackStatusItem(router: router, powerStore: powerStore,
                                                     preferences: preferences)
         fallbackStatusItem?.install()
+    }
+
+    /// Creates the menu bar item after launch has finished and, on a handover,
+    /// after the process that opened this copy has exited. The wait is async so
+    /// this process can finish launching: the predecessor is blocked in
+    /// `openApplication` until `applicationDidFinishLaunching` returns.
+    @MainActor
+    func installStatusItemAfterLaunch(
+        predecessorPID: Int32?,
+        maxPauses: Int,
+        isRunning: @escaping @MainActor (Int32) -> Bool,
+        pause: @escaping @MainActor () async -> Void,
+        install: @escaping @MainActor () -> Void
+    ) async {
+        await StatusItemLaunchSequence.run(
+            launchFinished: true,
+            predecessorPID: predecessorPID,
+            maxPauses: maxPauses,
+            isRunning: isRunning,
+            pause: pause,
+            install: install)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -700,12 +722,34 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let install = pendingFallbackInstall
         pendingFallbackInstall = nil
-        // On some hosts NSStatusBar has a zero-height window during the
-        // applicationDidFinishLaunching callback. Defer one run-loop turn so
-        // the system menu bar has finished materialising before creating the
-        // public status item.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            install?()
+        if let install {
+            let predecessor = RelaunchPredecessor.pid(
+                in: Array(CommandLine.arguments),
+                currentPID: ProcessInfo.processInfo.processIdentifier)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.installStatusItemAfterLaunch(
+                    predecessorPID: predecessor,
+                    maxPauses: StatusItemLaunchTiming.predecessorPollAttempts,
+                    isRunning: ProcessLifetime.isRunning,
+                    pause: {
+                        try? await Task.sleep(nanoseconds: StatusItemLaunchTiming.predecessorPollNanoseconds)
+                    },
+                    install: { [weak self] in
+                        guard let self, !self.isTerminating else { return }
+                        // Accessory policy before the settle delay, then again
+                        // inside install, so the item is not created in the
+                        // same turn the policy changes or while launch is still
+                        // finishing. Some hosts keep a zero-height status bar
+                        // through applicationDidFinishLaunching.
+                        NSApp.setActivationPolicy(.accessory)
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(nanoseconds: StatusItemLaunchTiming.menuBarSettleNanoseconds)
+                            guard let self, !self.isTerminating else { return }
+                            install()
+                        }
+                    })
+            }
         }
         #if DEBUG
         capture.applicationDidFinishLaunching(notification)

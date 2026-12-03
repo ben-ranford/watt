@@ -117,6 +117,8 @@ enum ManagedCopyPolicy {
     /// The caller quits only after this returns true. Quitting before the launch
     /// finished dropped the request, so neither copy was left running. If the
     /// protected copy can't be opened, this copy keeps running.
+    /// The new instance is given this process's pid and creates its menu bar
+    /// item only after this process has exited.
     @MainActor
     static func openManagedCopy(_ managed: URL,
                                 open: @MainActor (URL) async throws -> Void = launchNewInstance) async -> Bool {
@@ -125,11 +127,19 @@ enum ManagedCopyPolicy {
     }
 
     @MainActor
-    static func launchNewInstance(_ url: URL) async throws {
+    static func launchConfiguration(predecessorPID: Int32) -> NSWorkspace.OpenConfiguration {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
-        _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        configuration.arguments = RelaunchPredecessor.launchArguments(pid: predecessorPID)
+        return configuration
+    }
+
+    @MainActor
+    static func launchNewInstance(_ url: URL) async throws {
+        _ = try await NSWorkspace.shared.openApplication(
+            at: url,
+            configuration: launchConfiguration(predecessorPID: getpid()))
     }
 }
 
