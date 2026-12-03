@@ -338,20 +338,25 @@ enum StatusItemLaunchSequence {
 @MainActor
 protocol StatusItemPresenting: AnyObject {
     var isVisible: Bool { get set }
-    /// AppKit's own type. A plain `String?` does not witness this property, and
-    /// AppKit chooses a name when this stays unset, which can restore a hidden item.
-    var autosaveName: NSStatusItem.AutosaveName? { get set }
+    /// Drops any autosave name. AppKit chooses one when the property stays unset,
+    /// and that name can restore a hidden item. The property itself is
+    /// null-resettable, so it cannot witness a `String?` requirement.
+    func clearAutosaveName()
 }
 
 @MainActor
-extension NSStatusItem: StatusItemPresenting {}
+extension NSStatusItem: StatusItemPresenting {
+    func clearAutosaveName() {
+        autosaveName = nil
+    }
+}
 
 /// A visible item with no autosave name. A name would restore `isVisible`,
 /// including a hidden item left behind by an overlapped relaunch.
 @MainActor
 enum StatusItemPresentation {
     static func show(_ item: some StatusItemPresenting) {
-        item.autosaveName = nil
+        item.clearAutosaveName()
         item.isVisible = true
     }
 }

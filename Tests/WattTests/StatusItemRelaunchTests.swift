@@ -236,7 +236,8 @@ private final class FakeProcessTable {
 @MainActor
 private final class FakeMenuBarItem: StatusItemPresenting {
     var isVisible = false
-    var autosaveName: NSStatusItem.AutosaveName?
+    var autosaveName: String?
     let identity: Int
     init(identity: Int) { self.identity = identity }
+    func clearAutosaveName() { autosaveName = nil }
 }
