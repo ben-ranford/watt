@@ -201,10 +201,10 @@ struct LaunchHelperUpdateSession: Equatable, Sendable {
     }
 
     mutating func advance(to now: TimeInterval) {
-        guard case .waiting(let wait) = phase, let startedAt else { return }
-        guard wait.expired(startedAt: startedAt, now: now) else { return }
+        guard case .waiting(let wait) = phase, let started = startedAt else { return }
+        guard wait.expired(startedAt: started, now: now) else { return }
         phase = .needsRetry(.timedOut)
-        startedAt = nil
+        self.startedAt = nil
     }
 
     mutating func record(_ failure: ServiceFailure) {
