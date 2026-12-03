@@ -149,8 +149,27 @@ struct WattHelperMain {
             guard let reply else { throw ProtectedTrustError.unsafePath }
             try absoluteUserPath(request)
             try absoluteUserPath(reply)
-            try exchangeOne(requestPath: request, replyPath: reply, session: Session(coordinator: HelperSamplerCoordinator(), instance: UUID()))
+            try exchangeOne(requestPath: request, replyPath: reply, session: Session(coordinator: try pinnedCoordinator(), instance: UUID()))
         }
+    }
+
+    private struct DebugFixtureRunner: HelperCaptureRunning {
+        let name: String
+        func capture() async -> HelperCapture {
+            if let capture = await FixedPowerSampler.debugFixture(name) { return capture }
+            return HelperCapture(startedAt: Date(), duration: 0, stdout: Data(), stderr: Data(),
+                                 exitStatus: nil, status: .launchFailed, terminationConfirmed: true)
+        }
+    }
+
+    private static func pinnedCoordinator() throws -> HelperSamplerCoordinator {
+        guard let name = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_SAMPLER"] else {
+            return HelperSamplerCoordinator()
+        }
+        guard ["ignoresTermination", "overflowingStreams", "successful"].contains(name) else {
+            throw ProtectedTrustError.invalidCode
+        }
+        return HelperSamplerCoordinator(runner: DebugFixtureRunner(name: name))
     }
 
     private static func ownedRegularFile(_ path: String) throws -> URL {
@@ -210,20 +229,26 @@ struct WattHelperMain {
         guard (1...6).contains(sequence.steps.count), (1...8).contains(total),
               sequence.steps.allSatisfy({ (1...8).contains($0.requests.count) }) else { throw ProtectedTrustError.invalidRecord }
         let directory = sequenceURL.deletingLastPathComponent()
-        let session = Session(coordinator: HelperSamplerCoordinator(), instance: UUID())
+        let session = Session(coordinator: try pinnedCoordinator(), instance: UUID())
         var seen: Set<UUID> = []
         for step in sequence.steps {
-            if let pause = step.pauseAfterStartMilliseconds, !(0...1000).contains(pause) {
+            if let pause = step.pauseAfterStartMilliseconds, !(0...2000).contains(pause) {
                 throw ProtectedTrustError.invalidRecord
             }
             var boxes: [(UUID, DebugReply)] = []
             for (index, request) in step.requests.enumerated() {
                 guard seen.insert(request.id).inserted else { throw ProtectedTrustError.invalidRecord }
+                let pause = index < step.requests.count - 1 ? step.pauseAfterStartMilliseconds : nil
+                let started = DebugReply()
+                if let pause, pause > 0 {
+                    FixedPowerSampler.HelperDebugSpawn.shared.arm { started.finish(Data([1])) }
+                }
                 let box = DebugReply()
                 session.exchange(try HelperWire.encode(request)) { box.finish($0) }
                 boxes.append((request.id, box))
-                if index < step.requests.count - 1, let pause = step.pauseAfterStartMilliseconds, pause > 0 {
-                    Thread.sleep(forTimeInterval: Double(pause) / 1000)
+                if let pause, pause > 0 {
+                    _ = started.wait(timeout: Double(pause) / 1000)
+                    FixedPowerSampler.HelperDebugSpawn.shared.disarm()
                 }
             }
             for (id, box) in boxes {

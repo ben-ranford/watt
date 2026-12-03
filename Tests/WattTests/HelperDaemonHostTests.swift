@@ -135,16 +135,17 @@ final class HelperDaemonHostTests: XCTestCase {
         let bound = HelperRequest(command: .prepareUpdate, generation: generation, receipt: receipt)
         let later = HelperRequest(command: .sample, generation: generation)
         let replies = try runSequence(HelperSequence(steps: [
-            .init(requests: [sample, bound], pauseAfterStartMilliseconds: 500),
+            .init(requests: [sample, bound], pauseAfterStartMilliseconds: 2000),
             .init(requests: [later]),
-        ]), fixture: fixture, timeout: 12)
+        ]), fixture: fixture, timeout: 12, extra: ["WATT_HELPER_TEST_SAMPLER": "ignoresTermination"])
         let sampleReply = try HelperWire.decodeReply(replies[0], for: sample)
         let boundReply = try HelperWire.decodeReply(replies[1], for: bound)
         let stopped = try XCTUnwrap(sampleReply.capture)
         XCTAssertEqual(sampleReply.status, .sourceUnvalidated)
         XCTAssertEqual(stopped.status, .cancelled)
+        XCTAssertEqual(stopped.exitStatus, 128 + SIGKILL)
         XCTAssertTrue(stopped.terminationConfirmed)
-        XCTAssertLessThan(stopped.duration, 4.5)
+        XCTAssertLessThan(stopped.duration, 2.5)
         XCTAssertEqual(boundReply.status, .preparingUpdate)
         XCTAssertNil(boundReply.capture)
         XCTAssertEqual(boundReply.receipt, receipt)
@@ -291,14 +292,16 @@ final class HelperDaemonHostTests: XCTestCase {
         return try Data(contentsOf: replyURL)
     }
 
-    private func runSequence(_ sequence: HelperSequence, fixture: (helperURL: URL, directory: URL, recordURL: URL), timeout: TimeInterval) throws -> [Data] {
+    private func runSequence(_ sequence: HelperSequence, fixture: (helperURL: URL, directory: URL, recordURL: URL), timeout: TimeInterval, extra: [String: String] = [:]) throws -> [Data] {
         let url = fixture.directory.appendingPathComponent("sequence-\(UUID().uuidString).json")
         try JSONEncoder().encode(sequence).write(to: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        let result = try launch(helperURL: fixture.helperURL, environment: [
+        var environment = [
             "WATT_HELPER_TEST_RECORD": fixture.recordURL.path,
             "WATT_HELPER_TEST_SEQUENCE": url.path,
-        ], timeout: timeout)
+        ]
+        for (key, value) in extra { environment[key] = value }
+        let result = try launch(helperURL: fixture.helperURL, environment: environment, timeout: timeout)
         XCTAssertEqual(result.status, 0, result.stderr)
         return try sequence.steps.flatMap(\.requests).map { request in
             try Data(contentsOf: fixture.directory.appendingPathComponent("reply-\(request.id.uuidString)"))
@@ -345,6 +348,7 @@ final class HelperDaemonHostTests: XCTestCase {
             "WATT_HELPER_TEST_REPLY",
             "WATT_HELPER_TEST_SEQUENCE",
             "WATT_HELPER_TEST_FIXTURE",
+            "WATT_HELPER_TEST_SAMPLER",
         ] {
             environment.removeValue(forKey: key)
         }
