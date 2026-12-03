@@ -36,6 +36,10 @@ final class ProductionHelperIPC: HelperIPCTransport {
     private(set) var daemonBuild: String?
     /// Clears component observations immediately when the current authenticated session ends.
     var onInvalidated: (@MainActor () -> Void)?
+    /// True after a ping is answered, false when that session ends. The menu bar
+    /// watches this so Components is not stuck on the answer from launch.
+    var onResponsiveness: (@MainActor (Bool) -> Void)?
+    private(set) var isResponding = false
     /// Times XPC has entered the invalidation or interruption handler on its own queue.
     var connectionHandlerEntries: Int { xpcEvents.connectionCount }
     /// Times XPC has entered a proxy error handler on its own queue.
@@ -180,6 +184,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
         do {
             let reply = try HelperWire.decodeReply(response, for: request)
             if let instance = daemonInstance, instance != reply.daemonInstance { throw Failure.invalidReply }
+            if request.command == .ping, reply.status == .ready { setResponding(true) }
             finish(request.id, result: .success(reply))
         } catch {
             finish(request.id, result: .failure(error))
@@ -197,12 +202,19 @@ final class ProductionHelperIPC: HelperIPCTransport {
         daemonInstance = nil
         daemonBuild = nil
         verifiedIdentity = nil
+        setResponding(false)
         for task in deadlines.values { task.cancel() }
         deadlines.removeAll()
         let continuations = pending.values
         pending.removeAll()
         for continuation in continuations { continuation.resume(throwing: Failure.disconnected) }
         if old != nil { onInvalidated?() }
+    }
+
+    private func setResponding(_ responding: Bool) {
+        guard isResponding != responding else { return }
+        isResponding = responding
+        onResponsiveness?(responding)
     }
 
     private func finish(_ id: UUID, result: Result<HelperReply, Error>) {

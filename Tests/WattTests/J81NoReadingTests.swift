@@ -271,11 +271,11 @@ final class J81NoReadingTests: XCTestCase {
         defer { task.cancel() }
 
         await harness.waitUntil("component sample was not scheduled for the menu bar") {
-            harness.components.calls == 1 && harness.scheduler.pauses.contains { abs($0.delay - PowerReadingStore.retryInterval) < 0.001 }
+            harness.components.calls == 1 && harness.scheduler.pauses.contains { abs($0.delay - PowerReadingStore.componentSampleGap) < 0.001 }
         }
         XCTAssertGreaterThanOrEqual(harness.system.calls, 1)
         XCTAssertTrue(harness.scheduler.pauses.contains { abs($0.delay - PowerReadingStore.samplingDelay(for: 2)) < 0.001 })
-        let componentPause = try XCTUnwrap(harness.scheduler.pauses.first { abs($0.delay - PowerReadingStore.retryInterval) < 0.001 })
+        let componentPause = try XCTUnwrap(harness.scheduler.pauses.first { abs($0.delay - PowerReadingStore.componentSampleGap) < 0.001 })
         XCTAssertEqual(componentPause.tolerance, PowerReadingStore.samplingTolerance(for: componentPause.delay), accuracy: 0.001)
         XCTAssertLessThanOrEqual(componentPause.delay + componentPause.tolerance, PowerReadingStore.componentsStatusMaximumAge)
     }
@@ -292,9 +292,9 @@ final class J81NoReadingTests: XCTestCase {
         harness.store.refreshComponentSamplingNeed()
         await harness.waitUntil("opening the panel did not sample components") {
             harness.components.calls == 1
-                && harness.scheduler.pauses.contains { abs($0.delay - PowerReadingStore.retryInterval) < 0.001 }
+                && harness.scheduler.pauses.contains { abs($0.delay - PowerReadingStore.componentSampleGap) < 0.001 }
         }
-        let componentPauses = harness.scheduler.pauses.filter { abs($0.delay - PowerReadingStore.retryInterval) < 0.001 }.count
+        let componentPauses = harness.scheduler.pauses.filter { abs($0.delay - PowerReadingStore.componentSampleGap) < 0.001 }.count
 
         harness.clock.advance(by: PowerReadingStore.retryInterval)
         harness.panelPresented = false
@@ -304,7 +304,7 @@ final class J81NoReadingTests: XCTestCase {
         await harness.waitUntil("menu-bar sampling stopped when the panel closed") { harness.system.calls >= 2 }
         XCTAssertEqual(harness.components.calls, 1)
         XCTAssertEqual(
-            harness.scheduler.pauses.filter { abs($0.delay - PowerReadingStore.retryInterval) < 0.001 }.count,
+            harness.scheduler.pauses.filter { abs($0.delay - PowerReadingStore.componentSampleGap) < 0.001 }.count,
             componentPauses)
     }
 
@@ -318,7 +318,7 @@ final class J81NoReadingTests: XCTestCase {
         defer { task.cancel() }
         for _ in 0..<200 {
             if components.calls == 1,
-               scheduler.pauses.contains(where: { abs($0.delay - PowerReadingStore.retryInterval) < 0.001 }) {
+               scheduler.pauses.contains(where: { abs($0.delay - PowerReadingStore.componentSampleGap) < 0.001 }) {
                 break
             }
             await Task.yield()
@@ -336,7 +336,8 @@ final class J81NoReadingTests: XCTestCase {
         }
         XCTAssertFalse(telemetry.contains("IORegistryEntryCreateCFProperties"))
         let storeSource = try source("Services/PowerReadingStore.swift")
-        XCTAssertTrue(storeSource.contains("try await Task.sleep(for: duration, tolerance: leeway)"))
+        XCTAssertTrue(storeSource.contains("RunLoop.main.add"))
+        XCTAssertTrue(storeSource.contains("forMode: .common"))
         XCTAssertTrue(storeSource.contains("func setComponentSamplingPolicy"))
         let app = try source("App/WattFallbackStatusItem.swift")
         let installStart = try XCTUnwrap(app.range(of: "func install()"))

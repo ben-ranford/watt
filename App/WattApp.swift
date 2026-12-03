@@ -6,10 +6,20 @@ import UserNotifications
 import WattHelperShared
 #endif
 
+/// Launch, including the process opened after a helper upgrade, asks the helper
+/// that is already installed. An answering helper stores Components on.
+@MainActor
+enum LaunchComponentsReconcile {
+    static func reconcile(setup: SettingsHelperSetup, preferences: PreferencesStore) async {
+        await setup.probeForMenuBar(preferences: preferences)
+    }
+}
+
 /// Connects a helper that was installed after this process started.
 @MainActor
 enum InstalledHelperAdoption {
-    static func adopt(into router: AppRouter, powerStore: PowerReadingStore?) async -> ServiceFailure? {
+    static func adopt(into router: AppRouter, powerStore: PowerReadingStore?,
+                      preferences: PreferencesStore? = nil) async -> ServiceFailure? {
         let helper: ProductionHelperComposition
         do { helper = try ProductionHelperComposition.adoptInstalled() }
         catch { return (error as? ServiceFailure) ?? .untrustedIdentity }
@@ -34,7 +44,13 @@ enum InstalledHelperAdoption {
             service?.connectionLost()
             powerStore?.invalidateComponents()
         }
-        await router.settingsHelperSetup.refreshStatus()
+        helper.transport.onResponsiveness = { [weak router] responding in
+            router?.settingsHelperSetup.noteHelperResponding(responding)
+        }
+        if let preferences {
+            router.settingsHelperSetup.armComponentsOptIn(preferences)
+        }
+        await router.settingsHelperSetup.refreshStatus(preferences: preferences)
         return nil
     }
 }
@@ -382,6 +398,9 @@ struct WattApp: App {
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
         }
+        productionHelper?.transport.onResponsiveness = { [weak appRouter] responding in
+            appRouter?.settingsHelperSetup.noteHelperResponding(responding)
+        }
         if productionHelper == nil, !Self.isHarnessLaunch, !protectedFolder,
            appRouter.settingsHelperSetup.unavailableReason == .installationRequired {
             let installer = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/WattHelperInstaller")
@@ -429,8 +448,10 @@ struct WattApp: App {
             // longer inside the parent's launch wait. A newer helper is installed
             // before that, so launch does not open an older protected copy.
             Task { @MainActor in
+                await LaunchComponentsReconcile.reconcile(setup: appRouter.settingsHelperSetup, preferences: appPreferences)
                 @MainActor func adoptUpdatedHelper() async {
-                    guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore) else { return }
+                    guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore,
+                                                                            preferences: appPreferences) else { return }
                     appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
                         failure, presence: HelperInstallPresence.current(), connectedAfterUpdate: true)
                 }
@@ -483,7 +504,8 @@ struct WattApp: App {
 
     private var statusLabel: MenuBarStatusLabel {
         MenuBarStatusLabel(reading: powerStore.statusReading, preferences: preferences,
-                           helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                           helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                           helperResponding: router.settingsHelperSetup.helperResponding)
     }
 
     private var settingsMenuBarExcerpt: Bool {
