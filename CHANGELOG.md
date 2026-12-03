@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.2](https://github.com/ben-ranford/watt/compare/v1.4.1...v1.4.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **menubar:** fit the dropdown to the components section ([#109](https://github.com/ben-ranford/watt/issues/109)) ([ed83efe](https://github.com/ben-ranford/watt/commit/ed83efe7e49edb0f5af21bfbd3cbea7db14f1d9e))
+* **menubar:** follow helper answers in the components row ([#110](https://github.com/ben-ranford/watt/issues/110)) ([3c371cd](https://github.com/ben-ranford/watt/commit/3c371cda2b72ab75ede8c3e27b34b8862ddc46eb))
+
 ## [1.4.1](https://github.com/ben-ranford/watt/compare/v1.4.0...v1.4.1) (2026-11-30)
 
 
