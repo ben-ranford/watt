@@ -36,6 +36,21 @@ public struct FixedPowerSampler: HelperCaptureRunning {
         await captureCommand(executable: "/bin/sh", arguments: ["-c", fixture.script])
     }
 
+    #if DEBUG
+    /// One fixed child, chosen by name. The name is not a path, a shell command, or an environment.
+    public static func debugFixture(_ name: String) async -> HelperCapture? {
+        let fixture: TestFixture?
+        switch name {
+        case "ignoresTermination": fixture = .ignoresTermination
+        case "overflowingStreams": fixture = .overflowingStreams
+        case "successful": fixture = .successful
+        default: fixture = nil
+        }
+        guard let fixture else { return nil }
+        return await captureFixture(fixture)
+    }
+    #endif
+
     private static func captureCommand(executable: String, arguments: [String]) async -> HelperCapture {
         let cancellation = CaptureCancellation()
         return await withTaskCancellationHandler {

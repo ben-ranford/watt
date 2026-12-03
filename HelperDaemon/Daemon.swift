@@ -114,26 +114,13 @@ struct WattHelperMain {
     }
 
     #if DEBUG
-    /// Debug tests can ask for one reply when a caller-owned record matches this
+    /// Debug tests can ask for replies when a caller-owned record matches this
     /// process. Release builds do not compile this path, and it never registers
     /// the privileged mach service. An XPC endpoint cannot be archived for another
     /// process, so the test passes the request and reply as files.
     private static func runPinnedTestListener(recordPath: String) throws {
-        let supplied = URL(fileURLWithPath: recordPath)
-        let resolved = supplied.resolvingSymlinksInPath()
-        guard supplied.isFileURL, recordPath.hasPrefix("/"), !recordPath.contains("\0"),
-              resolved.path == recordPath || resolved.path == supplied.path,
-              resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
-        var info = stat()
-        guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
-              info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600,
-              info.st_nlink == 1 else { throw ProtectedTrustError.unsafePath }
-        guard let requestPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_REQUEST"],
-              let replyPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_REPLY"],
-              requestPath.hasPrefix("/"), replyPath.hasPrefix("/"),
-              !requestPath.contains("\0"), !replyPath.contains("\0"),
-              !requestPath.hasPrefix("/Library"), !replyPath.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
-        let record = try ProtectedHelperRecord.read(at: resolved, requiredOwner: geteuid())
+        let recordURL = try ownedRegularFile(recordPath)
+        let record = try ProtectedHelperRecord.read(at: recordURL, requiredOwner: geteuid())
         var code: SecCode?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { throw ProtectedTrustError.invalidCode }
         var staticCode: SecStaticCode?
@@ -145,32 +132,127 @@ struct WattHelperMain {
               SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
             throw ProtectedTrustError.invalidCode
         }
+        let environment = ProcessInfo.processInfo.environment
+        let fixture = environment["WATT_HELPER_TEST_FIXTURE"]
+        let sequence = environment["WATT_HELPER_TEST_SEQUENCE"]
+        let request = environment["WATT_HELPER_TEST_REQUEST"]
+        let reply = environment["WATT_HELPER_TEST_REPLY"]
+        let modes = [fixture, sequence, request].compactMap { $0 }
+        guard modes.count == 1 else { throw ProtectedTrustError.unsafePath }
+        if let fixture {
+            guard let reply else { throw ProtectedTrustError.unsafePath }
+            try absoluteUserPath(reply)
+            try runPinnedFixture(name: fixture, replyPath: reply)
+        } else if let sequence {
+            try runPinnedSequence(sequencePath: sequence)
+        } else if let request {
+            guard let reply else { throw ProtectedTrustError.unsafePath }
+            try absoluteUserPath(request)
+            try absoluteUserPath(reply)
+            try exchangeOne(requestPath: request, replyPath: reply, session: Session(coordinator: HelperSamplerCoordinator(), instance: UUID()))
+        }
+    }
+
+    private static func ownedRegularFile(_ path: String) throws -> URL {
+        let supplied = URL(fileURLWithPath: path)
+        let resolved = supplied.resolvingSymlinksInPath()
+        guard supplied.isFileURL, path.hasPrefix("/"), !path.contains("\0"),
+              resolved.path == path || resolved.path == supplied.path,
+              resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
+        var info = stat()
+        guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
+              info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600,
+              info.st_nlink == 1 else { throw ProtectedTrustError.unsafePath }
+        return resolved
+    }
+
+    private static func absoluteUserPath(_ path: String) throws {
+        guard path.hasPrefix("/"), !path.contains("\0"), !path.hasPrefix("/Library") else {
+            throw ProtectedTrustError.unsafePath
+        }
+    }
+
+    private static func exchangeOne(requestPath: String, replyPath: String, session: Session) throws {
         let requestData = try Data(contentsOf: URL(fileURLWithPath: requestPath))
-        let session = Session(coordinator: HelperSamplerCoordinator(), instance: UUID())
         let box = DebugReply()
         session.exchange(requestData) { box.finish($0) }
         guard box.wait(timeout: 8) else { throw ProtectedTrustError.invalidCode }
         try box.data.write(to: URL(fileURLWithPath: replyPath), options: .atomic)
     }
 
-private final class DebugReply: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private(set) var data = Data()
-    private var finished = false
-
-    func finish(_ data: Data) {
-        lock.withLock {
-            self.data = data
-            finished = true
+    private static func runPinnedFixture(name: String, replyPath: String) throws {
+        let box = DebugReply()
+        Task {
+            var data = Data()
+            if let capture = await FixedPowerSampler.debugFixture(name) {
+                data = (try? JSONEncoder().encode(capture)) ?? Data()
+            }
+            box.finish(data)
         }
-        semaphore.signal()
+        guard box.wait(timeout: 8), !box.data.isEmpty else { throw ProtectedTrustError.invalidCode }
+        try box.data.write(to: URL(fileURLWithPath: replyPath), options: .atomic)
     }
 
-    func wait(timeout: TimeInterval) -> Bool {
-        if semaphore.wait(timeout: .now() + timeout) == .timedOut { return false }
-        return lock.withLock { finished }
+    private struct PinnedSequence: Decodable {
+        struct Step: Decodable {
+            let requests: [HelperRequest]
+            let pauseAfterStartMilliseconds: Int?
+        }
+        let steps: [Step]
     }
-}
+
+    private static func runPinnedSequence(sequencePath: String) throws {
+        let sequenceURL = try ownedRegularFile(sequencePath)
+        let bytes = try Data(contentsOf: sequenceURL)
+        guard bytes.count <= 65_536 else { throw ProtectedTrustError.invalidRecord }
+        let sequence = try JSONDecoder().decode(PinnedSequence.self, from: bytes)
+        let total = sequence.steps.reduce(0) { $0 + $1.requests.count }
+        guard (1...6).contains(sequence.steps.count), (1...8).contains(total),
+              sequence.steps.allSatisfy({ (1...8).contains($0.requests.count) }) else { throw ProtectedTrustError.invalidRecord }
+        let directory = sequenceURL.deletingLastPathComponent()
+        let session = Session(coordinator: HelperSamplerCoordinator(), instance: UUID())
+        var seen: Set<UUID> = []
+        for step in sequence.steps {
+            if let pause = step.pauseAfterStartMilliseconds, !(0...1000).contains(pause) {
+                throw ProtectedTrustError.invalidRecord
+            }
+            var boxes: [(UUID, DebugReply)] = []
+            for (index, request) in step.requests.enumerated() {
+                guard seen.insert(request.id).inserted else { throw ProtectedTrustError.invalidRecord }
+                let box = DebugReply()
+                session.exchange(try HelperWire.encode(request)) { box.finish($0) }
+                boxes.append((request.id, box))
+                if index < step.requests.count - 1, let pause = step.pauseAfterStartMilliseconds, pause > 0 {
+                    Thread.sleep(forTimeInterval: Double(pause) / 1000)
+                }
+            }
+            for (id, box) in boxes {
+                guard box.wait(timeout: 8) else { throw ProtectedTrustError.invalidCode }
+                let replyURL = directory.appendingPathComponent("reply-\(id.uuidString)")
+                guard replyURL.path.hasPrefix(directory.path + "/") else { throw ProtectedTrustError.unsafePath }
+                try box.data.write(to: replyURL, options: .atomic)
+            }
+        }
+    }
+
+    private final class DebugReply: @unchecked Sendable {
+        private let lock = NSLock()
+        private let semaphore = DispatchSemaphore(value: 0)
+        private(set) var data = Data()
+        private var finished = false
+
+        func finish(_ data: Data) {
+            lock.withLock {
+                self.data = data
+                finished = true
+            }
+            semaphore.signal()
+        }
+
+        func wait(timeout: TimeInterval) -> Bool {
+            if semaphore.wait(timeout: .now() + timeout) == .timedOut { return false }
+            return lock.withLock { finished }
+        }
+    }
 #endif
 }
