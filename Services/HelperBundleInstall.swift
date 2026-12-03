@@ -52,16 +52,15 @@ enum HelperBundleInstall {
         }
     }
 
-    /// Preflight only copies and hashes the bundle.
+    /// Preflight only copies and hashes the bundle. It does not show the password dialog.
     static let preflightTimeout: TimeInterval = 120
-    /// Includes the time the macOS password prompt is on screen.
-    static let administratorTimeout: TimeInterval = 600
 
     static func run(_ command: Command) async -> Result<String, ServiceFailure> {
-        await Task.detached {
+        let wait = HelperInstallWait.forCommand(command)
+        return await Task.detached {
             command.privileged
-                ? runPrivileged(command, timeout: administratorTimeout)
-                : runDirect(command, timeout: preflightTimeout)
+                ? runPrivileged(command, timeout: wait.processTimeout)
+                : runDirect(command, timeout: wait.processTimeout ?? preflightTimeout)
         }.value
     }
 
@@ -71,9 +70,10 @@ enum HelperBundleInstall {
         case launchFailed
     }
 
-    /// Runs a tool and waits at most `timeout`. A tool still running then is
-    /// stopped, so a caller is never left waiting without an answer.
-    static func execute(_ executable: String, _ arguments: [String], timeout: TimeInterval) -> ProcessRun {
+    /// Runs a tool. A nil timeout waits until the tool exits and does not stop it.
+    /// That is the administrator password dialog: macOS holds it until the person
+    /// answers. A tool still running after a bounded timeout is stopped.
+    static func execute(_ executable: String, _ arguments: [String], timeout: TimeInterval?) -> ProcessRun {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -84,7 +84,14 @@ enum HelperBundleInstall {
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
         do { try process.run() } catch { return .launchFailed }
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
+        let timedOut: Bool
+        if let timeout {
+            timedOut = finished.wait(timeout: .now() + timeout) == .timedOut
+        } else {
+            finished.wait()
+            timedOut = false
+        }
+        if timedOut {
             process.terminate()
             if finished.wait(timeout: .now() + 2) == .timedOut {
                 kill(process.processIdentifier, SIGKILL)
@@ -108,7 +115,7 @@ enum HelperBundleInstall {
 
     /// macOS shows the standard administrator password dialog. The installer still
     /// re-checks the preflight digest against the staged bytes before it writes.
-    static func runPrivileged(_ command: Command, timeout: TimeInterval) -> Result<String, ServiceFailure> {
+    static func runPrivileged(_ command: Command, timeout: TimeInterval?) -> Result<String, ServiceFailure> {
         let shell = ([command.executable] + command.arguments).map(shellQuote).joined(separator: " ")
         let escaped = shell
             .replacingOccurrences(of: "\\", with: "\\\\")
@@ -131,5 +138,97 @@ enum HelperBundleInstall {
 
     private static func shellQuote(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}
+
+/// How long Watt waits for one helper install step.
+/// The administrator password dialog has no app deadline. A step that does not
+/// show that dialog still stops after its own limit.
+enum HelperInstallWait: Equatable, Sendable {
+    case untilThePersonAnswers
+    case bounded(TimeInterval)
+
+    /// Nil leaves the process running until it exits.
+    var processTimeout: TimeInterval? {
+        switch self {
+        case .untilThePersonAnswers: return nil
+        case .bounded(let seconds): return seconds
+        }
+    }
+
+    static func forCommand(_ command: HelperBundleInstall.Command) -> Self {
+        command.privileged ? .untilThePersonAnswers : .bounded(HelperBundleInstall.preflightTimeout)
+    }
+
+    /// The password dialog does not expire when the clock moves.
+    /// A bounded step expires once `now` reaches the start plus its limit.
+    func expired(startedAt: TimeInterval, now: TimeInterval) -> Bool {
+        switch self {
+        case .untilThePersonAnswers:
+            return false
+        case .bounded(let limit):
+            return limit >= 0 && now >= startedAt + limit
+        }
+    }
+}
+
+/// Launch helper update, from the password dialog through cancel, a bounded
+/// step ending, and a Settings retry. Callers pass `now`; nothing sleeps here.
+struct LaunchHelperUpdateSession: Equatable, Sendable {
+    enum Phase: Equatable, Sendable {
+        case idle
+        case waiting(HelperInstallWait)
+        case succeeded
+        case needsRetry(ServiceFailure)
+    }
+
+    private(set) var phase: Phase = .idle
+    private var startedAt: TimeInterval?
+
+    var canRetry: Bool {
+        if case .needsRetry = phase { return true }
+        return false
+    }
+
+    var isWaitingOnThePerson: Bool {
+        if case .waiting(.untilThePersonAnswers) = phase { return true }
+        return false
+    }
+
+    mutating func begin(_ wait: HelperInstallWait, now: TimeInterval) {
+        phase = .waiting(wait)
+        startedAt = now
+    }
+
+    mutating func advance(to now: TimeInterval) {
+        guard case .waiting(let wait) = phase, let startedAt else { return }
+        guard wait.expired(startedAt: startedAt, now: now) else { return }
+        phase = .needsRetry(.timedOut)
+        startedAt = nil
+    }
+
+    mutating func record(_ failure: ServiceFailure) {
+        phase = .needsRetry(failure)
+        startedAt = nil
+    }
+
+    mutating func finish(_ failure: ServiceFailure?) {
+        if let failure {
+            record(failure)
+            return
+        }
+        guard case .waiting = phase else { return }
+        phase = .succeeded
+        startedAt = nil
+    }
+
+    mutating func retry(now: TimeInterval) {
+        guard canRetry else { return }
+        begin(.untilThePersonAnswers, now: now)
+    }
+
+    mutating func stop() {
+        phase = .idle
+        startedAt = nil
     }
 }

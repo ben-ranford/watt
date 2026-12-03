@@ -325,7 +325,12 @@ final class FirstRunPolishTests: XCTestCase {
                        .failure(.adminRequired))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.timedOut), .failure(.timedOut))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.launchFailed), .failure(.unknownStatus))
-        XCTAssertGreaterThanOrEqual(HelperBundleInstall.administratorTimeout, 120, "the password prompt needs time")
+        let prompt = HelperInstallWait.forCommand(.init(executable: "/usr/bin/osascript", arguments: [], privileged: true))
+        XCTAssertEqual(prompt, .untilThePersonAnswers)
+        XCTAssertNil(prompt.processTimeout, "the password dialog stays up until the person answers")
+        XCTAssertFalse(prompt.expired(startedAt: 0, now: 86_400))
+        XCTAssertEqual(HelperBundleInstall.execute("/bin/echo", ["ok"], timeout: nil),
+                       .exited(status: 0, output: "ok\n", errors: ""))
     }
 
     func testReviewedInstallCommandUsesThePreflightDigest() async {
