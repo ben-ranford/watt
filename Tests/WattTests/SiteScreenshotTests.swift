@@ -21,7 +21,16 @@ private struct ScreenshotError: Error, CustomStringConvertible {
 final class SiteScreenshotTests: XCTestCase {
     private let scale: CGFloat = 2
     private let menuBarSize = CGSize(width: 112, height: 28)
-    private let panelSize = CGSize(width: WattSpacing.panelWidth, height: WattSpacing.panelHeight)
+    private func panelSize(reading: PowerReading, scheme: ColorScheme) -> CGSize {
+        let panel = StatusPanelView(reading: reading, chargerDescription: "96 W USB-C charger", onSettings: {}, onQuit: {})
+            .environment(\.wattMotionSuppressed, true)
+            .environment(\.colorScheme, scheme)
+            .environment(\.locale, Locale(identifier: "en_US"))
+        let host = NSHostingView(rootView: panel)
+        host.layoutSubtreeIfNeeded()
+        let fitted = host.fittingSize
+        return CGSize(width: WattSpacing.panelWidth, height: max(1, fitted.height.rounded(.up)))
+    }
     private let settingsSize = CGSize(width: WattSpacing.settingsWidth, height: WattSpacing.settingsContentHeight)
     private let whatsNewSize = CGSize(width: 520, height: 360)
 
@@ -46,7 +55,7 @@ final class SiteScreenshotTests: XCTestCase {
                 onSettings: {},
                 onQuit: {}
             )
-            rendered["panel-\(name)"] = try snapshot(panel, size: panelSize, scheme: scheme, appearance: appearance)
+            rendered["panel-\(name)"] = try snapshot(panel, size: panelSize(reading: reading, scheme: scheme), scheme: scheme, appearance: appearance)
 
             let settingsPreferences = PreferencesStore(storage: InMemoryStorage())
             let router = AppRouter(updateService: FakeUpdateService())
@@ -140,7 +149,7 @@ final class SiteScreenshotTests: XCTestCase {
         if name.hasPrefix("panel") {
             return try snapshot(
                 StatusPanelView(reading: reading, chargerDescription: "96 W USB-C charger", onSettings: {}, onQuit: {}),
-                size: panelSize, scheme: scheme, appearance: appearance
+                size: panelSize(reading: reading, scheme: scheme), scheme: scheme, appearance: appearance
             )
         }
         let preferences = PreferencesStore(storage: InMemoryStorage())

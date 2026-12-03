@@ -280,6 +280,8 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(first.components.map(\.name), ["CPU estimate", "GPU estimate"])
         XCTAssertEqual(first.components.map(\.watts), [1.9, 0.5])
         XCTAssertNil(first.componentsPowerLabel)
+        // With the fitted dropdown the panel hugs its rows, so the row structure is what must hold.
+        XCTAssertTrue(first.usesIntrinsicPowerTableHeight)
 
         for _ in 0..<4 {
             clock.advance(by: 6)
@@ -324,6 +326,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(shown.components.map(\.id), ["cpu", "gpu"])
         XCTAssertEqual(shown.components.map(\.watts), [1.9, 0.5])
         XCTAssertNil(shown.componentsPowerLabel)
+        XCTAssertTrue(shown.usesIntrinsicPowerTableHeight)
         task.cancel()
         spinEventTrackingRunLoop(until: Date().addingTimeInterval(6)) { true }
         let held = componentPanel(store)

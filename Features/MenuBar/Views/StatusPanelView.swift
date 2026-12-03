@@ -137,8 +137,8 @@ struct StatusPanelModel {
     /// Form report its content height instead of constraining it to a fixed
     /// frame, which made the Form's scroll container compete with the rows
     /// for vertical space.
-    /// The tall panel frame reserves rows for a full component list. An
-    /// unavailable placeholder is one row, so the popover should hug that content.
+    /// The component list uses the same content height. A fixed frame made the
+    /// grouped Form scroll instead of growing the dropdown.
     var showsUnavailableComponents: Bool {
         showsComponents && components.isEmpty && !componentsOff
     }
@@ -149,7 +149,11 @@ struct StatusPanelModel {
     var unavailableComponentsValue: String { componentsNeedInstall ? "Install" : "—" }
     var unavailableComponentsSubtitle: String { componentsNeedInstall ? componentsInstallSubtitle : "Unavailable" }
     var usesIntrinsicPowerTableHeight: Bool {
-        !setupIncomplete && !isDesktop && (hasNoReading || !showsComponents || showsUnavailableComponents)
+        if setupIncomplete { return false }
+        // Readings on, readings off, and the helper-off status all hug the rows
+        // that are actually on screen. A fixed height is what made the list scroll.
+        if showsComponents { return true }
+        return !isDesktop && (hasNoReading || !showsComponents)
     }
     var panelHeight: CGFloat? {
         if setupIncomplete { return setupSaveFailed ? WattSpacing.setupPanelErrorHeight : WattSpacing.setupPanelHeight }
