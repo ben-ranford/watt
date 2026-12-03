@@ -126,14 +126,15 @@ enum J22FixtureLaunch {
             do {
                 guard let view = panel.popover.contentViewController?.view,
                       view.window?.isVisible == true,
-                      view.bounds.size == NSSize(width: WattSpacing.panelWidth,
-                                                 height: WattSpacing.panelComponentsOffHeight) else {
+                      view.bounds.width == WattSpacing.panelWidth,
+                      view.bounds.height > 1 else {
                     throw ServiceFailure.invalidData
                 }
                 view.layoutSubtreeIfNeeded()
+                let height = Int(view.bounds.height.rounded())
                 guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil,
                     pixelsWide: Int(WattSpacing.panelWidth),
-                    pixelsHigh: Int(WattSpacing.panelComponentsOffHeight),
+                    pixelsHigh: height,
                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                     isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
                 else { throw ServiceFailure.invalidData }
@@ -147,7 +148,7 @@ enum J22FixtureLaunch {
                 let metadata: [String: Any] = [
                     "fixture": "J2.2/base",
                     "width": Int(WattSpacing.panelWidth),
-                    "height": Int(WattSpacing.panelComponentsOffHeight),
+                    "height": height,
                     "appearance": "aqua",
                     "capture": "cacheDisplay of the real NSPopover content; temporary native AppKit anchor used only to open it",
                     "windowNumber": view.window?.windowNumber ?? 0,

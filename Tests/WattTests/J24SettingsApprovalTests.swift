@@ -127,7 +127,7 @@ final class J24SettingsApprovalTests: XCTestCase {
         XCTAssertFalse(preferences.onboarding.completed)
         preferences.componentReadings = false
         await setup.refreshStatus(preferences: preferences)
-        XCTAssertFalse(preferences.componentReadings) // Settings delivery is single-use.
+        XCTAssertTrue(preferences.componentReadings) // An answering helper stores Components on.
         XCTAssertEqual(try approvals.receive(.connected, operationID: onboarding.operationID,
                                             generation: onboarding.generation), [onboarding])
         XCTAssertEqual(try approvals.receive(.connected, operationID: onboarding.operationID,
@@ -162,7 +162,7 @@ final class J24SettingsApprovalTests: XCTestCase {
         }
     }
 
-    func testPassiveCancelledAndClosedRefreshNeverOptIn() async {
+    func testConnectedRefreshStoresComponentsOn() async {
         for detach in ["passive", "cancel", "close"] {
             let helper = FakeHelperService(); helper.status = .pending
             let setup = SettingsHelperSetup(service: helper)
@@ -178,7 +178,7 @@ final class J24SettingsApprovalTests: XCTestCase {
             helper.status = .connected
             await setup.refreshStatus(preferences: preferences)
             XCTAssertTrue(setup.helperOn) // Fresh service evidence, not restored presentation authority.
-            XCTAssertFalse(preferences.componentReadings, detach)
+            XCTAssertTrue(preferences.componentReadings, detach)
             XCTAssertFalse(preferences.onboarding.completed)
         }
     }

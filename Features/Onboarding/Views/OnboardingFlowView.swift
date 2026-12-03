@@ -481,7 +481,7 @@ struct OfferComponentReadingsView: View {
     }
 
     private func installHelper() async {
-        let failure = await router.settingsHelperSetup.installFromInterface()
+        let failure = await router.settingsHelperSetup.installFromInterface(preferences: preferences)
         guard failure == nil else { return }
         Self.finishInstall(preferences: preferences,
                            helperOn: router.settingsHelperSetup.helperOn,

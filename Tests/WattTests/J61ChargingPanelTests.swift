@@ -24,7 +24,8 @@ final class J61DarkChargingTests: XCTestCase {
         XCTAssertNil(model.panelHeight)
         XCTAssertTrue(model.usesIntrinsicPowerTableHeight)
         XCTAssertTrue(StatusPanelModel(reading: .sampleCharging).showsComponents)
-        XCTAssertEqual(StatusPanelModel(reading: .sampleCharging).panelHeight, 473)
+        XCTAssertNil(StatusPanelModel(reading: .sampleCharging).panelHeight)
+        XCTAssertTrue(StatusPanelModel(reading: .sampleCharging).usesIntrinsicPowerTableHeight)
     }
 
     func testUnavailableCapabilitiesAndReadingsNeverFabricatePower() {
