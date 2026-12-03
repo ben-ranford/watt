@@ -338,7 +338,9 @@ enum StatusItemLaunchSequence {
 @MainActor
 protocol StatusItemPresenting: AnyObject {
     var isVisible: Bool { get set }
-    var autosaveName: String? { get set }
+    /// AppKit's own type. A plain `String?` does not witness this property, and
+    /// AppKit chooses a name when this stays unset, which can restore a hidden item.
+    var autosaveName: NSStatusItem.AutosaveName? { get set }
 }
 
 @MainActor
