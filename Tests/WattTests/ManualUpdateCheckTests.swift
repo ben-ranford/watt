@@ -140,13 +140,8 @@ final class ManualUpdateCheckTests: XCTestCase {
             }
             if titles.contains(title) { return titles }
             await Task.yield()
-            Self.drainMainRunLoop()
         }
         return titles
-    }
-
-    private static func drainMainRunLoop() {
-        RunLoop.main.run(mode: .common, before: Date(timeIntervalSinceNow: 0.02))
     }
 
     private func buttonTitles(in view: NSView) -> [String] {
@@ -165,15 +160,14 @@ final class ManualUpdateCheckTests: XCTestCase {
     }
 
     private func accessibilityIdentifiers(in view: NSView) -> [String] {
-        var seen = Set<ObjectIdentifier>()
-        func collect(_ object: Any) -> [String] {
-            guard let element = object as? any NSAccessibilityProtocol,
-                  seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return [] }
-            let own = element.accessibilityIdentifier().map { [$0] } ?? []
-            return own + (element.accessibilityChildren() ?? []).flatMap(collect)
-                + ((object as? NSView)?.subviews ?? []).flatMap(collect)
+        var found: [String] = []
+        func walk(_ candidate: NSView) {
+            let identifier = candidate.accessibilityIdentifier()
+            if !identifier.isEmpty { found.append(identifier) }
+            candidate.subviews.forEach(walk)
         }
-        return collect(view)
+        walk(view)
+        return found
     }
 
     private func makeRig(paused: Bool, percent: Int, bucket: Int) throws -> CheckRig {

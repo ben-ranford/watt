@@ -169,11 +169,12 @@ private final class BoundedUpdateTransfer: NSObject, URLSessionDataDelegate, @un
         self.continuation = continuation
         configuration.timeoutIntervalForRequest = deadline; configuration.timeoutIntervalForResource = deadline
         configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
-        // A one-wide queue deadlocks when a callback waits for the next callback
-        // on that same queue. The continuation then never resumes.
+        // One callback at a time. The lock covers the bytes and the continuation.
+        // A wider queue would let didReceive and didComplete overlap that snapshot.
+        // Resume happens off this queue, after the lock is released, so
+        // invalidateAndCancel cannot wait for the callback that is trying to resume.
         let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = OperationQueue.defaultMaxConcurrentOperationCount
-        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 1
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
         self.session = session
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: deadline)
