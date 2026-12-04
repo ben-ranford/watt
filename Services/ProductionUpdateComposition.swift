@@ -29,6 +29,8 @@ struct ProductionUpdateComposition {
         let configuration = try UpdateConfiguration.configured(bundle: bundle)
         let application = bundle.bundleURL.standardizedFileURL
         if LaunchPathPolicy.isPrivacyProtected(application, home: home) { throw ServiceFailure.untrustedIdentity }
+        // A configured feed still cannot replace Watt from /tmp or another unsupported folder.
+        guard UpdateInstallLocation.isSupported(application, home: home) else { throw ServiceFailure.untrustedIdentity }
         let record = FileManager.default.fileExists(atPath: ProtectedHelperRecord.publicURL.path)
             ? try ProtectedHelperRecord.read() : nil
         if let record {
@@ -130,6 +132,67 @@ enum ManagedCopyPolicy {
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
         _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+    }
+}
+
+/// Folders the updater will replace in place.
+/// `/Applications`, `~/Applications`, and the helper's protected copy can update.
+/// `/tmp` and every other folder cannot, including a supported folder that is
+/// world-writable. A privacy-protected path is classified without opening it.
+enum UpdateInstallLocation {
+    static func isSupported(_ url: URL, home: String = NSHomeDirectory(),
+                            modeAtPath: (String) -> UInt32? = liveMode) -> Bool {
+        guard url.isFileURL, url.path.hasPrefix("/") else { return false }
+        let path = normalized(url.path)
+        let parts = components(path)
+        guard let leaf = parts.last?.lowercased(), leaf.hasSuffix(".app"), parts.count >= 2,
+              !parts.contains(where: { $0 == "." || $0 == ".." }) else { return false }
+        if LaunchPathPolicy.isTranslocated(path: path) || LaunchPathPolicy.isPrivacyProtected(path: path, home: home) {
+            return false
+        }
+        guard allowlisted(parts, home: home) else { return false }
+        var built = ""
+        for part in parts {
+            built += "/" + part
+            guard let mode = modeAtPath(built), !isUnsafe(mode) else { return false }
+        }
+        return true
+    }
+
+    private static func liveMode(_ path: String) -> UInt32? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return UInt32(info.st_mode)
+    }
+
+    /// Other-write, including the sticky `/tmp` mode, or a symlink the updater will not follow.
+    private static func isUnsafe(_ mode: UInt32) -> Bool {
+        mode & UInt32(S_IFMT) == UInt32(S_IFLNK) || mode & 0o002 != 0
+    }
+
+    private static func allowlisted(_ parts: [String], home: String) -> Bool {
+        if parts[0].caseInsensitiveCompare("Applications") == .orderedSame { return true }
+        let homeParts = components(normalized(home))
+        if parts.count >= homeParts.count + 2,
+           zip(parts, homeParts).allSatisfy({ $0.0.caseInsensitiveCompare($0.1) == .orderedSame }),
+           parts[homeParts.count].caseInsensitiveCompare("Applications") == .orderedSame {
+            return true
+        }
+        let protected = ["Library", "Application Support", "Watt", "generations"]
+        return parts.count >= protected.count + 2
+            && zip(parts, protected).allSatisfy({ $0.0.caseInsensitiveCompare($0.1) == .orderedSame })
+    }
+
+    /// `/tmp` is a symlink to `/private/tmp`. Treat both as the real directory.
+    private static func normalized(_ path: String) -> String {
+        var path = path
+        if path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        if path == "/tmp" || path.hasPrefix("/tmp/") { path = "/private" + path }
+        return path
+    }
+
+    private static func components(_ path: String) -> [String] {
+        path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
     }
 }
 
@@ -314,6 +377,7 @@ enum LaunchHelperUpdate {
 /// Why Check for Updates is unavailable. Each cause has its own next step.
 enum UpdateUnavailableCause: Equatable, Sendable, CaseIterable {
     case notConfigured
+    case unsupportedLocation
     case privacyProtectedFolder
     case helperCopyElsewhere
     case helperCopyDiffers
@@ -321,9 +385,29 @@ enum UpdateUnavailableCause: Equatable, Sendable, CaseIterable {
     var message: String {
         switch self {
         case .notConfigured: return "Updates aren’t configured in this build."
+        case .unsupportedLocation: return "Watt? can’t install updates from this folder. Move it to the Applications folder and open it from there."
         case .privacyProtectedFolder: return "Move Watt? to Applications to get updates."
         case .helperCopyElsewhere: return "Updates run from the copy the helper uses. Quit Watt? and open it again to switch to that copy."
         case .helperCopyDiffers: return "This copy of Watt? doesn’t match the copy the helper uses. Turn on the helper in Settings to switch to this copy."
+        }
+    }
+
+    /// `nil` means this copy can check. A missing feed stays "not configured" even
+    /// when the folder is also one the updater will not replace. Helper handover
+    /// wins over that folder message. An older copy keeps the quit-and-reopen
+    /// message, so Settings does not offer a downgrade.
+    static func resolving(updatesConfigured: Bool, locationSupported: Bool, privacyProtected: Bool,
+                          placement: ManagedCopyPolicy.Placement,
+                          launchFacts: LaunchHelperFacts = .inactive) -> UpdateUnavailableCause? {
+        if privacyProtected { return .privacyProtectedFolder }
+        let helperCause = LaunchHelperPolicy.updateCause(facts: launchFacts, placement: placement)
+        switch helperCause {
+        case .helperCopyElsewhere, .helperCopyDiffers, .privacyProtectedFolder:
+            return helperCause
+        case .notConfigured, .unsupportedLocation:
+            if !updatesConfigured { return .notConfigured }
+            if !locationSupported { return .unsupportedLocation }
+            return nil
         }
     }
 }
