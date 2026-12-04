@@ -257,6 +257,42 @@ final class AtomicMaintenanceStorageTests: XCTestCase {
     }
 }
 
+final class ManualTransferTiming: UpdateTransferTiming, @unchecked Sendable {
+    private let lock = NSLock()
+    private var now: TimeInterval = 0
+    private var items: [(id: UUID, due: TimeInterval, body: @Sendable () -> Void)] = []
+
+    var pending: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return items.count
+    }
+
+    func schedule(after delay: TimeInterval, execute: @escaping @Sendable () -> Void) -> UUID {
+        let id = UUID()
+        lock.lock()
+        items.append((id, now + delay, execute))
+        lock.unlock()
+        return id
+    }
+
+    func cancel(_ id: UUID) {
+        lock.lock()
+        items.removeAll { $0.id == id }
+        lock.unlock()
+    }
+
+    func advance(by interval: TimeInterval) {
+        lock.lock()
+        now += interval
+        let due = items.filter { $0.due <= now }
+        let ids = Set(due.map(\.id))
+        items.removeAll { ids.contains($0.id) }
+        lock.unlock()
+        due.forEach { $0.body() }
+    }
+}
+
 private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
     struct Response: Sendable { var status = 200; var chunks: [Data] = []; var declaredLength: Int?; var delay = false; var redirect: URL? }
     private static let lock = NSLock()
@@ -283,7 +319,7 @@ private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
 
 @MainActor
 final class ProductionUpdateSourceTests: XCTestCase {
-    private func fixture(deadline: TimeInterval = 2) throws -> (ProductionUpdateSource, SignedUpdate, Data) {
+    private func fixture(deadline: TimeInterval = 2, timing: any UpdateTransferTiming = DispatchUpdateTransferTiming()) throws -> (ProductionUpdateSource, SignedUpdate, Data) {
         let key = Curve25519.Signing.PrivateKey()
         let bytes = Data("archive".utf8)
         let manifest = UpdateManifest(identity: "test.watt", build: 2, sha256: Data(SHA256.hash(data: bytes)), minimumSystemVersion: "13.0")
@@ -291,7 +327,7 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
         let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [UpdateURLProtocol.self]
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1, hostSystemVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0), publicKey: key.publicKey)
-        return (try ProductionUpdateSource(manifestURL: URL(string: "https://releases.example.test/manifest")!, artifactURL: URL(string: "https://releases.example.test/archive")!, trust: trust, configuration: config, deadline: deadline), release, bytes)
+        return (try ProductionUpdateSource(manifestURL: URL(string: "https://releases.example.test/manifest")!, artifactURL: URL(string: "https://releases.example.test/archive")!, trust: trust, configuration: config, deadline: deadline, timing: timing), release, bytes)
     }
     func testAuthenticatedManifestAndStreamedArchive() async throws {
         let (source, release, bytes) = try fixture()
@@ -314,13 +350,25 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let result = try await source.check(); XCTAssertNil(result)
     }
     func testDeadlineAndCancellationFinishHungRequest() async throws {
-        let (source, _, _) = try fixture(deadline: 0.03)
+        let timing = ManualTransferTiming()
+        let (source, _, _) = try fixture(deadline: 30, timing: timing)
         UpdateURLProtocol.configure(.init(delay: true))
-        do { _ = try await source.check(); XCTFail("Must time out") }
+        let hung = Task { try await source.check() }
+        for _ in 0..<50 where timing.pending == 0 { await Task.yield() }
+        XCTAssertGreaterThan(timing.pending, 0)
+        timing.advance(by: 29)
+        XCTAssertEqual(timing.pending, 1)
+        timing.advance(by: 1)
+        do { _ = try await hung.value; XCTFail("Must time out") }
         catch { XCTAssertEqual(error as? ServiceFailure, .timedOut) }
-        let task = Task { try await source.check() }
+
+        let cancelTiming = ManualTransferTiming()
+        let (cancellable, _, _) = try fixture(deadline: 30, timing: cancelTiming)
+        let task = Task { try await cancellable.check() }
+        for _ in 0..<50 where cancelTiming.pending == 0 { await Task.yield() }
         task.cancel()
-        do { _ = try await task.value; XCTFail("Must cancel") } catch { XCTAssertTrue(error is CancellationError || error as? ServiceFailure == .cancelled) }
+        do { _ = try await task.value; XCTFail("Must cancel") }
+        catch { XCTAssertTrue(error is CancellationError || error as? ServiceFailure == .cancelled) }
     }
     func testDigestMismatchRefusesDownloadedBytes() async throws {
         let (source, release, _) = try fixture()

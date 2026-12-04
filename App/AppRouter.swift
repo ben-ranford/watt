@@ -174,7 +174,9 @@ final class AppRouter: ObservableObject {
     /// deadline is shorter, but a dropped completion never reaches it. Tests
     /// shorten this. Zero disables it.
     var updateCheckTimeout: TimeInterval = 75
-    private var updateCheckDeadline: DispatchWorkItem?
+    /// Production sleeps on the main actor. Tests advance a fake clock instead.
+    var updateCheckScheduler: any UpdateScheduling = TaskUpdateScheduler()
+    private var updateCheckDeadlineID: UUID?
     /// The Software Update window is on screen for this check, including a blank
     /// frame that has not drawn Checking yet. The timeout then shows couldn’t-check.
     private var updateCheckShowsResult = false
@@ -874,6 +876,7 @@ final class AppRouter: ObservableObject {
                                      finished: @escaping @MainActor (ServiceOutcome<String?>) -> Void) -> Bool {
         guard canScheduleAutomaticChecks, isEnabled(), canCheckForUpdates, let updateService else { return false }
         guard updates.accept(.checking, generation: updates.generation) else { return false }
+        UpdateDiagnostics.checkStarted("automatic")
         let generation = updates.renewGeneration()
         updateOfferIntent = nil
         offeredUpdateNotes = nil
@@ -1006,6 +1009,7 @@ final class AppRouter: ObservableObject {
     private func beginUpdateCheck() -> Bool {
         guard canCheckForUpdates, let updateService else { return false }
         guard updates.accept(.checking, generation: updates.generation) else { return false }
+        UpdateDiagnostics.checkStarted("manual")
         let generation = updates.renewGeneration()
         updateOfferIntent = nil
         offeredUpdateNotes = nil
@@ -1046,16 +1050,16 @@ final class AppRouter: ObservableObject {
         disarmUpdateCheckTimeout()
         let timeout = updateCheckTimeout
         guard timeout.isFinite, timeout > 0 else { return }
-        let item = DispatchWorkItem { [weak self] in
+        updateCheckDeadlineID = updateCheckScheduler.schedule(after: timeout) { [weak self] in
             self?.expireUpdateCheck(generation: generation)
         }
-        updateCheckDeadline = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: item)
     }
 
     private func disarmUpdateCheckTimeout() {
-        updateCheckDeadline?.cancel()
-        updateCheckDeadline = nil
+        if let updateCheckDeadlineID {
+            updateCheckScheduler.cancel(updateCheckDeadlineID)
+        }
+        updateCheckDeadlineID = nil
     }
 
     /// Moves a check that never finished out of `.checking`. A silent automatic
@@ -1078,13 +1082,22 @@ final class AppRouter: ObservableObject {
     }
 
     /// Invalidate before signalling cancellation, including non-cooperative services.
+    /// A saved cancel drops the in-flight task immediately so the next check is not
+    /// stuck behind a transport that never resumes.
     @discardableResult
     func cancelUpdateCheck() -> Bool {
         guard updates.state == .checking else { return false }
         let saved = updates.cancel()
-        updateCheck?.cancel()
-        updateCheckShowsResult = false
-        disarmUpdateCheckTimeout()
+        let task = updateCheck
+        if saved {
+            updateCheck = nil
+            updateCheckToken = nil
+            updateCheckShowsResult = false
+            disarmUpdateCheckTimeout()
+            UpdateDiagnostics.checkOutcome("cancelled")
+            SoftwareUpdateWindowMetrics.closePresentedWindow()
+        }
+        task?.cancel()
         return saved
     }
 
