@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.3](https://github.com/ben-ranford/watt/compare/v1.4.2...v1.4.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **updater:** relaunch and restore state after installing an update ([b9e8f5a](https://github.com/ben-ranford/watt/commit/b9e8f5ac9020b0f58a7d65dad4fc73fe45982872))
+
 ## [1.4.2](https://github.com/ben-ranford/watt/compare/v1.4.1...v1.4.2) (2026-12-03)
 
 
