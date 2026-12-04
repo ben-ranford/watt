@@ -4,6 +4,7 @@ import SwiftUI
 import UserNotifications
 #if SWIFT_PACKAGE
 import WattHelperShared
+import WattMaintenanceShared
 #endif
 
 /// Launch, including the process opened after a helper upgrade, asks the helper

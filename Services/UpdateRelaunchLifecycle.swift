@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 #if SWIFT_PACKAGE
 import WattHelperShared
+import WattMaintenanceShared
 #endif
 
 /// Published builds store the marketing version in `CFBundleVersion` as

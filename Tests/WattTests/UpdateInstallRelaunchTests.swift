@@ -1,6 +1,9 @@
 import AppKit
 import XCTest
 @testable import Watt
+#if SWIFT_PACKAGE
+import WattMaintenanceShared
+#endif
 
 /// Install relaunch, restored interface, and menu bar ownership. Fakes stand in
 /// for the predecessor process, the relauncher, and NSStatusItem. No sleeps.
