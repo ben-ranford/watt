@@ -4,6 +4,8 @@ import SwiftUI
 import UserNotifications
 #if SWIFT_PACKAGE
 import WattHelperShared
+#endif
+#if canImport(WattMaintenanceShared)
 import WattMaintenanceShared
 #endif
 

@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 @testable import Watt
-#if SWIFT_PACKAGE
+#if canImport(WattMaintenanceShared)
 import WattMaintenanceShared
 #endif
 
@@ -202,6 +202,40 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         XCTAssertEqual(owner.item?.identity, 7)
     }
 
+    func testStatusItemIsInstalledWhenThePredecessorWaitRunsOut() async {
+        let processes = PredecessorTable(running: [4242])
+        let owner = StatusItemOwner<RecordingMenuBarItem>()
+        let clock = PauseClock()
+        await StatusItemLaunchSequence.run(
+            launchFinished: true,
+            predecessorPID: 4242,
+            maxPauses: 3,
+            isRunning: { pid in
+                XCTAssertEqual(pid, 4242)
+                return processes.isRunning(pid)
+            },
+            pause: {
+                XCTAssertFalse(owner.retainsItem)
+                clock.ticks += 1
+            },
+            install: {
+                clock.installedWhileRunning = processes.running.contains(4242)
+                let item = RecordingMenuBarItem(identity: 9)
+                item.isVisible = false
+                item.autosaveName = "still-hidden"
+                owner.claim(item)
+                clock.installs += 1
+            })
+        XCTAssertEqual(clock.ticks, 3)
+        XCTAssertEqual(clock.installs, 1)
+        XCTAssertTrue(clock.installedWhileRunning)
+        XCTAssertTrue(processes.running.contains(4242))
+        XCTAssertTrue(owner.retainsItem)
+        XCTAssertEqual(owner.item?.isVisible, true)
+        XCTAssertNil(owner.item?.autosaveName)
+        XCTAssertEqual(owner.item?.identity, 9)
+    }
+
     func testOrdinaryLaunchCreatesTheStatusItemWithoutWaiting() async {
         let probe = LaunchProbe()
         await StatusItemLaunchSequence.run(
@@ -338,6 +372,14 @@ private final class SuccessorInstances: AppInstanceRegistry {
     func forceTermination(_ instance: AppInstance) -> Bool { false }
     func activate(_ instance: AppInstance) {}
     func terminateCurrentProcess() {}
+}
+
+/// Stands in for the predecessor poll. Each tick is one pause, with no sleep.
+@MainActor
+private final class PauseClock {
+    var ticks = 0
+    var installs = 0
+    var installedWhileRunning = false
 }
 
 @MainActor

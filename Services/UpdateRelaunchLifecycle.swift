@@ -2,6 +2,8 @@ import AppKit
 import Darwin
 #if SWIFT_PACKAGE
 import WattHelperShared
+#endif
+#if canImport(WattMaintenanceShared)
 import WattMaintenanceShared
 #endif
 
@@ -314,6 +316,8 @@ enum ProcessLifetime {
 @MainActor
 enum StatusItemLaunchSequence {
     /// Polls until the predecessor has exited, then calls `install` once.
+    /// If that process still looks alive when the pause budget runs out, `install`
+    /// still runs. A reused pid must not leave Watt without a menu bar item.
     /// Waiting on the main thread here would deadlock: the predecessor is
     /// blocked in `openApplication` until this process finishes launching.
     static func run(
@@ -326,21 +330,11 @@ enum StatusItemLaunchSequence {
     ) async {
         guard launchFinished, !Task.isCancelled else { return }
         var pauses = 0
-        while let predecessorPID, predecessorPID > 1, isRunning(predecessorPID) {
-            if pauses >= maxPauses || Task.isCancelled { return }
+        while let predecessorPID, predecessorPID > 1, pauses < maxPauses, !Task.isCancelled, isRunning(predecessorPID) {
             pauses += 1
             await pause()
         }
         guard !Task.isCancelled else { return }
-        var stillRunning = false
-        if let predecessorPID, predecessorPID > 1 {
-            stillRunning = isRunning(predecessorPID)
-        }
-        guard StatusItemLaunchGate.action(
-            launchFinished: true,
-            predecessorPID: predecessorPID,
-            predecessorIsRunning: stillRunning
-        ) == .create else { return }
         install()
     }
 }
