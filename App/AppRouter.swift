@@ -29,6 +29,12 @@ final class AppRouter: ObservableObject {
     /// The app composition supplies native termination; unit tests observe without exiting.
     var onUninstalled: () -> Void = {}
     var onMaintenanceHandoff: () -> Void = {}
+    /// Writes the open panel or Settings window before this process quits for an update.
+    var captureUpdateInterface: () -> Void = {}
+    /// Arms the detached relaunch. False means this process must stay; the install did not come back.
+    var armUpdateRelaunch: () -> Bool = { true }
+    /// Set only when this process was opened by an update relaunch.
+    var pendingUpdateInterface: UpdateInterfaceSnapshot?
 
     /// P05 owns effects and evidence. No presentation-supplied paths or broad cleanup.
     func configureUninstall(coordinator: any UninstallCoordinator) {
@@ -446,21 +452,40 @@ final class AppRouter: ObservableObject {
         return true
     }
 
-    /// The replacement process is already running. Record that, then quit.
-    /// A failed write still quits: leaving this process up is the stuck-handoff bug.
+    /// The replacement bundle is in place. Arm a relaunch that survives this
+    /// process, remember what was open, then quit. If the relaunch cannot be
+    /// armed, stay running.
     func finishLaunchedUpdate(_ next: UpdateState, receipt: OperationReceipt, generation: UUID) {
         switch next {
         case .completed(let completed) where completed == receipt:
             _ = updates.accept(.installing(receipt), generation: generation)
             _ = updates.accept(.awaitingRelaunch(receipt), generation: generation)
             _ = updates.accept(.completed(receipt), generation: generation)
+            guard armUpdateRelaunch() else {
+                readyIntent = nil
+                readyInstallFailure = ReadyInstallFailure(message: Self.readyInstallFailureMessage(.interruptedUpdate))
+                present(.softwareUpdate)
+                return
+            }
+            captureUpdateInterface()
         case .handoffAccepted(let accepted) where accepted == receipt:
             _ = updates.accept(.handoffAccepted(receipt), generation: generation)
+            captureUpdateInterface()
         default:
             return
         }
         readyInstallFailure = nil
         onMaintenanceHandoff()
+    }
+
+    /// Opens the panel or Settings that were up when the update began.
+    func applyPendingUpdateInterface() {
+        guard let snapshot = pendingUpdateInterface else { return }
+        pendingUpdateInterface = nil
+        // Settings closes the dropdown. Open it first, then the panel, so a
+        // panel that was up is still up when both were open.
+        if snapshot.settingsOpen { showSettings() }
+        if snapshot.panelOpen { showStatusPanel() }
     }
 
     private func failReadyInstall(_ reason: ServiceFailure, receipt: OperationReceipt, generation: UUID, presentation: UUID) {

@@ -14,7 +14,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private let router: AppRouter
     private let powerStore: PowerReadingStore
     private let preferences: PreferencesStore
-    private var item: NSStatusItem?
+    private let owner = StatusItemOwner<NSStatusItem>()
+    private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
     private var fallbackWindow: NSWindow?
     private var contextMenuMonitor: Any?
@@ -42,9 +43,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // menu-bar slot instead of a zero-height NSStatusBarWindow.
         NSApp.setActivationPolicy(.accessory)
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.isVisible = true
-        item = statusItem
-        guard let button = statusItem.button else { return }
+        // Retain the item for this object's lifetime and force it visible.
+        // An autosave name would restore a hidden item from an overlapped relaunch.
+        owner.claim(statusItem)
+        guard let button = item?.button else { return }
         button.target = self
         button.action = #selector(togglePanel)
         button.sendAction(on: [.leftMouseUp])
@@ -204,6 +206,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // route persisted setup here after installing its presentation handler.
         router.startAutomaticUpdates(preferences: preferences)
         router.launch(preferences: preferences)
+        router.applyPendingUpdateInterface()
     }
 
     func uninstall() {
@@ -221,7 +224,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         fallbackWindow?.close()
         fallbackWindow = nil
         if let item { NSStatusBar.system.removeStatusItem(item) }
-        item = nil
+        owner.release()
     }
 
     @objc private func togglePanel() {
@@ -283,6 +286,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     }
 
     private func updateButton() {
+        if let item { StatusItemPresentation.show(item) }
         if let pair = powerStore.freshComponentEstimate {
             router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair))
         }

@@ -407,6 +407,10 @@ private struct FixtureUpdateValidator: ProductionUpdateCodeValidator {
         return try JSONDecoder().decode(VerifiedUpdateBundle.self, from: data)
     }
 }
+private final class RelaunchCapture: @unchecked Sendable {
+    var url: URL?
+}
+
 @MainActor
 private final class FixtureUpdateWitness: ProductionUpdateProcessWitness {
     var acknowledged: OperationReceipt?
@@ -465,12 +469,16 @@ final class ProductionUpdateInstallationDriverTests: XCTestCase {
         XCTAssertThrowsError(try ProtectedUpdateSession(envelope: envelope, environment: environment))
         journal.close(); staging.close()
         let session = try ProtectedUpdateSession(envelope: envelope, environment: environment)
+        let relaunched = RelaunchCapture()
+        await MainActor.run { session.armRelaunch = { relaunched.url = $0 } }
         XCTAssertThrowsError(try AtomicMaintenanceStorage(directory: root.appendingPathComponent("update-journal")))
         XCTAssertThrowsError(try AtomicMaintenanceStorage(directory: root.appendingPathComponent("update-staging")))
         XCTAssertEqual(session.record.phase, .accepted)
         parent.terminate(); parent.waitUntilExit()
         try await session.finish(timeout: 5)
         XCTAssertEqual(session.record.phase, .completed)
+        let armedBundle = await MainActor.run { relaunched.url }
+        XCTAssertEqual(armedBundle, app, "a protected install arms a relaunch of the new bundle before maintenance exits")
         let replacement = try XCTUnwrap(session.record.replacement)
         defer { if (try? MaintenanceProcessWitness.matches(replacement)) == true { kill(replacement.pid, SIGTERM) } }
         XCTAssertEqual(replacement.codeDirectoryHash, code.codeHash)
