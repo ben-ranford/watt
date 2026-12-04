@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.4](https://github.com/ben-ranford/watt/compare/v1.4.3...v1.4.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* **updater:** finish manual update checks and honour cancel ([b1c0190](https://github.com/ben-ranford/watt/commit/b1c0190eeeeba3cdde20b2cd65752243239cb9c8))
+
 ## [1.4.3](https://github.com/ben-ranford/watt/compare/v1.4.2...v1.4.3) (2026-12-04)
 
 
