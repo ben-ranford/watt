@@ -132,16 +132,30 @@ final class ManualUpdateCheckTests: XCTestCase {
     }
 
     private func buttons(in window: NSWindow, until title: String) async -> [String] {
+        let deadline = Date(timeIntervalSinceNow: 2)
         var titles: [String] = []
-        for _ in 0..<40 {
+        while Date() < deadline {
+            let host = SoftwareUpdateWindowMetrics.hostingView(in: window) ?? window.contentView
+            host?.layoutSubtreeIfNeeded()
+            host?.displayIfNeeded()
             window.contentView?.layoutSubtreeIfNeeded()
-            if let host = window.contentView {
+            window.contentView?.displayIfNeeded()
+            if let host {
                 titles = buttonTitles(in: host)
             }
             if titles.contains(title) { return titles }
             await Task.yield()
+            Self.pumpMainRunLoop()
         }
         return titles
+    }
+
+    /// SwiftUI commits the hosting view on the main run loop. `Task.yield` does not.
+    /// This stays synchronous so the run loop API is not called from an async function.
+    private static func pumpMainRunLoop() {
+        let until = Date(timeIntervalSinceNow: 0.02)
+        RunLoop.main.run(mode: .default, before: until)
+        RunLoop.main.run(mode: .common, before: until)
     }
 
     private func buttonTitles(in view: NSView) -> [String] {
