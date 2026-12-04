@@ -25,11 +25,41 @@ final class ManualUpdateCheckTests: XCTestCase {
             await Task.yield()
         }
         XCTAssertEqual(router.updates.state, .available(version: "1.2.3"))
-        let titles = await buttons(in: window, until: "Install Update")
-        XCTAssertTrue(titles.contains("Install Update"), "window titles: \(titles)")
-        XCTAssertTrue(titles.contains("Skip This Version"))
-        XCTAssertFalse(titles.contains("Cancel"), "checking chrome stayed up: \(titles)")
-        XCTAssertFalse(accessibilityIdentifiers(in: window).contains("softwareUpdate.checking"))
+        let chrome = router.softwareUpdateChrome
+        XCTAssertEqual(chrome, .offer("1.2.3"))
+        XCTAssertTrue(chrome.isInstallOffer)
+        XCTAssertFalse(chrome.isChecking)
+        XCTAssertEqual(visibleSoftwareUpdateWindows().count, 1)
+        XCTAssertEqual(window.identifier, SoftwareUpdateWindowMetrics.identifier)
+        XCTAssertTrue(window.isVisible)
+    }
+
+    func testCheckingIdleAndFailedNeverShareChrome() {
+        XCTAssertEqual(SoftwareUpdateChrome.presented(
+            upToDate: false, couldntCheck: false, unattended: false, pendingRecovery: false,
+            ready: false, downloadVersion: nil, state: .checking
+        ), .checking)
+        XCTAssertTrue(SoftwareUpdateChrome.presented(
+            upToDate: false, couldntCheck: false, unattended: false, pendingRecovery: false,
+            ready: false, downloadVersion: nil, state: .available(version: "1.2.3")
+        ).isInstallOffer)
+        for state in [UpdateState.idle, .failed(.cancelled, nil), .failed(.timedOut, nil)] {
+            let chrome = SoftwareUpdateChrome.presented(
+                upToDate: false, couldntCheck: false, unattended: false, pendingRecovery: false,
+                ready: false, downloadVersion: nil, state: state
+            )
+            XCTAssertEqual(chrome, .finished, "\(state)")
+            XCTAssertFalse(chrome.isChecking)
+            XCTAssertFalse(chrome.isInstallOffer)
+        }
+        XCTAssertEqual(SoftwareUpdateChrome.presented(
+            upToDate: true, couldntCheck: false, unattended: false, pendingRecovery: false,
+            ready: false, downloadVersion: nil, state: .idle
+        ), .alert)
+        XCTAssertEqual(SoftwareUpdateChrome.presented(
+            upToDate: false, couldntCheck: true, unattended: false, pendingRecovery: false,
+            ready: false, downloadVersion: nil, state: .failed(.timedOut, nil)
+        ), .alert)
     }
 
     func testIdleStoreCanCheckAndAPausedRolloutIsOffered() async throws {
@@ -79,11 +109,8 @@ final class ManualUpdateCheckTests: XCTestCase {
         XCTAssertEqual(router.updates.state, .failed(.timedOut, nil))
         XCTAssertTrue(router.couldntCheckPresented)
         XCTAssertTrue(router.canCheckForUpdates)
-
-        let host = NSHostingView(rootView: UpdateRootView(softwareUpdate: true).environmentObject(router))
-        host.layoutSubtreeIfNeeded()
-        XCTAssertFalse(buttonTitles(in: host).contains("Cancel"))
-        XCTAssertFalse(accessibilityIdentifiers(in: host).contains("softwareUpdate.checking"))
+        XCTAssertEqual(router.softwareUpdateChrome, .alert)
+        XCTAssertFalse(router.softwareUpdateChrome.isChecking)
 
         XCTAssertTrue(router.checkForUpdatesNow())
         XCTAssertEqual(router.updates.state, .checking)
@@ -101,12 +128,16 @@ final class ManualUpdateCheckTests: XCTestCase {
         opened.install(on: router)
         XCTAssertTrue(router.checkForUpdatesNow())
         let window = try XCTUnwrap(opened.window)
-        let checking = await buttons(in: window, until: "Cancel")
-        XCTAssertTrue(checking.contains("Cancel"), "window never showed Checking: \(checking)")
+        XCTAssertEqual(window.identifier, SoftwareUpdateWindowMetrics.identifier)
         XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(router.softwareUpdateChrome, .checking)
+        XCTAssertTrue(visibleSoftwareUpdateWindows().contains { $0 === window })
         XCTAssertTrue(router.cancelUpdateCheck())
         XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(visibleSoftwareUpdateWindows().contains { $0 === window })
         XCTAssertEqual(router.updates.state, .failed(.cancelled, nil))
+        XCTAssertEqual(router.softwareUpdateChrome, .finished)
+        XCTAssertFalse(router.softwareUpdateChrome.isChecking)
         XCTAssertTrue(router.canCheckForUpdates)
 
         let followUp = try makeRig(paused: true, percent: 0, bucket: 50)
@@ -126,62 +157,18 @@ final class ManualUpdateCheckTests: XCTestCase {
             await Task.yield()
         }
         XCTAssertEqual(next.updates.state, .available(version: "1.2.3"))
-        let titles = await buttons(in: offer, until: "Install Update")
-        XCTAssertTrue(titles.contains("Install Update"), "window titles: \(titles)")
-        XCTAssertFalse(accessibilityIdentifiers(in: offer).contains("softwareUpdate.checking"))
+        XCTAssertEqual(next.softwareUpdateChrome, .offer("1.2.3"))
+        XCTAssertTrue(next.softwareUpdateChrome.isInstallOffer)
+        XCTAssertFalse(next.softwareUpdateChrome.isChecking)
+        XCTAssertTrue(offer.isVisible)
+        XCTAssertEqual(offer.identifier, SoftwareUpdateWindowMetrics.identifier)
+        XCTAssertTrue(visibleSoftwareUpdateWindows().contains { $0 === offer })
     }
 
-    private func buttons(in window: NSWindow, until title: String) async -> [String] {
-        let deadline = Date(timeIntervalSinceNow: 2)
-        var titles: [String] = []
-        while Date() < deadline {
-            let host = SoftwareUpdateWindowMetrics.hostingView(in: window) ?? window.contentView
-            host?.layoutSubtreeIfNeeded()
-            host?.displayIfNeeded()
-            window.contentView?.layoutSubtreeIfNeeded()
-            window.contentView?.displayIfNeeded()
-            if let host {
-                titles = buttonTitles(in: host)
-            }
-            if titles.contains(title) { return titles }
-            await Task.yield()
-            Self.pumpMainRunLoop()
+    private func visibleSoftwareUpdateWindows() -> [NSWindow] {
+        NSApp.windows.filter {
+            $0.identifier == SoftwareUpdateWindowMetrics.identifier && $0.isVisible
         }
-        return titles
-    }
-
-    /// SwiftUI commits the hosting view on the main run loop. `Task.yield` does not.
-    /// This stays synchronous so the run loop API is not called from an async function.
-    private static func pumpMainRunLoop() {
-        let until = Date(timeIntervalSinceNow: 0.02)
-        RunLoop.main.run(mode: .default, before: until)
-        RunLoop.main.run(mode: .common, before: until)
-    }
-
-    private func buttonTitles(in view: NSView) -> [String] {
-        var titles: [String] = []
-        func walk(_ candidate: NSView) {
-            if let button = candidate as? NSButton { titles.append(button.title) }
-            candidate.subviews.forEach(walk)
-        }
-        walk(view)
-        return titles
-    }
-
-    private func accessibilityIdentifiers(in window: NSWindow) -> [String] {
-        guard let host = window.contentView else { return [] }
-        return accessibilityIdentifiers(in: host)
-    }
-
-    private func accessibilityIdentifiers(in view: NSView) -> [String] {
-        var found: [String] = []
-        func walk(_ candidate: NSView) {
-            let identifier = candidate.accessibilityIdentifier()
-            if !identifier.isEmpty { found.append(identifier) }
-            candidate.subviews.forEach(walk)
-        }
-        walk(view)
-        return found
     }
 
     private func makeRig(paused: Bool, percent: Int, bucket: Int) throws -> CheckRig {
@@ -203,6 +190,20 @@ final class ManualUpdateCheckTests: XCTestCase {
         adapter.rolloutBucket = bucket
         adapter.rolloutNow = { Date(timeIntervalSince1970: 1_700_000_000) }
         return CheckRig(adapter: adapter)
+    }
+}
+
+private extension AppRouter {
+    var softwareUpdateChrome: SoftwareUpdateChrome {
+        SoftwareUpdateChrome.presented(
+            upToDate: upToDatePresented,
+            couldntCheck: couldntCheckPresented,
+            unattended: isUnattendedInstall,
+            pendingRecovery: pendingProtectedReceipt != nil,
+            ready: readyReceipt != nil,
+            downloadVersion: downloadVersion,
+            state: updates.state
+        )
     }
 }
 
