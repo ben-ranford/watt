@@ -15,10 +15,13 @@ final class P01TelemetryTests: XCTestCase {
     }
 
     private func parseSnapshot(_ descriptions: [[String: Any]], source: String? = kIOPSACPowerValue,
-                               properties: [String: Any]? = nil, external: [String: Any]? = nil) throws -> PowerReading {
+                               properties: [String: Any]? = nil, external: [String: Any]? = nil,
+                               systemTotal: Double? = nil, dcInput: Double? = nil,
+                               at timestamp: Date? = nil) throws -> PowerReading {
         try SystemPowerSourceParser.parse(.init(
-            descriptions: descriptions, providingSource: source, timestamp: time,
-            batteryProperties: properties, externalAdapter: external))
+            descriptions: descriptions, providingSource: source, timestamp: timestamp ?? time,
+            batteryProperties: properties, externalAdapter: external,
+            systemTotalWatts: systemTotal, dcInputWatts: dcInput))
     }
 
     private func chargingTelemetry(description: String = "pd charger") -> [String: Any] {
@@ -769,6 +772,191 @@ final class P01TelemetryTests: XCTestCase {
         }
     }
 
+    func testOnBatteryGaugeReplacesStaleSystemLoadWithoutChangingBatteryWatts() throws {
+        let reading = try onBattery(properties: [
+            "PowerTelemetryData": [
+                "BatteryPower": 12_000,
+                "SystemPowerIn": 0,
+                "SystemLoad": 18_400
+            ],
+            "Voltage": 12_000,
+            "InstantAmperage": -2_000,
+            "Amperage": -1_500
+        ])
+        XCTAssertEqual(reading.batteryState, .discharging)
+        XCTAssertEqual(try XCTUnwrap(reading.watts), -12, accuracy: 0.001)
+        XCTAssertNil(reading.chargerWatts)
+        XCTAssertEqual(try XCTUnwrap(reading.systemWatts), 24, accuracy: 0.001)
+        XCTAssertEqual(reading.capabilities.systemDraw, .available)
+        XCTAssertEqual(try XCTUnwrap(reading.value(for: .draw)), 24, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.value(for: .delta)), -12, accuracy: 0.001)
+        try reading.validate()
+    }
+
+    func testZeroInstantCurrentUsesAverageAmperage() throws {
+        let reading = try onBattery(properties: [
+            "PowerTelemetryData": ["BatteryPower": 18_400, "SystemLoad": 18_400],
+            "Voltage": 11_000,
+            "InstantAmperage": 0,
+            "Amperage": -1_500
+        ])
+        XCTAssertEqual(try XCTUnwrap(reading.watts), -18.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.systemWatts), 16.5, accuracy: 0.001)
+    }
+
+    func testPositiveGaugeCurrentStillUsesMagnitude() throws {
+        let reading = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 5_000],
+            "Voltage": 12_000,
+            "InstantAmperage": 1_800
+        ])
+        XCTAssertEqual(try XCTUnwrap(reading.systemWatts), 21.6, accuracy: 0.001)
+    }
+
+    func testStuckZeroGaugeKeepsSystemLoad() throws {
+        let stuck = try onBattery(properties: [
+            "PowerTelemetryData": ["BatteryPower": 18_400, "SystemLoad": 18_400],
+            "Voltage": 12_000,
+            "InstantAmperage": 0,
+            "Amperage": 0
+        ])
+        XCTAssertEqual(try XCTUnwrap(stuck.systemWatts), 18.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(stuck.watts), -18.4, accuracy: 0.001)
+
+        let atThreshold = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 500],
+            "Voltage": 12_000,
+            "InstantAmperage": 0,
+            "Amperage": 0
+        ])
+        XCTAssertEqual(try XCTUnwrap(atThreshold.systemWatts), 0.5, accuracy: 0.001)
+
+        let quiet = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 0],
+            "Voltage": 12_000,
+            "InstantAmperage": 0,
+            "Amperage": 0
+        ])
+        XCTAssertEqual(try XCTUnwrap(quiet.systemWatts), 0, accuracy: 0.001)
+    }
+
+    func testImplausibleGaugeFallsBackToSystemLoad() throws {
+        let volts = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 18_400],
+            "Voltage": 12,
+            "InstantAmperage": -2_000
+        ])
+        XCTAssertEqual(try XCTUnwrap(volts.systemWatts), 18.4, accuracy: 0.001)
+
+        let microamps = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 18_400],
+            "Voltage": 12_000,
+            "InstantAmperage": -40_000
+        ])
+        XCTAssertEqual(try XCTUnwrap(microamps.systemWatts), 18.4, accuracy: 0.001)
+
+        let missingVoltage = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 18_400],
+            "Amperage": -2_000
+        ])
+        XCTAssertEqual(try XCTUnwrap(missingVoltage.systemWatts), 18.4, accuracy: 0.001)
+
+        let namedVoltage = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 18_400],
+            "Voltage": "12000",
+            "Amperage": -2_000
+        ])
+        XCTAssertEqual(try XCTUnwrap(namedVoltage.systemWatts), 18.4, accuracy: 0.001)
+
+        let booleanInstant = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 18_400],
+            "Voltage": 12_000,
+            "InstantAmperage": true,
+            "Amperage": -2_000
+        ])
+        XCTAssertEqual(try XCTUnwrap(booleanInstant.systemWatts), 24, accuracy: 0.001)
+
+        let notANumber = try onBattery(properties: [
+            "PowerTelemetryData": ["SystemLoad": 9_000],
+            "Voltage": Double.nan,
+            "InstantAmperage": -1_000
+        ])
+        XCTAssertEqual(try XCTUnwrap(notANumber.systemWatts), 9, accuracy: 0.001)
+    }
+
+    func testGaugeWithoutSystemLoadStillPublishesOnBatteryDraw() throws {
+        let reading = try onBattery(properties: [
+            "PowerTelemetryData": ["BatteryPower": 10_000],
+            "Voltage": 12_000,
+            "InstantAmperage": -900
+        ])
+        XCTAssertEqual(try XCTUnwrap(reading.watts), -10, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.systemWatts), 10.8, accuracy: 0.001)
+        XCTAssertEqual(reading.capabilities.systemDraw, .available)
+        XCTAssertEqual(reading.mode, .onBattery)
+    }
+
+    func testAlternatingCurrentIgnoresPackCurrent() throws {
+        let reading = try parseSnapshot([battery()], properties: [
+            "PowerTelemetryData": [
+                "BatteryPower": 42_100,
+                "SystemPowerIn": 65_000,
+                "SystemLoad": 22_900
+            ],
+            "Voltage": 12_000,
+            "InstantAmperage": 3_500,
+            "Amperage": 3_200
+        ])
+        XCTAssertEqual(reading.batteryState, .charging)
+        XCTAssertEqual(try XCTUnwrap(reading.watts), 42.1, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.chargerWatts), 65, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.systemWatts), 22.9, accuracy: 0.001)
+    }
+
+    func testDischargingOnACKeepsSystemLoad() throws {
+        let reading = try parseSnapshot([battery([
+            kIOPSIsChargingKey: false,
+            kIOPSIsChargedKey: false,
+            kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue
+        ])], source: kIOPSACPowerValue, properties: [
+            "PowerTelemetryData": [
+                "BatteryPower": 12_000,
+                "SystemPowerIn": 20_000,
+                "SystemLoad": 40_000
+            ],
+            "Voltage": 12_000,
+            "InstantAmperage": -2_000
+        ])
+        XCTAssertEqual(reading.batteryState, .discharging)
+        XCTAssertEqual(try XCTUnwrap(reading.watts), -12, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.systemWatts), 40, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reading.chargerWatts), 20, accuracy: 0.001)
+    }
+
+    func testPackPowerFormulaRejectsOutOfRangeGaugeValues() throws {
+        XCTAssertEqual(try XCTUnwrap(SystemDrawResolver.packWatts([
+            "Voltage": 12_000, "InstantAmperage": -2_000
+        ])), 24, accuracy: 0.001)
+        XCTAssertNil(SystemDrawResolver.packWatts(["Voltage": 12_000]))
+        XCTAssertNil(SystemDrawResolver.packWatts([
+            "Voltage": 2_999, "InstantAmperage": -2_000
+        ]))
+        XCTAssertNil(SystemDrawResolver.packWatts([
+            "Voltage": 20_001, "InstantAmperage": -1
+        ]))
+        XCTAssertNil(SystemDrawResolver.packWatts([
+            "Voltage": 12_000, "InstantAmperage": -30_001
+        ]))
+        XCTAssertEqual(try XCTUnwrap(SystemDrawResolver.systemWatts(
+            systemLoad: 18.4,
+            batteryProperties: ["Voltage": 12_000, "InstantAmperage": -2_000],
+            onBattery: false)), 18.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(SystemDrawResolver.systemWatts(
+            systemLoad: nil,
+            batteryProperties: ["Voltage": 12_000, "InstantAmperage": -2_000],
+            onBattery: true)), 24, accuracy: 0.001)
+    }
+
     @MainActor func testPhysicalHostPublicAPISmoke() async throws {
         guard ProcessInfo.processInfo.environment["WATT_P01_HOST_PROBE"] == "1" else {
             throw XCTSkip("Opt-in physical-host metadata probe; not fixture evidence")
@@ -789,8 +977,391 @@ final class P01TelemetryTests: XCTestCase {
         print("P01 HOST: battery=\(reading.batteryState.rawValue) percentage=\(String(describing: reading.batteryPercentage)) batteryWatts=\(String(describing: reading.watts)) chargerWatts=\(String(describing: reading.chargerWatts)) systemWatts=\(String(describing: reading.systemWatts)) adapter=\(reading.adapterSubtitle ?? "none") detail=\(reading.detail ?? "none") observedAt=\(reading.timestamp)")
     }
 
+    func testSensorWattsMoveEverySampleWhileSystemLoadAndPackCurrentStayPut() throws {
+        let properties: [String: Any] = [
+            "PowerTelemetryData": ["BatteryPower": 18_400, "SystemPowerIn": 0, "SystemLoad": 18_400],
+            "Voltage": 12_000,
+            "InstantAmperage": -2_000,
+            "Amperage": -1_500
+        ]
+        let samples = [10.0, 18.5, 11.25]
+        var published: [Double] = []
+        for watts in samples {
+            let onAC = try parseSnapshot([battery()], properties: properties, systemTotal: watts)
+            let onBattery = try onBattery(properties: properties, systemTotal: watts)
+            XCTAssertEqual(onAC.systemDrawOrigin, .smc)
+            XCTAssertEqual(onBattery.systemDrawOrigin, .smc)
+            XCTAssertEqual(try XCTUnwrap(onAC.systemWatts), watts, accuracy: 0.001)
+            XCTAssertEqual(try XCTUnwrap(onBattery.systemWatts), watts, accuracy: 0.001)
+            XCTAssertEqual(try XCTUnwrap(onBattery.watts), -18.4, accuracy: 0.001)
+            published.append(try XCTUnwrap(onBattery.systemWatts))
+        }
+        XCTAssertEqual(Set(published).count, samples.count)
+        XCTAssertNotEqual(published, [18.4, 18.4, 18.4])
+    }
+
+    @MainActor
+    func testSlowSourcesDoNotFreezeTheDisplayWhenTheSensorChanges() async throws {
+        let clock = FakeWattClock(now: time)
+        let telemetry = FakeTelemetryService()
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { false }
+        let stuck: [String: Any] = [
+            "PowerTelemetryData": ["BatteryPower": 12_000, "SystemLoad": 18_400],
+            "Voltage": 12_000, "InstantAmperage": -1_000
+        ]
+        for (offset, watts) in [10.0, 22.0, 11.0].enumerated() {
+            if offset > 0 { clock.advance(by: 2) }
+            telemetry.outcome = .success(try onBattery(properties: stuck, systemTotal: watts, at: clock.now))
+            await store.refresh()
+            XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), watts, accuracy: 0.001, "sample \(offset)")
+            XCTAssertEqual(store.currentReading.systemDrawOrigin, .smc)
+            XCTAssertNotEqual(store.currentReading.systemWatts, 18.4)
+            XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), -12, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
+    func testSmoothSensorStillMovesEverySampleAndDropsAOneSampleSpike() async throws {
+        let clock = FakeWattClock(now: time)
+        let telemetry = FakeTelemetryService()
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        let stuck: [String: Any] = ["PowerTelemetryData": ["SystemLoad": 18_400]]
+        let raw = [10.0, 30.0, 12.0]
+        var shown: [Double] = []
+        for (offset, watts) in raw.enumerated() {
+            if offset > 0 { clock.advance(by: 2) }
+            telemetry.outcome = .success(try parseSnapshot(
+                [battery()], properties: stuck, systemTotal: watts, at: clock.now))
+            await store.refresh()
+            shown.append(try XCTUnwrap(store.currentReading.systemWatts))
+        }
+        XCTAssertEqual(shown[0], 10, accuracy: 0.001)
+        XCTAssertEqual(shown[1], 20, accuracy: 0.001)
+        XCTAssertEqual(shown[2], (10 + 30 + 12) / 3, accuracy: 0.001)
+        XCTAssertNotEqual(shown[1], raw[1])
+        XCTAssertEqual(Set(shown.map { $0 }).count, shown.count)
+    }
+
+    func testSystemDrawFallbackOrder() throws {
+        let load = 18.4
+        let gauge: [String: Any] = [
+            "PowerTelemetryData": ["SystemLoad": 18_400],
+            "Voltage": 12_000, "InstantAmperage": -2_000
+        ]
+        let sensor = SystemDrawResolver.choose(
+            systemLoad: load, batteryProperties: gauge, onBattery: true,
+            systemTotal: 12, dcInput: 40, helperPackage: 9, hasBattery: true)
+        XCTAssertEqual(sensor.origin, .smc)
+        XCTAssertEqual(try XCTUnwrap(sensor.watts), 12, accuracy: 0.001)
+
+        for absent in [nil, 0, -1, Double.nan, 2_001] as [Double?] {
+            let helper = SystemDrawResolver.choose(
+                systemLoad: load, batteryProperties: gauge, onBattery: true,
+                systemTotal: absent, helperPackage: 9, hasBattery: true)
+            XCTAssertEqual(helper.origin, .helper, "\(String(describing: absent))")
+            XCTAssertEqual(try XCTUnwrap(helper.watts), 9, accuracy: 0.001)
+        }
+
+        let gaugeOnly = SystemDrawResolver.choose(
+            systemLoad: load, batteryProperties: gauge, onBattery: true, hasBattery: true)
+        XCTAssertEqual(gaugeOnly.origin, .gauge)
+        XCTAssertEqual(try XCTUnwrap(gaugeOnly.watts), 24, accuracy: 0.001)
+
+        let onAC = SystemDrawResolver.choose(
+            systemLoad: load, batteryProperties: gauge, onBattery: false, hasBattery: true)
+        XCTAssertEqual(onAC.origin, .systemLoad)
+        XCTAssertEqual(try XCTUnwrap(onAC.watts), load, accuracy: 0.001)
+
+        let laptopDC = try parseSnapshot([battery()], properties: [
+            "PowerTelemetryData": ["SystemLoad": 10_000]
+        ], systemTotal: nil, dcInput: 40)
+        XCTAssertEqual(laptopDC.systemDrawOrigin, .systemLoad)
+        XCTAssertEqual(try XCTUnwrap(laptopDC.systemWatts), 10, accuracy: 0.001)
+
+        var absent = battery([kIOPSIsPresentKey: false])
+        absent["Watts"] = 0
+        let desktopDC = try parseSnapshot([absent], properties: [
+            "PowerTelemetryData": ["SystemLoad": 10_000]
+        ], dcInput: 40)
+        XCTAssertEqual(desktopDC.batteryState, .noBattery)
+        XCTAssertEqual(desktopDC.systemDrawOrigin, .smc)
+        XCTAssertEqual(try XCTUnwrap(desktopDC.systemWatts), 40, accuracy: 0.001)
+
+        let desktopSensor = try parseSnapshot([absent], properties: [
+            "PowerTelemetryData": ["SystemLoad": 10_000]
+        ], systemTotal: 15, dcInput: 40)
+        XCTAssertEqual(try XCTUnwrap(desktopSensor.systemWatts), 15, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testHelperPackageReplacesStuckSystemLoadAndGauge() async throws {
+        let clock = FakeWattClock(now: time)
+        let system = FakeTelemetryService()
+        let components = PackageComponentTelemetry(pair: packagePair(at: clock.now, watts: 9))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock,
+                                      telemetry: system, componentTelemetry: components)
+        store.setSmoothReadings { false }
+        await store.refreshComponents()
+        let stuck: [String: Any] = [
+            "PowerTelemetryData": ["BatteryPower": 18_400, "SystemLoad": 18_400],
+            "Voltage": 12_000, "InstantAmperage": -2_000
+        ]
+        system.outcome = .success(try onBattery(properties: stuck, at: clock.now))
+        await store.refresh()
+        XCTAssertEqual(store.currentReading.systemDrawOrigin, .helper)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 9, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), -18.4, accuracy: 0.001)
+
+        clock.advance(by: 3)
+        components.pair = packagePair(at: clock.now, watts: 14)
+        await store.refreshComponents()
+        system.outcome = .success(try onBattery(properties: stuck, at: clock.now))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 14, accuracy: 0.001)
+        XCTAssertNotEqual(store.currentReading.systemWatts, 18.4)
+
+        clock.advance(by: 3)
+        components.pair = packagePair(at: clock.now, watts: 9)
+        await store.refreshComponents()
+        system.outcome = .success(try onBattery(properties: stuck, systemTotal: 21, at: clock.now))
+        await store.refresh()
+        XCTAssertEqual(store.currentReading.systemDrawOrigin, .smc)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 21, accuracy: 0.001)
+    }
+
+    func testSMCPowerDecoderReadsFloatAndFixedPointWatts() {
+        XCTAssertEqual(SMCSystemPowerReader.wireBytes, 80)
+        XCTAssertEqual(SMCSystemPowerReader.wireStride, 80)
+        XCTAssertEqual(SMCSystemPowerReader.dataSizeOffset, 28)
+        XCTAssertEqual(SMCSystemPowerReader.data8Offset, 42)
+        XCTAssertEqual(SMCSystemPowerReader.bytesOffset, 48)
+
+        let twelvePointFiveLE: [UInt8] = [0x00, 0x00, 0x48, 0x41]
+        let twelvePointFiveBE: [UInt8] = [0x41, 0x48, 0x00, 0x00]
+        XCTAssertEqual(try XCTUnwrap(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("flt "), bytes: twelvePointFiveLE)), 12.5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("flt "), bytes: twelvePointFiveBE)), 12.5, accuracy: 0.001)
+        let sp78 = [UInt8(0x0C), UInt8(0x80)]
+        XCTAssertEqual(try XCTUnwrap(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("sp78"), bytes: sp78)), 12.5, accuracy: 0.001)
+
+        for bytes in [[UInt8](repeating: 0, count: 4), [UInt8(0x00), 0x00, 0x80, 0xBF]] {
+            XCTAssertNil(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("flt "), bytes: bytes))
+        }
+        XCTAssertNil(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("flt "), bytes: [0x00, 0x00, 0x00, 0x45]))
+        XCTAssertNil(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("ui32"), bytes: twelvePointFiveLE))
+        XCTAssertNil(SMCPowerDecoder.watts(dataType: SMCPowerDecoder.fourCC("flt "), bytes: [0x00, 0x00]))
+        XCTAssertNil(SMCPowerDecoder.plausible(0))
+        XCTAssertEqual(SMCPowerDecoder.fourCC("PSTR"), 0x5053_5452)
+    }
+
+    private func onBattery(properties: [String: Any], systemTotal: Double? = nil, at timestamp: Date? = nil) throws -> PowerReading {
+        try parseSnapshot([battery([
+            kIOPSIsChargingKey: false,
+            kIOPSIsChargedKey: false,
+            kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue
+        ])], source: kIOPSBatteryPowerValue, properties: properties, systemTotal: systemTotal, at: timestamp)
+    }
+
+    private func packagePair(at now: Date, watts: Double) -> ComponentEstimatePair {
+        ComponentEstimatePair(acquisitionID: UUID(), startedAt: now.addingTimeInterval(-1.2),
+                              duration: 1, cpuWatts: watts / 2, gpuWatts: watts / 2,
+                              provenance: "test package", packageWatts: watts)
+    }
+
     private func assertFailure(_ outcome: ServiceOutcome<PowerReading>, _ expected: ServiceFailure, file: StaticString = #filePath, line: UInt = #line) {
         guard case .failure(let failure) = outcome else { return XCTFail("Expected failure", file: file, line: line) }
         XCTAssertEqual(failure, expected, file: file, line: line)
+    }
+}
+
+@MainActor
+private final class PackageComponentTelemetry: ComponentTelemetryService {
+    var pair: ComponentEstimatePair
+    init(pair: ComponentEstimatePair) { self.pair = pair }
+    func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> { .success(pair) }
+}
+
+@MainActor
+final class ReadingSmoothingTests: XCTestCase {
+    func testSmoothReadingsAveragesTheLastFiveSeconds() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        var smooth = true
+        store.setSmoothReadings { smooth }
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 10, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), -10, accuracy: 0.001)
+
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 20, battery: -20))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 15, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), -15, accuracy: 0.001)
+
+        clock.advance(by: 4)
+        telemetry.outcome = .success(sample(at: clock.now, system: 40, battery: -40))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 30, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), -30, accuracy: 0.001)
+    }
+
+    func testSampleAtTheWindowEdgeStaysInTheAverage() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        await store.refresh()
+        clock.advance(by: ReadingSmoother.window)
+        telemetry.outcome = .success(sample(at: clock.now, system: 30, battery: -30))
+        await store.refresh()
+        XCTAssertEqual(ReadingSmoother.window, 5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 20, accuracy: 0.001)
+    }
+
+    func testSmoothReadingsOffPublishesEachSample() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        var smooth = true
+        store.setSmoothReadings { smooth }
+        await store.refresh()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 20, battery: -20))
+        await store.refresh()
+        smooth = false
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 30, battery: -30))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 30, accuracy: 0.001)
+        smooth = true
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 50, battery: -50))
+        await store.refresh()
+        // t=2 (20), t=4 (30) and t=6 (50) are inside five seconds. t=0 has aged out.
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 100.0 / 3.0, accuracy: 0.001)
+    }
+
+    func testSmoothingDoesNotMixBatteryStatesOrChargerWithDraw() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        await store.refresh()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 22, battery: 40, state: .charging, charger: 60))
+        await store.refresh()
+        XCTAssertEqual(store.currentReading.batteryState, .charging)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), 40, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 22, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.chargerWatts), 60, accuracy: 0.001)
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 28, battery: 20, state: .charging, charger: 80))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), 30, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 25, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.chargerWatts), 70, accuracy: 0.001)
+    }
+
+    func testMissingSystemWattsStayMissing() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        await store.refresh()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: nil, battery: -12))
+        await store.refresh()
+        XCTAssertNil(store.currentReading.systemWatts)
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.watts), -11, accuracy: 0.001)
+    }
+
+    func testRestartDropsTheSmoothingWindow() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        await store.refresh()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 20, battery: -20))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 15, accuracy: 0.001)
+        store.restart()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 40, battery: -40))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 40, accuracy: 0.001)
+    }
+
+    func testRejectedSampleDoesNotEnterTheAverage() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        await store.refresh()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 20, battery: -20))
+        await store.refresh()
+        let stale = clock.now.addingTimeInterval(-1)
+        telemetry.outcome = .success(sample(at: stale, system: 100, battery: -100))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 15, accuracy: 0.001)
+        clock.advance(by: 4)
+        telemetry.outcome = .success(sample(at: clock.now, system: 40, battery: -40))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 30, accuracy: 0.001)
+    }
+
+    func testWakeClearsTheSmoothingWindow() async {
+        let clock = FakeWattClock()
+        let telemetry = FakeTelemetryService(outcome: .success(sample(at: clock.now, system: 10, battery: -10)))
+        let store = PowerReadingStore(currentReading: .unavailable, clock: clock, telemetry: telemetry)
+        store.setSmoothReadings { true }
+        await store.refresh()
+        clock.advance(by: 2)
+        telemetry.outcome = .success(sample(at: clock.now, system: 20, battery: -20))
+        await store.refresh()
+        store.handleWake()
+        clock.advance(by: 1)
+        telemetry.outcome = .success(sample(at: clock.now, system: 8, battery: -8))
+        await store.refresh()
+        XCTAssertEqual(try XCTUnwrap(store.currentReading.systemWatts), 8, accuracy: 0.001)
+    }
+
+    func testSmoothingWindowMatchesTheSettingsCopy() throws {
+        XCTAssertEqual(ReadingSmoother.window, 5, accuracy: 0.001)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let settings = try String(contentsOf: root.appendingPathComponent("Features/Settings/Views/SettingsRootView.swift"), encoding: .utf8)
+        XCTAssertTrue(settings.contains("averages the last 5 seconds"))
+        let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
+        XCTAssertTrue(app.contains("setSmoothReadings { appPreferences.smoothReadings }"))
+        let store = try String(contentsOf: root.appendingPathComponent("Services/PowerReadingStore.swift"), encoding: .utf8)
+        XCTAssertTrue(store.contains("userInitiatedAllowingIdleSystemSleep"))
+        XCTAssertTrue(store.contains("beginActivity"))
+        XCTAssertTrue(store.contains("endActivity"))
+    }
+
+    func testAppNapExemptionAllowsIdleSleep() {
+        let options = ProcessMenuBarSamplingActivity.options
+        XCTAssertEqual(options, .userInitiatedAllowingIdleSystemSleep)
+        XCTAssertFalse(options.contains(.idleSystemSleepDisabled))
+        XCTAssertFalse(options.contains(.idleDisplaySleepDisabled))
+        XCTAssertFalse(options.contains(.latencyCritical))
+        let token = ProcessMenuBarSamplingActivity().begin()
+        token.end()
+        token.end()
+    }
+
+    private func sample(at date: Date, system: Double?, battery: Double,
+                        state: BatteryState = .discharging, charger: Double? = nil) -> PowerReading {
+        PowerReading(
+            mode: state == .discharging ? .onBattery : .charging,
+            watts: battery, batteryPercentage: 64, timestamp: date, batteryState: state,
+            capabilities: .init(battery: .available,
+                                charger: charger == nil ? .disconnected : .available,
+                                systemDraw: system == nil ? .unsupported : .available),
+            freshness: .fresh, source: .system, chargerWatts: charger, systemWatts: system)
     }
 }

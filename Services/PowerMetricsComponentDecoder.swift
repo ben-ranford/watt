@@ -46,7 +46,7 @@ enum PowerMetricsComponentDecoder {
         guard abs(sum - combined) <= slack else { return nil }
         let pair = ComponentEstimatePair(acquisitionID: capture.acquisitionID, startedAt: capture.startedAt,
                                         duration: capture.duration, cpuWatts: cpu / 1_000, gpuWatts: gpu / 1_000,
-                                        provenance: provenance)
+                                        provenance: provenance, packageWatts: combined / 1_000)
         return (try? pair.validate()) == nil ? nil : pair
     }
 
