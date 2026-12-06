@@ -257,7 +257,8 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let created = OperationReceipt(createdAt: Date(timeIntervalSince1970: 41))
         try await registered.register(receipt: created)
         XCTAssertEqual(enabled.registrations, 0, "An already enabled helper is not registered again")
-        XCTAssertFalse(try await registered.updateApplied(receipt: created))
+        let applied = try await registered.updateApplied(receipt: created)
+        XCTAssertFalse(applied, "A register receipt is not proof that an update was applied")
         let replay = OperationReceipt(id: created.id, createdAt: created.createdAt.addingTimeInterval(1))
         do {
             try await registered.register(receipt: replay)

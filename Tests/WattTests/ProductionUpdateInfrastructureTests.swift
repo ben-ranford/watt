@@ -448,7 +448,8 @@ final class ProductionUpdateSourceTests: XCTestCase {
             XCTAssertEqual(checked, release, target)
         }
         UpdateURLProtocol.configure(.init(chunks: [encoded], declaredLength: encoded.count, headers: ["Content-Encoding": "identity"]))
-        XCTAssertEqual(try await source.check(), release)
+        let identity = try await source.check()
+        XCTAssertEqual(identity, release)
         UpdateURLProtocol.configure(.init(chunks: [encoded], declaredLength: encoded.count, headers: ["Content-Encoding": "gzip"]))
         do { _ = try await source.check(); XCTFail("A compressed body is not the signed manifest") }
         catch { XCTAssertEqual(error as? ServiceFailure, .invalidData) }
