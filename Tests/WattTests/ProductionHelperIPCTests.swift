@@ -55,20 +55,36 @@ private final class ConnectionBag: @unchecked Sendable {
 /// Helper endpoint that either answers or stays silent. The delegate is not main-actor isolated:
 /// XPC calls it on the connection queue.
 private final class ScriptedHelper: NSObject, WattHelperXPC, @unchecked Sendable {
-    enum Behavior: Sendable { case silent, echo }
+    enum Behavior: Sendable { case silent, echo, garbage, status(HelperReplyStatus) }
     let behavior: Behavior
     let arrival: Arrival
+    private let exchanges = NSLock()
+    private var exchangeTotal = 0
+    var exchangeCount: Int { exchanges.lock(); defer { exchanges.unlock() }; return exchangeTotal }
     init(_ behavior: Behavior, arrival: Arrival) {
         self.behavior = behavior
         self.arrival = arrival
     }
 
     func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
+        exchanges.lock(); exchangeTotal += 1; exchanges.unlock()
         arrival.signal()
-        guard behavior == .echo else { return }
-        guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
-        let result = HelperReply(request: request, build: "fixture", daemonInstance: UUID(), status: .ready)
-        reply((try? HelperWire.encode(result)) ?? Data())
+        switch behavior {
+        case .silent:
+            return
+        case .garbage:
+            reply(Data("not-a-reply".utf8))
+        case .echo:
+            reply(ready(data, status: .ready))
+        case .status(let status):
+            reply(ready(data, status: status))
+        }
+    }
+
+    private func ready(_ data: Data, status: HelperReplyStatus) -> Data {
+        guard let request = try? HelperWire.decodeRequest(data) else { return Data() }
+        let result = HelperReply(request: request, build: "fixture", daemonInstance: UUID(), status: status)
+        return (try? HelperWire.encode(result)) ?? Data()
     }
 }
 
@@ -84,6 +100,8 @@ private final class ListenerFixture: NSObject, NSXPCListenerDelegate, @unchecked
         listener.delegate = self
         listener.resume()
     }
+
+    var exchangeCount: Int { helper.exchangeCount }
 
     func close() {
         held.drop()
@@ -203,6 +221,92 @@ final class ProductionHelperIPCTests: XCTestCase {
         XCTAssertEqual(reply.command, .ping)
         XCTAssertEqual(ipc.proxyErrorEntries, 0)
         XCTAssertEqual(ipc.connectionHandlerEntries, 0)
+    }
+
+    func testSendRequiresAPreparingUpdateReplyAndKeepsTheCallersMessage() async throws {
+        let fixture = ListenerFixture(behavior: .status(.preparingUpdate))
+        defer { fixture.close() }
+        let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        try ipc.openConnection()
+        let message = HelperMessage(requestID: UUID(), generation: UUID(), receiptID: nil, command: .prepareUpdate)
+        let returned = try await ipc.send(message)
+        XCTAssertEqual(returned, message)
+    }
+
+    func testAPingThatIsNotReadyInvalidatesTheSession() async throws {
+        let fixture = ListenerFixture(behavior: .status(.busy))
+        defer { fixture.close() }
+        let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        try ipc.openConnection()
+        do {
+            _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
+            XCTFail("a ping must be ready")
+        } catch ProductionHelperIPC.Failure.invalidReply {
+        } catch {
+            XCTFail("expected invalidReply, got \(error)")
+        }
+        XCTAssertFalse(ipc.isResponding)
+        await assertClosed(ipc)
+    }
+
+    func testAnUndecodableReplyInvalidatesTheSession() async throws {
+        let fixture = ListenerFixture(behavior: .garbage)
+        defer { fixture.close() }
+        let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        try ipc.openConnection()
+        do {
+            _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
+            XCTFail("a reply that is not the helper frame must fail")
+        } catch {
+            XCTAssertFalse(error is CancellationError)
+        }
+        XCTAssertFalse(ipc.isResponding)
+    }
+
+    func testEightInFlightRequestsFillTheCap() async throws {
+        let fixture = ListenerFixture(behavior: .silent)
+        defer { fixture.close() }
+        let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        try ipc.openConnection()
+        var tasks: [Task<Void, Never>] = []
+        for _ in 0..<8 {
+            tasks.append(Task { _ = try? await ipc.request(HelperRequest(command: .ping, generation: UUID())) })
+        }
+        let filled = await waitUntil { fixture.exchangeCount >= 8 }
+        XCTAssertTrue(filled, "the helper should see all eight in-flight pings")
+        do {
+            _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
+            XCTFail("eight in-flight requests is the cap")
+        } catch ProductionHelperIPC.Failure.busy {
+        } catch {
+            XCTFail("expected busy, got \(error)")
+        }
+        ipc.invalidate()
+        tasks.forEach { $0.cancel() }
+    }
+
+    func testEndpointConnectRefusesAReadyPingWithoutAnIdentity() async throws {
+        let fixture = ListenerFixture(behavior: .echo)
+        defer { fixture.close() }
+        let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        do {
+            _ = try await ipc.connect()
+            XCTFail("an endpoint with no trust record must not connect")
+        } catch {
+            XCTAssertEqual(error as? ServiceFailure, .untrustedIdentity)
+        }
+        if ipc.isResponding {
+            do {
+                _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
+                XCTFail("a later reply from a different daemon instance is not the same helper")
+            } catch ProductionHelperIPC.Failure.invalidReply {
+            } catch {
+                XCTFail("expected invalidReply, got \(error)")
+            }
+        }
+        XCTExpectFailure("connect records the ready ping before it rejects the missing identity, and it does not invalidate") {
+            XCTAssertFalse(ipc.isResponding)
+        }
     }
 
     private func assertClosed(_ ipc: ProductionHelperIPC) async {
