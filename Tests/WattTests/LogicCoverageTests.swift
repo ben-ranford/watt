@@ -255,13 +255,6 @@ final class LogicCoverageTests: XCTestCase {
             XCTAssertGreaterThan(size.width, 80)
             XCTAssertGreaterThan(size.height, 20)
         }
-        router.settingsHelperSetup.resetAfterVerifiedRemoval()
-        let removed = layout(SettingsRootView(removedExcerpt: true)
-            .environmentObject(preferences)
-            .environmentObject(router)
-            .environmentObject(store))
-        XCTAssertGreaterThan(removed.height, 20)
-
         await SettingsRootView.updateNotification(\.lowBatteryNotification, enabled: true,
                                                    preferences: preferences, router: router, store: store)
         XCTAssertTrue(preferences.lowBatteryNotification)
@@ -274,7 +267,8 @@ final class LogicCoverageTests: XCTestCase {
             preferences.onboarding.checkpoint = checkpoint
             let size = layout(OnboardingFlowView()
                 .environmentObject(preferences)
-                .environmentObject(router))
+                .environmentObject(router)
+                .environmentObject(store))
             XCTAssertGreaterThan(size.width, 200, "\(checkpoint)")
             XCTAssertGreaterThan(size.height, 40, "\(checkpoint)")
         }

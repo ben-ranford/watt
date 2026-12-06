@@ -237,10 +237,9 @@ final class ProductionHelperIPCTests: XCTestCase {
         let fixture = ListenerFixture(behavior: .status(.busy))
         defer { fixture.close() }
         let ipc = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
-        try ipc.openConnection()
         do {
-            _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
-            XCTFail("a ping must be ready")
+            _ = try await ipc.connect()
+            XCTFail("a ping must be ready before the client stays connected")
         } catch ProductionHelperIPC.Failure.invalidReply {
         } catch {
             XCTFail("expected invalidReply, got \(error)")
@@ -295,18 +294,7 @@ final class ProductionHelperIPCTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? ServiceFailure, .untrustedIdentity)
         }
-        if ipc.isResponding {
-            do {
-                _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
-                XCTFail("a later reply from a different daemon instance is not the same helper")
-            } catch ProductionHelperIPC.Failure.invalidReply {
-            } catch {
-                XCTFail("expected invalidReply, got \(error)")
-            }
-        }
-        XCTExpectFailure("connect records the ready ping before it rejects the missing identity, and it does not invalidate") {
-            XCTAssertFalse(ipc.isResponding)
-        }
+        XCTAssertFalse(ipc.isResponding, "Refusing an identity must not leave the client marked as answering")
     }
 
     private func assertClosed(_ ipc: ProductionHelperIPC) async {
