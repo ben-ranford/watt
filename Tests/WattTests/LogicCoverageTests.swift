@@ -191,10 +191,10 @@ final class LogicCoverageTests: XCTestCase {
         await store.refreshComponents()
         XCTAssertEqual(store.freshComponentEstimate?.cpuWatts, 6)
         clock.advance(by: 3)
-        scripted.next = .failure(.busy)
+        scripted.next = .failure(.timedOut)
         await store.refreshComponents()
         clock.advance(by: 6)
-        XCTAssertEqual(store.freshComponentEstimate?.cpuWatts, 6, "A busy follow-up keeps the rows on screen")
+        XCTAssertEqual(store.freshComponentEstimate?.cpuWatts, 6, "A timed-out follow-up keeps the rows on screen")
 
         clock.advance(by: 3)
         scripted.onSample = { clock.advance(by: 6) }
