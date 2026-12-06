@@ -445,16 +445,14 @@ struct WattApp: App {
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
         _powerStore = StateObject(wrappedValue: appPowerStore)
         _preferences = StateObject(wrappedValue: appPreferences)
-        // The fallback owns the visible production status item on hosts where
-        // MenuBarExtra does not materialise, so keep reopen routing alive there
-        // as well as in the SwiftUI scene bridge.
+        // The AppKit item is the production menu bar. Keep reopen routing on
+        // that path as well as in the SwiftUI scene bridge used by harnesses.
         applicationDelegate.onReopen = { [weak appRouter] in
             appRouter?.reopen(preferences: appPreferences)
         }
-        // MenuBarExtra is the preferred SwiftUI path, but it is not materialising
-        // an item on some macOS hosts (including the local verification host). Keep
-        // the user-facing app usable with the public AppKit status-item API while
-        // retaining MenuBarExtra for all fixture launches.
+        // Production creates one AppKit status item after launch. MenuBarExtra
+        // stays on harness launches only. Building it while it is not inserted
+        // still allocates a status item and hides that automatic entry.
         if !Self.isHarnessLaunch {
             let notificationBridge = SystemNotificationBridge(driver: NativeNotificationDriver(center: .current()))
             appRouter.notificationBridge = notificationBridge
@@ -465,10 +463,12 @@ struct WattApp: App {
             // App.init can run before NSApplication has finished registering its
             // status-bar scene. The delegate installs the public NSStatusItem
             // from applicationDidFinishLaunching, after any predecessor from an
-            // update relaunch has exited.
-            applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
-                                                            powerStore: appPowerStore,
-                                                            preferences: appPreferences)
+            // update relaunch has exited. This is the only production item.
+            if MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
+                applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
+                                                                powerStore: appPowerStore,
+                                                                preferences: appPreferences)
+            }
             if protectedFolder { ApplicationsFolderGuidance.presentIfNeeded(bundleURL: bundleURL) }
             // After the handshake has returned, drop any older Watt that did
             // not exit. The next turn is late enough that this process is no
@@ -523,9 +523,9 @@ struct WattApp: App {
         if J42FixtureLaunch.requested || J41FixtureLaunch.requested || J33FixtureLaunch.requested || J31FixtureLaunch.requested || J25FixtureLaunch.requested || J24FixtureLaunch.requested || J23FixtureLaunch.requested || J17FixtureLaunch.requested || J16FixtureLaunch.requested || J15FixtureLaunch.requested || J14FixtureLaunch.requested || J13FixtureLaunch.requested || J12FixtureLaunch.requested || J11FixtureLaunch.requested || C05FixtureLaunch.requested { return .constant(false) }
         if C041FixtureLaunch.captureRequested || C042FixtureLaunch.captureRequested || C043FixtureLaunch.captureRequested || C044FixtureLaunch.captureRequested || C045FixtureLaunch.captureRequested || C046FixtureLaunch.captureRequested || C047FixtureLaunch.captureRequested || C048FixtureLaunch.captureRequested || C049FixtureLaunch.captureRequested || C0410FixtureLaunch.captureRequested || C0411FixtureLaunch.captureRequested || C0412FixtureLaunch.captureRequested { return .constant(false) }
         #endif
-        // The normal launch uses the explicit AppKit status item fallback. SwiftUI
-        // MenuBarExtra remains the production fixture path and is still exercised
-        // by the visual/native evidence harnesses.
+        // Evaluated only when the harness scene below is built. A normal launch
+        // does not build MenuBarExtra. Fixture launches that opt out still use
+        // this binding.
         return .constant(Self.isHarnessLaunch)
     }
 
@@ -584,7 +584,8 @@ struct WattApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra(isInserted: menuBarExtraInserted) {
+        if MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .menuBarExtra {
+            MenuBarExtra(isInserted: menuBarExtraInserted) {
             MenuBarRootView()
                 .environmentObject(router)
                 .environmentObject(powerStore)
@@ -614,7 +615,8 @@ struct WattApp: App {
                                             applicationDelegate: applicationDelegate)
                 }
         }
-        .menuBarExtraStyle(.window)
+            .menuBarExtraStyle(.window)
+        }
 
         Window("", id: "onboarding") {
             OnboardingFlowView()
