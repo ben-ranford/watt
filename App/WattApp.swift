@@ -94,8 +94,9 @@ struct WattApp: App {
 
     init() {
         let launch = Self.make()
+        let appPowerStore = launch.powerStore
         _router = StateObject(wrappedValue: launch.router)
-        _powerStore = StateObject(wrappedValue: launch.powerStore)
+        _powerStore = StateObject(wrappedValue: appPowerStore)
         _preferences = StateObject(wrappedValue: launch.preferences)
         launch.finish(applicationDelegate)
     }
@@ -559,8 +560,9 @@ struct WattHarnessApp: App {
 
     init() {
         let launch = WattApp.make()
+        let appPowerStore = launch.powerStore
         _router = StateObject(wrappedValue: launch.router)
-        _powerStore = StateObject(wrappedValue: launch.powerStore)
+        _powerStore = StateObject(wrappedValue: appPowerStore)
         _preferences = StateObject(wrappedValue: launch.preferences)
         launch.finish(applicationDelegate)
     }
