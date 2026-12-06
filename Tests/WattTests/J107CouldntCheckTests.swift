@@ -141,14 +141,19 @@ final class J107CouldntCheckTests: XCTestCase {
     }
     func testHungManualCheckTimesOutAndResetsTheBlankWindow() async {
         let service = J107Service()
+        let scheduler = ManualUpdateScheduler(clock: FakeWattClock())
         let router = AppRouter(updateService: service)
-        router.updateCheckTimeout = 0.05
+        router.updateCheckScheduler = scheduler
+        router.updateCheckTimeout = 30
         var routes: [AppDestination] = []
         router.present = { routes.append($0) }
         XCTAssertTrue(start(router))
         XCTAssertEqual(router.updates.state, .checking)
         XCTAssertFalse(router.canCheckForUpdates)
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        scheduler.advance(by: 29)
+        XCTAssertEqual(router.updates.state, .checking)
+        scheduler.advance(by: 1)
+        await settle()
         XCTAssertEqual(router.updates.state, .failed(.timedOut, nil))
         XCTAssertTrue(router.couldntCheckPresented)
         XCTAssertTrue(router.canCheckForUpdates)
@@ -167,14 +172,17 @@ final class J107CouldntCheckTests: XCTestCase {
     }
     func testHungAutomaticCheckTimesOutWithoutOpeningAWindow() async {
         let service = J107Service()
+        let scheduler = ManualUpdateScheduler(clock: FakeWattClock())
         let router = AppRouter(updateService: service)
-        router.updateCheckTimeout = 0.05
+        router.updateCheckScheduler = scheduler
+        router.updateCheckTimeout = 30
         var routes: [AppDestination] = []
         router.present = { routes.append($0) }
         var reported: ServiceOutcome<String?>?
         XCTAssertTrue(router.checkForUpdatesInBackground(isEnabled: { true }, finished: { reported = $0 }))
         XCTAssertTrue(routes.isEmpty)
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        scheduler.advance(by: 30)
+        await settle()
         XCTAssertEqual(router.updates.state, .failed(.timedOut, nil))
         XCTAssertFalse(router.couldntCheckPresented)
         XCTAssertTrue(routes.isEmpty)
@@ -188,14 +196,16 @@ final class J107CouldntCheckTests: XCTestCase {
     }
     func testFinishedCheckIsNotExpired() async {
         let service = J107Service()
+        let scheduler = ManualUpdateScheduler(clock: FakeWattClock())
         let router = AppRouter(updateService: service)
-        router.updateCheckTimeout = 2
+        router.updateCheckScheduler = scheduler
+        router.updateCheckTimeout = 30
         XCTAssertTrue(start(router))
         await settle()
         service.finish(.success(nil))
         await settle()
         XCTAssertTrue(router.upToDatePresented)
-        try? await Task.sleep(nanoseconds: 2_200_000_000)
+        scheduler.advance(by: 30)
         XCTAssertTrue(router.upToDatePresented)
         XCTAssertFalse(router.couldntCheckPresented)
         XCTAssertEqual(router.updates.state, .idle)

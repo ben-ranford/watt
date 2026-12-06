@@ -118,9 +118,19 @@ enum SoftwareUpdateWindowMetrics {
         window.setContentSize(contentSize)
     }
 
+    /// Closes the AppKit Software Update window. SwiftUI `dismiss` does not
+    /// close a window this process created with `makeWindow`.
+    @MainActor
+    static func closePresentedWindow() {
+        for window in NSApp.windows where window.identifier == identifier && window.isVisible {
+            window.close()
+        }
+    }
+
     @MainActor
     static func makeWindow<Content: View>(content: Content) -> NSWindow {
         let host = SoftwareUpdateHostingView(rootView: content)
+        host.sizingOptions = [.minSize, .intrinsicContentSize]
         let fitted = measuredSize(of: host)
         let visible = NSScreen.main?.visibleFrame.height ?? 900
         let size = contentSize(fitting: fitted, visibleHeight: visible)
@@ -224,13 +234,19 @@ protocol SoftwareUpdateSizingView: AnyObject {
 
 final class SoftwareUpdateHostingView<Content: View>: NSHostingView<Content>, SoftwareUpdateSizingView {
     func softwareUpdateIdealSize(width: CGFloat) -> CGSize {
-        // fittingSize on the live host repeats the window width, so a 420 point
-        // window never discovers that the offer is 520. A new host is unconstrained.
-        let probe = NSHostingView(rootView: rootView)
-        probe.layoutSubtreeIfNeeded()
-        let fitted = probe.fittingSize
-        let resolvedWidth = fitted.width > 1 ? fitted.width : width
-        let height = (fitted.height > 1 && fitted.height < 7_000) ? fitted.height : SoftwareUpdateWindowMetrics.minimumHeight
+        // A second hosting view built from this rootView takes the live SwiftUI
+        // tree with it, so the window keeps painting the first frame. Width is
+        // the designed column. Height is this host's own ideal size.
+        if !sizingOptions.contains(.intrinsicContentSize) {
+            sizingOptions.insert(.intrinsicContentSize)
+        }
+        invalidateIntrinsicContentSize()
+        layoutSubtreeIfNeeded()
+        let intrinsic = intrinsicContentSize
+        let fitted = fittingSize
+        let candidates = [intrinsic.height, fitted.height].filter { $0 > 1 && $0 < 7_000 }
+        let height = candidates.max() ?? SoftwareUpdateWindowMetrics.minimumHeight
+        let resolvedWidth = width > 1 ? width : SoftwareUpdateWindowMetrics.compactWidth
         return CGSize(width: resolvedWidth, height: height)
     }
 }
@@ -305,42 +321,103 @@ struct SoftwareUpdateContent: View {
             .onDisappear { router.closeUpdatePresentation() }
     }
 
-    private static func isClosingAfterUpdate(_ state: UpdateState) -> Bool {
-        switch state {
-        case .completed, .handoffAccepted: return true
-        default: return false
-        }
-    }
-
     @ViewBuilder private var content: some View {
-        if router.upToDatePresented || router.couldntCheckPresented {
+        switch SoftwareUpdateChrome.presented(
+            upToDate: router.upToDatePresented,
+            couldntCheck: router.couldntCheckPresented,
+            unattended: router.isUnattendedInstall,
+            pendingRecovery: router.pendingProtectedReceipt != nil,
+            ready: router.readyReceipt != nil,
+            downloadVersion: router.downloadVersion,
+            state: store.state
+        ) {
+        case .alert:
             Color.clear
-        } else if case .adminRequired = store.state {
+        case .adminRequired:
             VStack(alignment: .leading, spacing: 16) {
                 Text("The update is ready. Administrator installation is required to update Watt? and its helper together. Use the Watt? installer, then launch the installed app.")
                     .softwareUpdateWrapped()
                 Button("Discard Download") { Task { if await router.cancelUpdateDownload() { dismiss() } } }
             }.padding(SoftwareUpdateWindowMetrics.margin).softwareUpdateColumn(SoftwareUpdateWindowMetrics.compactWidth)
-        } else if Self.isClosingAfterUpdate(store.state) {
+        case .closing:
             Text("Watt? will close while the update finishes.").softwareUpdateWrapped()
                 .padding(SoftwareUpdateWindowMetrics.margin).softwareUpdateColumn(SoftwareUpdateWindowMetrics.compactWidth)
-        } else if router.isUnattendedInstall, let version = router.downloadVersion {
+        case .downloading(let version):
             UpdateDownloadingContent(router: router, store: store, version: version)
-        } else if router.pendingProtectedReceipt != nil {
+        case .recovery:
             VStack(alignment: .leading, spacing: 16) {
                 Text("An update needs recovery. Resume to verify the installer result and relaunch Watt?.")
                     .softwareUpdateWrapped()
                 Button("Resume Install and Relaunch") { Task { await router.resumeProtectedUpdate() } }
                     .disabled(router.resumingProtectedUpdate)
             }.padding(SoftwareUpdateWindowMetrics.margin).softwareUpdateColumn(SoftwareUpdateWindowMetrics.compactWidth)
-        } else if let receipt = router.readyReceipt, let version = router.downloadVersion {
-            UpdateReadyContent(router: router, store: store, version: version, receipt: receipt)
-        } else if let version = router.downloadVersion {
-            UpdateDownloadingContent(router: router, store: store, version: version)
-        } else if case .available(let version) = store.state {
+        case .ready(let version):
+            if let receipt = router.readyReceipt {
+                UpdateReadyContent(router: router, store: store, version: version, receipt: receipt)
+            }
+        case .offer(let version):
             UpdateAvailableContent(router: router, store: store, version: version)
-        } else {
+        case .checking:
             UpdateCheckingContent(router: router, store: store)
+        case .finished:
+            SoftwareUpdateTerminalReset()
+        }
+    }
+}
+
+/// What the Software Update window shows. The view switches on this, so a test
+/// can name the chrome without waiting for a headless hosting view to draw buttons.
+enum SoftwareUpdateChrome: Equatable {
+    case alert
+    case adminRequired
+    case closing
+    case downloading(String)
+    case recovery
+    case ready(String)
+    case offer(String)
+    case checking
+    case finished
+
+    static func presented(upToDate: Bool, couldntCheck: Bool, unattended: Bool,
+                          pendingRecovery: Bool, ready: Bool, downloadVersion: String?,
+                          state: UpdateState) -> SoftwareUpdateChrome {
+        if upToDate || couldntCheck { return .alert }
+        if case .adminRequired = state { return .adminRequired }
+        switch state {
+        case .completed, .handoffAccepted: return .closing
+        default: break
+        }
+        if unattended, let version = downloadVersion { return .downloading(version) }
+        if pendingRecovery { return .recovery }
+        if ready, let version = downloadVersion { return .ready(version) }
+        if let version = downloadVersion { return .downloading(version) }
+        if case .available(let version) = state { return .offer(version) }
+        if case .checking = state { return .checking }
+        return .finished
+    }
+
+    var isChecking: Bool { if case .checking = self { return true }; return false }
+    var isInstallOffer: Bool { if case .offer = self { return true }; return false }
+}
+
+/// Idle and cancelled are finished checks. They must not keep the Checking chrome.
+private struct SoftwareUpdateTerminalReset: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Color.clear
+            .frame(width: SoftwareUpdateWindowMetrics.compactWidth,
+                   height: SoftwareUpdateWindowMetrics.minimumHeight)
+            .background(SoftwareUpdateWindowCloser())
+            .onAppear { dismiss() }
+    }
+}
+
+private struct SoftwareUpdateWindowCloser: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            guard let window = view.window, window.identifier == SoftwareUpdateWindowMetrics.identifier else { return }
+            window.close()
         }
     }
 }
@@ -395,6 +472,7 @@ struct UpdateAvailableContent: View {
                 Button("Install Update") { choose(.install) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("softwareUpdate.install")
             }
             .buttonStyle(.bordered)
             .disabled(router.updateOfferIntent != nil)
@@ -635,6 +713,7 @@ struct UpdateCheckingContent: View {
                     Text("Checking for updates…")
                         .font(WattTypography.bodyEmphasized)
                         .softwareUpdateWrapped()
+                        .accessibilityIdentifier("softwareUpdate.checking")
                     ProgressView()
                         .progressViewStyle(.linear)
                         .accessibilityLabel("Checking for updates…")
@@ -644,8 +723,13 @@ struct UpdateCheckingContent: View {
             HStack {
                 Spacer()
                 Button("Cancel") {
-                    if router.cancelUpdateCheck() { dismiss() }
+                    let ended = router.cancelUpdateCheck()
+                    if ended || router.updates.state != .checking {
+                        SoftwareUpdateWindowMetrics.closePresentedWindow()
+                        dismiss()
+                    }
                 }
+                .accessibilityIdentifier("softwareUpdate.cancel")
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.bordered)
             }
@@ -659,9 +743,10 @@ struct UpdateCheckingContent: View {
         .softwareUpdateColumn(SoftwareUpdateWindowMetrics.compactWidth, alignment: .leading)
         .frame(minHeight: SoftwareUpdateWindowMetrics.minimumHeight)
         .onChange(of: store.state) { state in
-            // Keep native result alerts in this scene.
+            // Keep native result alerts in this scene. Anything else is finished.
             if state != .checking && !router.upToDatePresented && !router.couldntCheckPresented {
                 if case .available = state { return }
+                SoftwareUpdateWindowMetrics.closePresentedWindow()
                 dismiss()
             }
         }
@@ -699,6 +784,7 @@ private struct UpToDatePresentation: NSViewRepresentable {
             window.orderOut(nil)
             _ = alert.runModal()
             router.dismissUpToDate()
+            SoftwareUpdateWindowMetrics.closePresentedWindow()
             dismiss()
         }
     }
@@ -780,6 +866,7 @@ private struct CouldntCheckPresentation: NSViewRepresentable {
                     DispatchQueue.main.async { updateNSView(view, context: context) }
                 }
             } else if router.dismissCouldntCheck(token) {
+                SoftwareUpdateWindowMetrics.closePresentedWindow()
                 dismiss()
             }
         }
