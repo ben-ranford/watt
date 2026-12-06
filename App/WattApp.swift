@@ -5,6 +5,9 @@ import UserNotifications
 #if SWIFT_PACKAGE
 import WattHelperShared
 #endif
+#if canImport(WattMaintenanceShared)
+import WattMaintenanceShared
+#endif
 
 /// Launch, including the process opened after a helper upgrade, asks the helper
 /// that is already installed. An answering helper stores Components on.
@@ -308,23 +311,26 @@ struct WattApp: App {
             do { productionUpdate = try ProductionUpdateComposition.configured(); updateFailure = nil }
             catch { productionUpdate = nil; updateFailure = error as? ServiceFailure ?? .untrustedIdentity }
         }
+        let updateStorage = UserDefaultsStorage(defaults: .standard)
         #if DEBUG
         // The menu fixture shows an enabled Check for Updates… row. Keep
         // that deterministic fixture state without composing an updater into
         // the real app, which remains fail-closed until a trusted P04 service
         // is configured.
-        let updateStorage = UserDefaultsStorage(defaults: .standard)
         let appRouter = C03FixtureLaunch.requested
             ? AppRouter(updateService: FakeUpdateService(), whatsNewStorage: updateStorage)
             : AppRouter(updateService: productionUpdate?.adapter,
                 updates: UpdateStore(storage: updateStorage), updateConfigurationFailure: updateFailure,
                 whatsNewStorage: updateStorage)
         #else
-        let updateStorage = UserDefaultsStorage(defaults: .standard)
         let appRouter = AppRouter(updateService: productionUpdate?.adapter,
             updates: UpdateStore(storage: updateStorage), updateConfigurationFailure: updateFailure,
             whatsNewStorage: updateStorage)
         #endif
+        let updateRelaunch = ProcessInfo.processInfo.arguments.contains(UpdateInstallRelaunch.argument)
+        if let snapshot = UpdateInterfaceStore.take(relaunch: updateRelaunch, from: updateStorage) {
+            appRouter.pendingUpdateInterface = snapshot
+        }
         appRouter.updateUnavailableCause = protectedFolder
             ? .privacyProtectedFolder : LaunchHelperPolicy.updateCause(facts: launchFacts, placement: managedPlacement)
         AboutPanel.presentWhatsNew = { [weak appRouter] in
@@ -389,6 +395,26 @@ struct WattApp: App {
             }
         }
         appRouter.onUninstalled = { NSApplication.shared.terminate(nil) }
+        appRouter.captureUpdateInterface = { [weak appRouter] in
+            guard let appRouter else { return }
+            let settingsOpen = NSApplication.shared.windows.contains {
+                $0.isVisible && $0.title == SettingsRootView.title
+            }
+            let snapshot = UpdateInterfaceSnapshot(panelOpen: appRouter.statusPanelPresented, settingsOpen: settingsOpen)
+            try? UpdateInterfaceStore.write(snapshot, to: updateStorage)
+        }
+        appRouter.armUpdateRelaunch = {
+            guard let command = UpdateInstallRelaunch.command(bundle: Bundle.main.bundleURL, predecessorPID: getpid()) else {
+                return false
+            }
+            do {
+                try UpdateInstallRelaunch.spawn(command)
+                productionUpdate?.releaseLaunchedProcess()
+                return true
+            } catch {
+                return false
+            }
+        }
         appRouter.onMaintenanceHandoff = { WattApplicationDelegate.quitAfterUpdateHandoff() }
         _router = StateObject(wrappedValue: appRouter)
         let appPowerStore = PowerReadingStore(currentReading: .unavailable,
@@ -438,8 +464,8 @@ struct WattApp: App {
             }
             // App.init can run before NSApplication has finished registering its
             // status-bar scene. The delegate installs the public NSStatusItem
-            // from applicationDidFinishLaunching, after any predecessor from a
-            // helper-upgrade relaunch has exited.
+            // from applicationDidFinishLaunching, after any predecessor from an
+            // update relaunch has exited.
             applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
                                                             powerStore: appPowerStore,
                                                             preferences: appPreferences)
@@ -681,7 +707,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         fallbackStatusItem?.install()
     }
 
-    /// Creates the menu bar item after launch has finished and, on a handover,
+    /// Creates the menu bar item after launch has finished and, on a relaunch,
     /// after the process that opened this copy has exited. The wait is async so
     /// this process can finish launching: the predecessor is blocked in
     /// `openApplication` until `applicationDidFinishLaunching` returns.

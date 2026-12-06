@@ -3,6 +3,9 @@ import Darwin
 #if SWIFT_PACKAGE
 import WattHelperShared
 #endif
+#if canImport(WattMaintenanceShared)
+import WattMaintenanceShared
+#endif
 
 /// Published builds store the marketing version in `CFBundleVersion` as
 /// `MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`. The update offer shows that
@@ -61,10 +64,12 @@ enum SingleInstanceClaim {
     /// left its pipe wait before this process asks it to quit.
     @MainActor
     static func becomeOnlyInstance(managedBundle: URL? = nil) {
+        let successor = ProcessInfo.processInfo.arguments.contains(UpdateInstallRelaunch.argument)
         _ = becomeOnlyInstance(bundleIdentifier: Bundle.main.bundleIdentifier ?? "",
                                currentProcessIdentifier: getpid(),
                                registry: RunningApplicationRegistry(),
-                               managedBundle: managedBundle)
+                               managedBundle: managedBundle,
+                               updateSuccessor: successor)
     }
 
     @MainActor
@@ -72,7 +77,8 @@ enum SingleInstanceClaim {
     static func becomeOnlyInstance(bundleIdentifier: String,
                                    currentProcessIdentifier: Int32,
                                    registry: any AppInstanceRegistry,
-                                   managedBundle: URL? = nil) -> SingleInstanceOutcome {
+                                   managedBundle: URL? = nil,
+                                   updateSuccessor: Bool = false) -> SingleInstanceOutcome {
         guard !bundleIdentifier.isEmpty, currentProcessIdentifier > 0 else { return SingleInstanceOutcome() }
         let others = registry.runningInstances(bundleIdentifier: bundleIdentifier).filter {
             $0.bundleIdentifier == bundleIdentifier && $0.processIdentifier > 0
@@ -83,7 +89,10 @@ enum SingleInstanceClaim {
         var keepers: [AppInstance] = []
         for instance in others {
             let version = registry.bundleVersion(of: instance)
-            if isOlder(version, than: current)
+            // After an in-place swap the predecessor's on-disk build is the new one,
+            // so it looks like a peer. The successor stays and asks that copy to leave.
+            let sameBuildHandoff = updateSuccessor && version == current && version != nil
+            if isOlder(version, than: current) || sameBuildHandoff
                 || yieldsToManagedCopy(registry.bundleURL(of: instance), build: version,
                                        managedBundle: managedBundle, currentBuild: current) {
                 if registry.requestTermination(instance) || registry.forceTermination(instance) {
@@ -233,11 +242,10 @@ struct RunningApplicationRegistry: AppInstanceRegistry {
     }
 }
 
-/// The process that opened this one during a helper-upgrade handover.
-/// The new copy reads the pid from its launch arguments and does not create a
-/// menu bar item while that process is still running.
+/// The process that opened this one. The new copy reads the pid from its launch
+/// arguments and does not create a menu bar item while that process is still running.
 enum RelaunchPredecessor {
-    static let argument = "--watt-predecessor-pid"
+    static let argument = UpdateInstallRelaunch.predecessorArgument
 
     static func launchArguments(pid: Int32) -> [String] {
         guard pid > 1 else { return [] }
@@ -255,12 +263,16 @@ enum RelaunchPredecessor {
     }
 }
 
-/// Fixture and capture launches. A helper-upgrade relaunch carries
-/// `RelaunchPredecessor.argument` and must stay on the production path so it
-/// still installs the menu bar item.
+/// Fixture and capture launches. An update relaunch carries predecessor and
+/// restore arguments and must stay on the production path so it still installs
+/// the menu bar item.
 enum LaunchMode {
     static func isHarness(_ arguments: [String]) -> Bool {
-        let ignored: Set<String> = [RelaunchPredecessor.argument, "--watt-update-handshake"]
+        let ignored: Set<String> = [
+            RelaunchPredecessor.argument,
+            UpdateInstallRelaunch.argument,
+            "--watt-update-handshake"
+        ]
         return arguments.dropFirst().contains { token in
             token.hasPrefix("--watt-") && !ignored.contains(token)
         }
@@ -304,6 +316,8 @@ enum ProcessLifetime {
 @MainActor
 enum StatusItemLaunchSequence {
     /// Polls until the predecessor has exited, then calls `install` once.
+    /// If that process still looks alive when the pause budget runs out, `install`
+    /// still runs. A reused pid must not leave Watt without a menu bar item.
     /// Waiting on the main thread here would deadlock: the predecessor is
     /// blocked in `openApplication` until this process finishes launching.
     static func run(
@@ -316,21 +330,11 @@ enum StatusItemLaunchSequence {
     ) async {
         guard launchFinished, !Task.isCancelled else { return }
         var pauses = 0
-        while let predecessorPID, predecessorPID > 1, isRunning(predecessorPID) {
-            if pauses >= maxPauses || Task.isCancelled { return }
+        while let predecessorPID, predecessorPID > 1, pauses < maxPauses, !Task.isCancelled, isRunning(predecessorPID) {
             pauses += 1
             await pause()
         }
         guard !Task.isCancelled else { return }
-        var stillRunning = false
-        if let predecessorPID, predecessorPID > 1 {
-            stillRunning = isRunning(predecessorPID)
-        }
-        guard StatusItemLaunchGate.action(
-            launchFinished: true,
-            predecessorPID: predecessorPID,
-            predecessorIsRunning: stillRunning
-        ) == .create else { return }
         install()
     }
 }
@@ -377,6 +381,32 @@ final class StatusItemOwner<Item: StatusItemPresenting> {
 
     func release() {
         item = nil
+    }
+}
+
+/// Panel and Settings as they were when an update install began.
+struct UpdateInterfaceSnapshot: Codable, Equatable, Sendable {
+    var panelOpen: Bool
+    var settingsOpen: Bool
+}
+
+/// Separate from `preferences.v1`. A normal launch clears it without opening anything.
+@MainActor
+enum UpdateInterfaceStore {
+    static let key = "update.interface.v1"
+
+    static func write(_ snapshot: UpdateInterfaceSnapshot, to storage: any PreferenceStorage) throws {
+        try storage.write(JSONEncoder().encode(snapshot), key: key)
+    }
+
+    /// Returns the snapshot only when this launch is the one that follows an update.
+    /// Either way the stored snapshot is cleared, so a later ordinary launch does not replay it.
+    static func take(relaunch: Bool, from storage: any PreferenceStorage) -> UpdateInterfaceSnapshot? {
+        let data = try? storage.read(key: key)
+        if data != nil { try? storage.write(Data(), key: key) }
+        guard relaunch, let data, !data.isEmpty,
+              let snapshot = try? JSONDecoder().decode(UpdateInterfaceSnapshot.self, from: data) else { return nil }
+        return snapshot
     }
 }
 

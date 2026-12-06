@@ -157,6 +157,92 @@ public final class SharedUpdateProcessLauncher {
         guard try MaintenanceChannel.read(from: startupOutput.fileDescriptor, timeout: 5) == Data("startup-confirmed".utf8),
               try isAuthenticated(receipt: acknowledgement.request.receipt) else { throw MaintenanceProtocolError.invalidRequest }
     }
+    /// Ends the handshake child. It is not detached, so it cannot outlive this process.
+    public func stop() {
+        if let process, process.isRunning { process.terminate() }
+        process = nil
+        startupInput = nil
+        startupOutput = nil
+    }
+}
+
+/// A successful install must come back as its own app. The process that proved
+/// the new binary is a child of the process that is about to exit, and that
+/// child dies with its parent. This command is a new session: it waits until
+/// that parent is gone, then `open -n`s the installed bundle.
+public struct DetachedRelaunchCommand: Equatable, Sendable {
+    public var executable: String
+    public var arguments: [String]
+    public var detached: Bool
+    public var bundleURL: URL
+    public var waitsFor: Int32
+}
+
+public enum UpdateInstallRelaunch {
+    public static let argument = "--watt-update-relaunch"
+    public static let predecessorArgument = "--watt-predecessor-pid"
+    public static let shell = "/bin/sh"
+    public static let open = "/usr/bin/open"
+
+    /// Nil for a path this updater must not open: not a bundle, a privacy-protected
+    /// folder, or a translocated copy. The caller then stays running.
+    public static func command(bundle: URL, predecessorPID: Int32, home: String = NSHomeDirectory()) -> DetachedRelaunchCommand? {
+        guard predecessorPID > 1, bundle.isFileURL, bundle.pathExtension == "app" else { return nil }
+        if LaunchPathPolicy.isPrivacyProtected(bundle, home: home) || LaunchPathPolicy.isTranslocated(bundle) {
+            return nil
+        }
+        let script = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.05; done; exec \(open) -n \"$2\" --args \(predecessorArgument) \"$1\" \(argument)"
+        return DetachedRelaunchCommand(
+            executable: shell,
+            arguments: ["-c", script, "sh", String(predecessorPID), bundle.path],
+            detached: true,
+            bundleURL: bundle,
+            waitsFor: predecessorPID)
+    }
+
+    public static func arm(bundle: URL, predecessorPID: Int32) throws {
+        guard let command = command(bundle: bundle, predecessorPID: predecessorPID) else {
+            throw MaintenanceProtocolError.invalidRequest
+        }
+        try spawn(command)
+    }
+
+    public static func spawn(_ command: DetachedRelaunchCommand) throws {
+        guard command.detached, command.executable == shell, command.waitsFor > 1 else {
+            throw MaintenanceProtocolError.invalidRequest
+        }
+        try spawnDetached(executable: command.executable, arguments: command.arguments)
+    }
+
+    /// `POSIX_SPAWN_SETSID` so the relauncher is not killed when the caller exits.
+    public static func spawnDetached(executable: String, arguments: [String]) throws {
+        var actions: posix_spawn_file_actions_t?
+        guard posix_spawn_file_actions_init(&actions) == 0 else { throw MaintenanceProtocolError.invalidRequest }
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        guard posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0,
+              posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0) == 0,
+              posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0 else {
+            throw MaintenanceProtocolError.invalidRequest
+        }
+        var attributes: posix_spawnattr_t?
+        guard posix_spawnattr_init(&attributes) == 0 else { throw MaintenanceProtocolError.invalidRequest }
+        defer { posix_spawnattr_destroy(&attributes) }
+        guard posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID)) == 0 else {
+            throw MaintenanceProtocolError.invalidRequest
+        }
+        let argv = ([executable] + arguments).map { strdup($0) } + [nil]
+        let env = [strdup("PATH=/usr/bin:/bin:/usr/sbin:/sbin"), strdup("HOME=" + NSHomeDirectory()), nil]
+        defer { for pointer in argv + env { free(pointer) } }
+        var pid: pid_t = 0
+        let spawned = argv.withUnsafeBufferPointer { args in
+            env.withUnsafeBufferPointer { environment in
+                posix_spawn(&pid, executable, &actions, &attributes,
+                            UnsafeMutablePointer(mutating: args.baseAddress!),
+                            UnsafeMutablePointer(mutating: environment.baseAddress!))
+            }
+        }
+        guard spawned == 0, pid > 1 else { throw MaintenanceProtocolError.invalidRequest }
+    }
 }
 
 /// Owns both pre-existing updater locks before accepting the continuation. No privileged effects.
@@ -271,7 +357,16 @@ public final class ProtectedUpdateSession {
             record.replacement = launcher.identity; record.phase = .completed; try persist()
             releaseOwnership()
             try launcher.acceptStartup()
+            // The handshake child is a child of this process. Exiting would take it
+            // with us, so it is not the copy the user keeps. Stop it, then arm a
+            // detached open of the installed bundle that runs after this process is gone.
+            launcher.stop()
+            try armRelaunch(environment.application(installed))
         } catch { record.phase = .interrupted; try? persist(); throw error }
+    }
+    /// Production opens the new bundle after this process exits. Tests replace it.
+    public var armRelaunch: @MainActor (URL) throws -> Void = { bundle in
+        try UpdateInstallRelaunch.arm(bundle: bundle, predecessorPID: getpid())
     }
     private func releaseOwnership() {
         locks.forEach { close($0) }; locks = []

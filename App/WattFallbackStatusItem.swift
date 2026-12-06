@@ -206,6 +206,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // route persisted setup here after installing its presentation handler.
         router.startAutomaticUpdates(preferences: preferences)
         router.launch(preferences: preferences)
+        router.applyPendingUpdateInterface()
     }
 
     func uninstall() {
