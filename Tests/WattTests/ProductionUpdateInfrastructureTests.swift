@@ -301,22 +301,24 @@ private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
         var delay = false
         var redirect: URL?
         var headers: [String: String] = [:]
-        /// Replaces this response before the redirected request is loaded.
-        var next: Response?
     }
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var response = Response()
-    static func configure(_ value: Response) { lock.lock(); response = value; lock.unlock() }
+    nonisolated(unsafe) private static var queued = [Response()]
+    /// One response stays in place for later loads. A longer queue is consumed one load at a time.
+    static func configure(_ value: Response) { lock.lock(); queued = [value]; lock.unlock() }
+    static func configureSequence(_ values: [Response]) { lock.lock(); queued = values; lock.unlock() }
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        Self.lock.lock(); let response = Self.response; Self.lock.unlock()
+        Self.lock.lock()
+        let response = Self.queued.first ?? Response()
+        if Self.queued.count > 1 { Self.queued.removeFirst() }
+        Self.lock.unlock()
         if response.delay { return }
         var headers = response.headers
         if let length = response.declaredLength { headers["Content-Length"] = String(length) }
         let http = HTTPURLResponse(url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)!
         if let redirect = response.redirect {
-            if let next = response.next { Self.configure(next) }
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: redirect), redirectResponse: http)
             return
         }
@@ -441,7 +443,7 @@ final class ProductionUpdateSourceTests: XCTestCase {
         for target in ["https://releases.example.test/manifest.json",
                        "https://RELEASES.example.test/manifest.json",
                        "https://releases.example.test:443/manifest.json"] {
-            UpdateURLProtocol.configure(.init(status: 302, redirect: URL(string: target)!, next: body))
+            UpdateURLProtocol.configureSequence([.init(status: 302, redirect: URL(string: target)!), body])
             let checked = try await source.check()
             XCTAssertEqual(checked, release, target)
         }
