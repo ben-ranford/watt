@@ -132,6 +132,10 @@ struct WattHelperMain {
               SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
             throw ProtectedTrustError.invalidCode
         }
+        // The record has to name this executable's slice hashes, the same check the app uses when it writes one.
+        guard let executable = Bundle.main.executableURL else { throw ProtectedTrustError.invalidCode }
+        let ownHashes = try ExactCodeIdentity.allHashes(at: executable, identifier: HelperIdentity.helperIdentifier)
+        guard Set(ownHashes) == Set(record.helperHashes) else { throw ProtectedTrustError.invalidCode }
         let environment = ProcessInfo.processInfo.environment
         let fixture = environment["WATT_HELPER_TEST_FIXTURE"]
         let sequence = environment["WATT_HELPER_TEST_SEQUENCE"]
