@@ -291,9 +291,12 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         // The declaration and the one production call.
         XCTAssertEqual(app.components(separatedBy: "scheduleFallbackStatusItem(").count, 3)
         XCTAssertEqual(fallback.components(separatedBy: "statusItem(withLength:").count, 2)
-        let extraGate = try XCTUnwrap(app.range(of: "MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .menuBarExtra"))
+        let extraGate = try XCTUnwrap(app.range(of: "MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .menuBarExtra"))
         let extra = try XCTUnwrap(app.range(of: "MenuBarExtra(isInserted:"))
         XCTAssertLessThan(extraGate.lowerBound, extra.lowerBound)
+        let appStruct = try XCTUnwrap(app.range(of: "struct WattApp: App"))
+        let harnessStruct = try XCTUnwrap(app.range(of: "struct WattHarnessApp: App"))
+        XCTAssertNil(app[appStruct.lowerBound..<harnessStruct.lowerBound].range(of: "MenuBarExtra("))
         let appKitGate = try XCTUnwrap(app.range(of: "MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit"))
         let schedule = try XCTUnwrap(app.range(of: "scheduleFallbackStatusItem("))
         XCTAssertLessThan(appKitGate.lowerBound, schedule.lowerBound)

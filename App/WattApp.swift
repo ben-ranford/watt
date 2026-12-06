@@ -58,18 +58,45 @@ enum InstalledHelperAdoption {
     }
 }
 
+/// SceneBuilder can omit a scene only for an availability check. A runtime
+/// branch has to be a different App, chosen before SwiftUI builds the graph.
+/// Production therefore never contains MenuBarExtra. Harness launches do.
 @main
+enum WattEntry {
+    static func main() {
+        let harness = LaunchMode.isHarness(ProcessInfo.processInfo.arguments)
+        if MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .menuBarExtra {
+            WattHarnessApp.main()
+        } else if MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .appKit {
+            WattApp.main()
+        }
+    }
+}
+
+struct WattLaunchModels {
+    var router: AppRouter
+    var powerStore: PowerReadingStore
+    var preferences: PreferencesStore
+}
+
 struct WattApp: App {
     @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
     @StateObject private var router: AppRouter
     @StateObject private var powerStore: PowerReadingStore
     @StateObject private var preferences: PreferencesStore
 
-    private static var isHarnessLaunch: Bool {
+    fileprivate static var isHarnessLaunch: Bool {
         LaunchMode.isHarness(ProcessInfo.processInfo.arguments)
     }
 
     init() {
+        let launch = Self.make(applicationDelegate: applicationDelegate)
+        _router = StateObject(wrappedValue: launch.router)
+        _powerStore = StateObject(wrappedValue: launch.powerStore)
+        _preferences = StateObject(wrappedValue: launch.preferences)
+    }
+
+    fileprivate static func make(applicationDelegate: WattApplicationDelegate) -> WattLaunchModels {
         if Array(ProcessInfo.processInfo.arguments.dropFirst()) == ["--watt-update-handshake"] {
             do { try UpdateLaunchAcknowledgementService.acknowledge() }
             catch { exit(EXIT_FAILURE) }
@@ -92,7 +119,6 @@ struct WattApp: App {
             AboutPanel.presentWhatsNew = { [weak appRouter] in
                 appRouter?.showInstalledReleaseNotes()
             }
-            _router = StateObject(wrappedValue: appRouter)
             let fixturePowerStore = (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
                 ? J121FixtureLaunch.makeStore()
                 : J108FixtureLaunch.requested
@@ -154,7 +180,6 @@ struct WattApp: App {
                 : C02FixtureLaunch.requested
                     ? PowerReadingStore(currentReading: .sampleOnBattery, clock: FakeWattClock(now: PowerReading.sampleOnBattery.timestamp))
                     : PowerReadingStore.preview
-            _powerStore = StateObject(wrappedValue: fixturePowerStore)
             let fixturePreferences = (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
                 ? J121FixtureLaunch.makePreferences()
                 : J108FixtureLaunch.requested
@@ -246,7 +271,6 @@ struct WattApp: App {
                 fixturePreferences.showSymbol = !C047FixtureLaunch.requested
                 C03FixtureLaunch.preferences = fixturePreferences
             }
-            _preferences = StateObject(wrappedValue: fixturePreferences)
             if J18FixtureLaunch.requested {
                 // MenuBarExtra is intentionally not relied on as the launch
                 // trigger for this status-item fixture. Some macOS hosts do
@@ -288,7 +312,7 @@ struct WattApp: App {
                 // isolated helper fixture at composition time instead.
                 Task { await J112FixtureLaunch.prepare(router: appRouter) }
             }
-            return
+            return WattLaunchModels(router: appRouter, powerStore: fixturePowerStore, preferences: fixturePreferences)
         }
         #endif
         let bundleURL = Bundle.main.bundleURL
@@ -416,7 +440,6 @@ struct WattApp: App {
             }
         }
         appRouter.onMaintenanceHandoff = { WattApplicationDelegate.quitAfterUpdateHandoff() }
-        _router = StateObject(wrappedValue: appRouter)
         let appPowerStore = PowerReadingStore(currentReading: .unavailable,
             telemetry: SystemPowerSourceTelemetryService(),
             componentTelemetry: productionHelper.map { ProductionHelperTelemetry(transport: $0.transport) })
@@ -443,8 +466,6 @@ struct WattApp: App {
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
-        _powerStore = StateObject(wrappedValue: appPowerStore)
-        _preferences = StateObject(wrappedValue: appPreferences)
         // The AppKit item is the production menu bar. Keep reopen routing on
         // that path as well as in the SwiftUI scene bridge used by harnesses.
         applicationDelegate.onReopen = { [weak appRouter] in
@@ -515,6 +536,25 @@ struct WattApp: App {
                 SingleInstanceClaim.becomeOnlyInstance(managedBundle: managedPlacement == .managed ? bundleURL : nil)
             }
         }
+        return WattLaunchModels(router: appRouter, powerStore: appPowerStore, preferences: appPreferences)
+    }
+
+    var body: some Scene {
+        WattWindowScenes(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
+struct WattHarnessApp: App {
+    @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
+    @StateObject private var router: AppRouter
+    @StateObject private var powerStore: PowerReadingStore
+    @StateObject private var preferences: PreferencesStore
+
+    init() {
+        let launch = WattApp.make(applicationDelegate: applicationDelegate)
+        _router = StateObject(wrappedValue: launch.router)
+        _powerStore = StateObject(wrappedValue: launch.powerStore)
+        _preferences = StateObject(wrappedValue: launch.preferences)
     }
 
     private var menuBarExtraInserted: Binding<Bool> {
@@ -526,7 +566,7 @@ struct WattApp: App {
         // Evaluated only when the harness scene below is built. A normal launch
         // does not build MenuBarExtra. Fixture launches that opt out still use
         // this binding.
-        return .constant(Self.isHarnessLaunch)
+        return .constant(WattApp.isHarnessLaunch)
     }
 
     private var statusLabel: MenuBarStatusLabel {
@@ -534,6 +574,48 @@ struct WattApp: App {
                            helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
                            helperResponding: router.settingsHelperSetup.helperResponding)
     }
+
+    var body: some Scene {
+        MenuBarExtra(isInserted: menuBarExtraInserted) {
+            MenuBarRootView()
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+        } label: {
+            statusLabel
+                // The task identity is the preference value so changing the
+                // native Settings picker cancels the old sleep immediately and
+                // starts the sampler with the new cadence.
+                .task(id: preferences.updateInterval) {
+                    await powerStore.runSampling(interval: { preferences.updateIntervalSeconds })
+                }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+                    guard powerStore.observesSystemWake else { return }
+                    powerStore.handleWake()
+                    Task { await powerStore.refresh() }
+                }
+                .onReceive(powerStore.$componentEstimate) { pair in
+                    if let pair { router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair)) }
+                }
+                .onReceive(powerStore.$currentReading) { reading in
+                    router.settingsHelperSetup.confirmRecoveredComponents(reading)
+                    Task { await PowerNotificationDelivery.deliver(store: powerStore, router: router) }
+                }
+                .background {
+                    ScenePresentationBridge(router: router, preferences: preferences, powerStore: powerStore,
+                                            applicationDelegate: applicationDelegate)
+                }
+        }
+        .menuBarExtraStyle(.window)
+
+        WattWindowScenes(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
+private struct WattWindowScenes: Scene {
+    let router: AppRouter
+    let powerStore: PowerReadingStore
+    let preferences: PreferencesStore
 
     private var settingsMenuBarExcerpt: Bool {
         #if DEBUG
@@ -584,40 +666,6 @@ struct WattApp: App {
     }
 
     var body: some Scene {
-        if MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .menuBarExtra {
-            MenuBarExtra(isInserted: menuBarExtraInserted) {
-            MenuBarRootView()
-                .environmentObject(router)
-                .environmentObject(powerStore)
-                .environmentObject(preferences)
-        } label: {
-            statusLabel
-                // The task identity is the preference value so changing the
-                // native Settings picker cancels the old sleep immediately and
-                // starts the sampler with the new cadence.
-                .task(id: preferences.updateInterval) {
-                    await powerStore.runSampling(interval: { preferences.updateIntervalSeconds })
-                }
-                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
-                    guard powerStore.observesSystemWake else { return }
-                    powerStore.handleWake()
-                    Task { await powerStore.refresh() }
-                }
-                .onReceive(powerStore.$componentEstimate) { pair in
-                    if let pair { router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair)) }
-                }
-                .onReceive(powerStore.$currentReading) { reading in
-                    router.settingsHelperSetup.confirmRecoveredComponents(reading)
-                    Task { await PowerNotificationDelivery.deliver(store: powerStore, router: router) }
-                }
-                .background {
-                    ScenePresentationBridge(router: router, preferences: preferences, powerStore: powerStore,
-                                            applicationDelegate: applicationDelegate)
-                }
-        }
-            .menuBarExtraStyle(.window)
-        }
-
         Window("", id: "onboarding") {
             OnboardingFlowView()
                 .environmentObject(router)
