@@ -77,6 +77,9 @@ struct WattLaunchModels {
     var router: AppRouter
     var powerStore: PowerReadingStore
     var preferences: PreferencesStore
+    /// Runs after the app's stored properties exist. The delegate adaptor is
+    /// part of that storage, so launch cannot touch it any earlier.
+    var finish: @MainActor (WattApplicationDelegate) -> Void
 }
 
 struct WattApp: App {
@@ -90,13 +93,14 @@ struct WattApp: App {
     }
 
     init() {
-        let launch = Self.make(applicationDelegate: applicationDelegate)
+        let launch = Self.make()
         _router = StateObject(wrappedValue: launch.router)
         _powerStore = StateObject(wrappedValue: launch.powerStore)
         _preferences = StateObject(wrappedValue: launch.preferences)
+        launch.finish(applicationDelegate)
     }
 
-    fileprivate static func make(applicationDelegate: WattApplicationDelegate) -> WattLaunchModels {
+    fileprivate static func make() -> WattLaunchModels {
         if Array(ProcessInfo.processInfo.arguments.dropFirst()) == ["--watt-update-handshake"] {
             do { try UpdateLaunchAcknowledgementService.acknowledge() }
             catch { exit(EXIT_FAILURE) }
@@ -312,7 +316,7 @@ struct WattApp: App {
                 // isolated helper fixture at composition time instead.
                 Task { await J112FixtureLaunch.prepare(router: appRouter) }
             }
-            return WattLaunchModels(router: appRouter, powerStore: fixturePowerStore, preferences: fixturePreferences)
+            return WattLaunchModels(router: appRouter, powerStore: fixturePowerStore, preferences: fixturePreferences, finish: { _ in })
         }
         #endif
         let bundleURL = Bundle.main.bundleURL
@@ -466,14 +470,22 @@ struct WattApp: App {
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
-        // The AppKit item is the production menu bar. Keep reopen routing on
-        // that path as well as in the SwiftUI scene bridge used by harnesses.
-        applicationDelegate.onReopen = { [weak appRouter] in
-            appRouter?.reopen(preferences: appPreferences)
+        // The delegate adaptor is applied after this function returns, once the
+        // app's stored properties exist. Reopen routing stays on the AppKit
+        // item and on the SwiftUI scene bridge used by harnesses.
+        let finish: @MainActor (WattApplicationDelegate) -> Void = { applicationDelegate in
+            applicationDelegate.onReopen = { [weak appRouter] in
+                appRouter?.reopen(preferences: appPreferences)
+            }
+            // This is the only production status item. A harness launch does
+            // not install it, because that launch builds MenuBarExtra instead.
+            if !Self.isHarnessLaunch,
+               MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
+                applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
+                                                                powerStore: appPowerStore,
+                                                                preferences: appPreferences)
+            }
         }
-        // Production creates one AppKit status item after launch. MenuBarExtra
-        // stays on harness launches only. Building it while it is not inserted
-        // still allocates a status item and hides that automatic entry.
         if !Self.isHarnessLaunch {
             let notificationBridge = SystemNotificationBridge(driver: NativeNotificationDriver(center: .current()))
             appRouter.notificationBridge = notificationBridge
@@ -484,12 +496,7 @@ struct WattApp: App {
             // App.init can run before NSApplication has finished registering its
             // status-bar scene. The delegate installs the public NSStatusItem
             // from applicationDidFinishLaunching, after any predecessor from an
-            // update relaunch has exited. This is the only production item.
-            if MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
-                applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
-                                                                powerStore: appPowerStore,
-                                                                preferences: appPreferences)
-            }
+            // update relaunch has exited.
             if protectedFolder { ApplicationsFolderGuidance.presentIfNeeded(bundleURL: bundleURL) }
             // After the handshake has returned, drop any older Watt that did
             // not exit. The next turn is late enough that this process is no
@@ -536,7 +543,7 @@ struct WattApp: App {
                 SingleInstanceClaim.becomeOnlyInstance(managedBundle: managedPlacement == .managed ? bundleURL : nil)
             }
         }
-        return WattLaunchModels(router: appRouter, powerStore: appPowerStore, preferences: appPreferences)
+        return WattLaunchModels(router: appRouter, powerStore: appPowerStore, preferences: appPreferences, finish: finish)
     }
 
     var body: some Scene {
@@ -551,10 +558,11 @@ struct WattHarnessApp: App {
     @StateObject private var preferences: PreferencesStore
 
     init() {
-        let launch = WattApp.make(applicationDelegate: applicationDelegate)
+        let launch = WattApp.make()
         _router = StateObject(wrappedValue: launch.router)
         _powerStore = StateObject(wrappedValue: launch.powerStore)
         _preferences = StateObject(wrappedValue: launch.preferences)
+        launch.finish(applicationDelegate)
     }
 
     private var menuBarExtraInserted: Binding<Bool> {
