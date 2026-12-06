@@ -25,12 +25,66 @@ protocol RefreshScheduling: AnyObject {
 }
 
 /// Production sleep. A zero tolerance is an exact sleep; a positive one is leeway.
+/// The timer is on the common run-loop modes so it still fires while a status item
+/// is tracking events. A default-mode timer does not.
 @MainActor
 final class TolerantRefreshScheduler: RefreshScheduling {
     func pause(for delay: TimeInterval, tolerance: TimeInterval) async throws {
-        let duration = Duration.seconds(max(0, delay))
-        let leeway = Duration.seconds(max(0, tolerance))
-        try await Task.sleep(for: duration, tolerance: leeway)
+        let duration = max(0, delay)
+        if duration == 0 { return }
+        let pause = CommonModePause()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                pause.start(delay: duration, tolerance: max(0, tolerance), continuation: continuation)
+            }
+        } onCancel: {
+            pause.cancel()
+        }
+    }
+}
+
+/// One run-loop timer. Resumes its continuation at most once.
+private final class CommonModePause: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var timer: Timer?
+
+    func start(delay: TimeInterval, tolerance: TimeInterval, continuation: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        self.continuation = continuation
+        lock.unlock()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] timer in
+            timer.invalidate()
+            self?.finish(nil)
+        }
+        timer.tolerance = tolerance
+        // Common modes include event tracking, and the status-item popover runs
+        // in that mode. Add it there explicitly as well so a tracking-only loop
+        // still fires the sample pause.
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        lock.lock()
+        if self.continuation == nil {
+            timer.invalidate()
+        } else {
+            self.timer = timer
+        }
+        lock.unlock()
+    }
+
+    func cancel() { finish(CancellationError()) }
+
+    private func finish(_ error: Error?) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        let scheduled = timer
+        timer = nil
+        lock.unlock()
+        scheduled?.invalidate()
+        guard let pending else { return }
+        if let error { pending.resume(throwing: error) }
+        else { pending.resume() }
     }
 }
 
@@ -64,6 +118,9 @@ final class PowerReadingStore: ObservableObject {
     static let chargerStatusMaximumAge: TimeInterval = 5
     static let onBatteryStatusMaximumAge: TimeInterval = 5
     static let componentsStatusMaximumAge: TimeInterval = 5
+    /// Leave a margin past the helper's minimum gap so a capture that is still
+    /// finishing is not asked again too soon and dropped.
+    static let componentSampleGap: TimeInterval = retryInterval + 0.25
     // Retain the last sample for diagnostics, but suppress qualified status after a failed update.
     var statusReading: PowerReading {
         if componentTelemetry != nil { return systemStatusReading.presenting(freshComponentEstimate) }
@@ -91,14 +148,27 @@ final class PowerReadingStore: ObservableObject {
     private var lastComponentStart: TimeInterval?
     private var componentExpiry: Task<Void, Never>?
     private var lastAcquisition: (id: UUID, startedAt: Date)?
+    /// Set when a follow-up reply was not a newer pair. The original capture can
+    /// be older than the display window; the rows stay until that follow-up itself ages out.
+    private var componentRowsHeld = false
+    /// While the helper is answering, a quiet sampler must not turn rows into the On placeholder.
+    private var componentRowsStayWhileHelperAnswers = false
     var freshComponentEstimate: ComponentEstimatePair? {
         guard componentFailure == nil, let pair = componentEstimate,
               let received = componentReceivedUptime,
               clock.uptime >= received,
-              componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
-              clock.now >= pair.startedAt,
+              clock.now >= pair.startedAt else { return nil }
+        if componentRowsHeld || componentRowsStayWhileHelperAnswers { return pair }
+        guard componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
               clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
         return pair
+    }
+
+    /// The menu bar calls this with the live helper answer. It does not start or stop sampling.
+    func retainComponentRowsWhileHelperAnswers(_ answering: Bool) {
+        guard componentRowsStayWhileHelperAnswers != answering else { return }
+        componentRowsStayWhileHelperAnswers = answering
+        objectWillChange.send()
     }
     private let clock: any WattClock
     private let telemetry: (any TelemetryService)?
@@ -254,7 +324,7 @@ final class PowerReadingStore: ObservableObject {
             await refreshComponents()
             if Task.isCancelled { return }
             if !componentSamplingIsNeeded { continue }
-            let delay = max(0.05, Self.retryInterval - (clock.uptime - started))
+            let delay = max(0.05, Self.componentSampleGap - (clock.uptime - started))
             do { try await pauseWhileNeeded(delay: delay, tolerance: Self.samplingTolerance(for: delay)) }
             catch is CancellationError {
                 if Task.isCancelled { return }
@@ -311,6 +381,7 @@ final class PowerReadingStore: ObservableObject {
         componentExpiry?.cancel()
         componentEstimate = nil
         componentReceivedUptime = nil
+        componentRowsHeld = false
         componentFailure = .disconnected
     }
 
@@ -326,29 +397,58 @@ final class PowerReadingStore: ObservableObject {
         guard !Task.isCancelled, generation == expectedGeneration, componentRequest == request else { return }
         switch outcome {
         case .failure(let failure):
-            componentEstimate = nil
-            componentFailure = failure
+            // Busy, empty, and rejected follow-ups are not a new pair. Keep the rows
+            // that are already on screen while this helper is still being sampled.
+            if failure != .disconnected, componentEstimate != nil {
+                holdComponentRows()
+            } else if componentEstimate == nil {
+                componentFailure = failure
+                ComponentDiagnostics.rows("empty")
+            }
         case .success(let pair):
             let elapsed = clock.uptime - started
             let age = clock.now.timeIntervalSince(pair.startedAt)
-            guard (try? pair.validate()) != nil, elapsed >= 0, elapsed <= 5,
-                  age >= pair.duration, age <= Self.componentsStatusMaximumAge,
-                  lastAcquisition.map({ pair.acquisitionID != $0.id && pair.startedAt > $0.startedAt }) ?? true else {
-                componentEstimate = nil; componentFailure = .invalidData; return
+            let accepted = (try? pair.validate()) != nil && elapsed >= 0 && elapsed <= 5
+                && age >= pair.duration && age <= Self.componentsStatusMaximumAge
+                && (lastAcquisition.map { pair.acquisitionID != $0.id && pair.startedAt > $0.startedAt } ?? true)
+            guard accepted else {
+                if componentEstimate == nil {
+                    componentFailure = .invalidData
+                    ComponentDiagnostics.rows("empty")
+                } else {
+                    holdComponentRows()
+                }
+                return
             }
             lastAcquisition = (pair.acquisitionID, pair.startedAt)
             componentInitialAge = max(age, elapsed)
             componentReceivedUptime = clock.uptime
             componentEstimate = pair
             componentFailure = nil
-            componentExpiry?.cancel()
-            if clock is SystemWattClock {
-                let delay = max(0, Self.componentsStatusMaximumAge - componentInitialAge) + 0.01
-                componentExpiry = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-                    self?.objectWillChange.send()
-                }
-            }
+            componentRowsHeld = false
+            scheduleComponentExpiry()
+            ComponentDiagnostics.rows("updated")
+        }
+    }
+
+    /// A follow-up that is not a newer pair must not let the previous rows age out.
+    private func holdComponentRows() {
+        guard componentEstimate != nil else { return }
+        componentFailure = nil
+        componentInitialAge = 0
+        componentReceivedUptime = clock.uptime
+        componentRowsHeld = true
+        scheduleComponentExpiry()
+        ComponentDiagnostics.rows("held")
+    }
+
+    private func scheduleComponentExpiry() {
+        componentExpiry?.cancel()
+        guard clock is SystemWattClock else { return }
+        let delay = max(0, Self.componentsStatusMaximumAge - componentInitialAge) + 0.01
+        componentExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            self?.objectWillChange.send()
         }
     }
 

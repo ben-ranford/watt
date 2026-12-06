@@ -34,12 +34,16 @@ final class J102CheckingTests: XCTestCase {
         XCTAssertTrue(router.cancelUpdateCheck())
         XCTAssertNotEqual(router.updates.generation, generation)
         XCTAssertFalse(router.cancelUpdateCheck())
-        XCTAssertFalse(router.canCheckForUpdates)
+        XCTAssertTrue(router.canCheckForUpdates)
         service.finish(.success("stale"))
         await settle()
         XCTAssertTrue(service.sawCancellation)
         XCTAssertEqual(router.updates.state, .failed(.cancelled, nil))
-        XCTAssertTrue(router.canCheckForUpdates)
+        XCTAssertTrue(router.checkForUpdatesNow())
+        await settle()
+        service.finish(.success("1.4.3"))
+        await settle()
+        XCTAssertEqual(router.updates.state, .available(version: "1.4.3"))
     }
 
     func testPersistenceFailureStillCancelsTaskAndAllowsCancellationRetry() async {
@@ -99,7 +103,9 @@ final class J102CheckingTests: XCTestCase {
 
     func testNativeContentHasFiniteIntrinsicLayout() {
         _ = NSApplication.shared
-        let router = AppRouter()
+        let store = UpdateStore()
+        XCTAssertTrue(store.accept(.checking, generation: store.generation))
+        let router = AppRouter(updates: store)
         let host = NSHostingView(rootView: UpdateRootView(softwareUpdate: true).environmentObject(router))
         XCTAssertEqual(host.fittingSize.width, 420, accuracy: 1)
         XCTAssertGreaterThan(host.fittingSize.height, 100)

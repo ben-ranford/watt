@@ -14,7 +14,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private let router: AppRouter
     private let powerStore: PowerReadingStore
     private let preferences: PreferencesStore
-    private var item: NSStatusItem?
+    private let owner = StatusItemOwner<NSStatusItem>()
+    private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
     private var fallbackWindow: NSWindow?
     private var contextMenuMonitor: Any?
@@ -42,9 +43,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // menu-bar slot instead of a zero-height NSStatusBarWindow.
         NSApp.setActivationPolicy(.accessory)
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.isVisible = true
-        item = statusItem
-        guard let button = statusItem.button else { return }
+        // Retain the item for this object's lifetime and force it visible.
+        // An autosave name would restore a hidden item from an overlapped relaunch.
+        owner.claim(statusItem)
+        guard let button = item?.button else { return }
         button.target = self
         button.action = #selector(togglePanel)
         button.sendAction(on: [.leftMouseUp])
@@ -58,7 +60,9 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         // Install the policy first so the component loop does not arm a timer
         // before it knows the panel is hidden.
         powerStore.setComponentSamplingPolicy { [weak self] in
-            self?.componentSamplingNeeded ?? false
+            guard let self else { return false }
+            self.powerStore.retainComponentRowsWhileHelperAnswers(self.router.settingsHelperSetup.helperResponding)
+            return self.componentSamplingNeeded
         }
         startSampling()
 
@@ -87,7 +91,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
             let menu = StatusItemContextMenu.makeMenu(router: self.router,
                 preferences: self.preferences,
                 componentsAvailable: {
-                    !self.router.settingsHelperSetup.helperSwitchedOff
+                    !self.router.settingsHelperSetup.componentsHeldOff
                         && !self.powerStore.availableComponentIDs.isEmpty
                 })
             button.highlight(true)
@@ -184,11 +188,25 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                 DispatchQueue.main.async { [weak self] in self?.powerStore.refreshComponentSamplingNeed() }
             }
             .store(in: &observations)
+        // Helper install, enable, and IPC answers publish here. The sampling
+        // policy and the status item both read that live state, not the value
+        // from launch. objectWillChange arrives before the new value, so the
+        // refresh waits until this turn finishes.
+        router.settingsHelperSetup.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    self?.powerStore.refreshComponentSamplingNeed()
+                    self?.scheduleButtonUpdate()
+                }
+            }
+            .store(in: &observations)
 
         // The normal launch does not mount the SwiftUI status-item bridge, so
         // route persisted setup here after installing its presentation handler.
         router.startAutomaticUpdates(preferences: preferences)
         router.launch(preferences: preferences)
+        router.applyPendingUpdateInterface()
     }
 
     func uninstall() {
@@ -206,7 +224,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         fallbackWindow?.close()
         fallbackWindow = nil
         if let item { NSStatusBar.system.removeStatusItem(item) }
-        item = nil
+        owner.release()
     }
 
     @objc private func togglePanel() {
@@ -227,13 +245,11 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                 .environmentObject(powerStore)
                 .environmentObject(preferences))
         popover.contentViewController = host
+        StatusPanelAnchor.register(popover)
         panel = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         host.view.layoutSubtreeIfNeeded()
-        let fitted = host.view.fittingSize
-        if fitted.height > 1 {
-            popover.contentSize = NSSize(width: max(fitted.width, WattSpacing.panelWidth), height: fitted.height)
-        }
+        StatusPanelMetrics.fit(host.view)
         router.statusPanelPresented = true
         powerStore.refreshComponentSamplingNeed()
     }
@@ -250,13 +266,27 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
 
     /// Component watts are visible in the open panel, and in the status item
     /// when that display mode is selected. Either one keeps the helper sampler.
+    /// Sampling stays off while Components is held off. Once the helper answers,
+    /// it starts again so the dropdown can leave "off" without a relaunch.
+    static func componentSamplingNeeded(componentReadings: Bool, helperResponding: Bool = false,
+                                        helperHeldOff: Bool, panelPresented: Bool,
+                                        showsComponentsInMenuBar: Bool) -> Bool {
+        guard (componentReadings || helperResponding), !helperHeldOff else { return false }
+        if panelPresented { return true }
+        return showsComponentsInMenuBar
+    }
+
     private var componentSamplingNeeded: Bool {
-        guard preferences.componentReadings, !router.settingsHelperSetup.helperSwitchedOff else { return false }
-        if router.statusPanelPresented { return true }
-        return preferences.displayMode == .components
+        Self.componentSamplingNeeded(
+            componentReadings: preferences.componentReadings,
+            helperResponding: router.settingsHelperSetup.helperResponding,
+            helperHeldOff: router.settingsHelperSetup.componentsHeldOff,
+            panelPresented: router.statusPanelPresented,
+            showsComponentsInMenuBar: preferences.displayMode == .components)
     }
 
     private func updateButton() {
+        if let item { StatusItemPresentation.show(item) }
         if let pair = powerStore.freshComponentEstimate {
             router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair))
         }
@@ -265,7 +295,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         button.font = font
         let label = MenuBarStatusLabel(reading: powerStore.statusReading,
                                        preferences: preferences,
-                                       helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                                       helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                                       helperResponding: router.settingsHelperSetup.helperResponding)
         if let image = label.batteryStatusBarImage() {
             button.image = image
         } else {

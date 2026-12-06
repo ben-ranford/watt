@@ -21,6 +21,8 @@ enum ApplicationsFolderGuidance {
 struct ProductionUpdateComposition {
     let adapter: UpdateAdapter
     let coordinator: ProtectedUpdateCoordinator?
+    /// Ends the handshake child after a detached relaunch of the installed bundle is armed.
+    var releaseLaunchedProcess: @MainActor () -> Void = {}
 
     static func configured(bundle: Bundle = .main, home: String = NSHomeDirectory()) throws -> Self {
         // A bundle in Desktop, Documents, Downloads, or iCloud Drive must not be opened.
@@ -43,9 +45,10 @@ struct ProductionUpdateComposition {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let journal = try AtomicMaintenanceStorage(directory: directory.appendingPathComponent("update-journal", isDirectory: true))
+        let witness = AuthenticatedUpdateProcessWitness()
         let driver = try ProductionUpdateInstallationDriver(application: application,
             stagingDirectory: directory.appendingPathComponent("update-staging", isDirectory: true),
-            applicationOwnerUID: record == nil ? geteuid() : 0, witness: AuthenticatedUpdateProcessWitness(),
+            applicationOwnerUID: record == nil ? geteuid() : 0, witness: witness,
             requiresAdministrator: { _, _ in
                 // A protected installation is rotated by the administrator installer.
                 // That path re-verifies the Ed25519 manifest and archive sha256, then
@@ -57,7 +60,8 @@ struct ProductionUpdateComposition {
             artifactURL: configuration.artifactURL, trust: configuration.trust)
         let coordinator = record.map { ProtectedUpdateCoordinator(installation: $0, driver: driver, journal: journal) }
         return Self(adapter: UpdateAdapter(source: source, driver: driver, storage: journal,
-            trust: configuration.trust, protectedUpdates: coordinator), coordinator: coordinator)
+            trust: configuration.trust, protectedUpdates: coordinator), coordinator: coordinator,
+            releaseLaunchedProcess: { witness.release() })
     }
 }
 
@@ -119,6 +123,8 @@ enum ManagedCopyPolicy {
     /// The caller quits only after this returns true. Quitting before the launch
     /// finished dropped the request, so neither copy was left running. If the
     /// protected copy can't be opened, this copy keeps running.
+    /// The new instance is given this process's pid and creates its menu bar
+    /// item only after this process has exited.
     @MainActor
     static func openManagedCopy(_ managed: URL,
                                 open: @MainActor (URL) async throws -> Void = launchNewInstance) async -> Bool {
@@ -127,11 +133,19 @@ enum ManagedCopyPolicy {
     }
 
     @MainActor
-    static func launchNewInstance(_ url: URL) async throws {
+    static func launchConfiguration(predecessorPID: Int32) -> NSWorkspace.OpenConfiguration {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
-        _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        configuration.arguments = RelaunchPredecessor.launchArguments(pid: predecessorPID)
+        return configuration
+    }
+
+    @MainActor
+    static func launchNewInstance(_ url: URL) async throws {
+        _ = try await NSWorkspace.shared.openApplication(
+            at: url,
+            configuration: launchConfiguration(predecessorPID: getpid()))
     }
 }
 

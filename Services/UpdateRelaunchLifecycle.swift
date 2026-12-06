@@ -3,6 +3,9 @@ import Darwin
 #if SWIFT_PACKAGE
 import WattHelperShared
 #endif
+#if canImport(WattMaintenanceShared)
+import WattMaintenanceShared
+#endif
 
 /// Published builds store the marketing version in `CFBundleVersion` as
 /// `MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`. The update offer shows that
@@ -61,10 +64,12 @@ enum SingleInstanceClaim {
     /// left its pipe wait before this process asks it to quit.
     @MainActor
     static func becomeOnlyInstance(managedBundle: URL? = nil) {
+        let successor = ProcessInfo.processInfo.arguments.contains(UpdateInstallRelaunch.argument)
         _ = becomeOnlyInstance(bundleIdentifier: Bundle.main.bundleIdentifier ?? "",
                                currentProcessIdentifier: getpid(),
                                registry: RunningApplicationRegistry(),
-                               managedBundle: managedBundle)
+                               managedBundle: managedBundle,
+                               updateSuccessor: successor)
     }
 
     @MainActor
@@ -72,7 +77,8 @@ enum SingleInstanceClaim {
     static func becomeOnlyInstance(bundleIdentifier: String,
                                    currentProcessIdentifier: Int32,
                                    registry: any AppInstanceRegistry,
-                                   managedBundle: URL? = nil) -> SingleInstanceOutcome {
+                                   managedBundle: URL? = nil,
+                                   updateSuccessor: Bool = false) -> SingleInstanceOutcome {
         guard !bundleIdentifier.isEmpty, currentProcessIdentifier > 0 else { return SingleInstanceOutcome() }
         let others = registry.runningInstances(bundleIdentifier: bundleIdentifier).filter {
             $0.bundleIdentifier == bundleIdentifier && $0.processIdentifier > 0
@@ -83,7 +89,10 @@ enum SingleInstanceClaim {
         var keepers: [AppInstance] = []
         for instance in others {
             let version = registry.bundleVersion(of: instance)
-            if isOlder(version, than: current)
+            // After an in-place swap the predecessor's on-disk build is the new one,
+            // so it looks like a peer. The successor stays and asks that copy to leave.
+            let sameBuildHandoff = updateSuccessor && version == current && version != nil
+            if isOlder(version, than: current) || sameBuildHandoff
                 || yieldsToManagedCopy(registry.bundleURL(of: instance), build: version,
                                        managedBundle: managedBundle, currentBuild: current) {
                 if registry.requestTermination(instance) || registry.forceTermination(instance) {
@@ -230,6 +239,174 @@ struct RunningApplicationRegistry: AppInstanceRegistry {
     private func runningApplication(_ instance: AppInstance) -> NSRunningApplication? {
         NSRunningApplication.runningApplications(withBundleIdentifier: instance.bundleIdentifier)
             .first { $0.processIdentifier == instance.processIdentifier }
+    }
+}
+
+/// The process that opened this one. The new copy reads the pid from its launch
+/// arguments and does not create a menu bar item while that process is still running.
+enum RelaunchPredecessor {
+    static let argument = UpdateInstallRelaunch.predecessorArgument
+
+    static func launchArguments(pid: Int32) -> [String] {
+        guard pid > 1 else { return [] }
+        return [argument, String(pid)]
+    }
+
+    /// Nil for an ordinary launch, a missing value, or this process's own pid.
+    static func pid(in arguments: [String], currentPID: Int32) -> Int32? {
+        guard let index = arguments.firstIndex(of: argument) else { return nil }
+        let valueIndex = arguments.index(after: index)
+        guard valueIndex < arguments.endIndex else { return nil }
+        let raw = arguments[valueIndex]
+        guard let pid = Int32(raw), pid > 1, pid != currentPID, String(pid) == raw else { return nil }
+        return pid
+    }
+}
+
+/// Fixture and capture launches. An update relaunch carries predecessor and
+/// restore arguments and must stay on the production path so it still installs
+/// the menu bar item.
+enum LaunchMode {
+    static func isHarness(_ arguments: [String]) -> Bool {
+        let ignored: Set<String> = [
+            RelaunchPredecessor.argument,
+            UpdateInstallRelaunch.argument,
+            "--watt-update-handshake"
+        ]
+        return arguments.dropFirst().contains { token in
+            token.hasPrefix("--watt-") && !ignored.contains(token)
+        }
+    }
+}
+
+enum StatusItemLaunchAction: Equatable {
+    case wait
+    case create
+}
+
+/// The menu bar item is created once launch has finished and the process that
+/// relaunched us has exited. Creating it earlier leaves a button that keeps
+/// updating on an item the menu bar never shows.
+enum StatusItemLaunchGate {
+    static func action(launchFinished: Bool, predecessorPID: Int32?, predecessorIsRunning: Bool) -> StatusItemLaunchAction {
+        guard launchFinished else { return .wait }
+        if let predecessorPID, predecessorPID > 1, predecessorIsRunning {
+            return .wait
+        }
+        return .create
+    }
+}
+
+enum StatusItemLaunchTiming {
+    static let predecessorPollNanoseconds: UInt64 = 50_000_000
+    static let predecessorPollAttempts = 600
+    /// Hosts whose status bar window is still zero-height at launch.
+    static let menuBarSettleNanoseconds: UInt64 = 500_000_000
+}
+
+/// `kill(pid, 0)` with `ESRCH` is how the relaunched copy sees the old process exit.
+enum ProcessLifetime {
+    static func isRunning(_ pid: Int32) -> Bool {
+        guard pid > 1 else { return false }
+        if kill(pid, 0) == 0 { return true }
+        return errno != ESRCH
+    }
+}
+
+@MainActor
+enum StatusItemLaunchSequence {
+    /// Polls until the predecessor has exited, then calls `install` once.
+    /// If that process still looks alive when the pause budget runs out, `install`
+    /// still runs. A reused pid must not leave Watt without a menu bar item.
+    /// Waiting on the main thread here would deadlock: the predecessor is
+    /// blocked in `openApplication` until this process finishes launching.
+    static func run(
+        launchFinished: Bool,
+        predecessorPID: Int32?,
+        maxPauses: Int,
+        isRunning: @escaping @MainActor (Int32) -> Bool,
+        pause: @escaping @MainActor () async -> Void,
+        install: @escaping @MainActor () -> Void
+    ) async {
+        guard launchFinished, !Task.isCancelled else { return }
+        var pauses = 0
+        while let predecessorPID, predecessorPID > 1, pauses < maxPauses, !Task.isCancelled, isRunning(predecessorPID) {
+            pauses += 1
+            await pause()
+        }
+        guard !Task.isCancelled else { return }
+        install()
+    }
+}
+
+@MainActor
+protocol StatusItemPresenting: AnyObject {
+    var isVisible: Bool { get set }
+    /// Drops any autosave name. AppKit chooses one when the property stays unset,
+    /// and that name can restore a hidden item. The property itself is
+    /// null-resettable, so it cannot witness a `String?` requirement.
+    func clearAutosaveName()
+}
+
+@MainActor
+extension NSStatusItem: StatusItemPresenting {
+    func clearAutosaveName() {
+        autosaveName = nil
+    }
+}
+
+/// A visible item with no autosave name. A name would restore `isVisible`,
+/// including a hidden item left behind by an overlapped relaunch.
+@MainActor
+enum StatusItemPresentation {
+    static func show(_ item: some StatusItemPresenting) {
+        item.clearAutosaveName()
+        item.isVisible = true
+    }
+}
+
+/// Holds the menu bar item for as long as this object lives. `claim` is the
+/// only way in, and it forces the item visible.
+@MainActor
+final class StatusItemOwner<Item: StatusItemPresenting> {
+    private(set) var item: Item?
+
+    var retainsItem: Bool { item != nil }
+
+    func claim(_ created: Item) {
+        guard item == nil else { return }
+        StatusItemPresentation.show(created)
+        item = created
+    }
+
+    func release() {
+        item = nil
+    }
+}
+
+/// Panel and Settings as they were when an update install began.
+struct UpdateInterfaceSnapshot: Codable, Equatable, Sendable {
+    var panelOpen: Bool
+    var settingsOpen: Bool
+}
+
+/// Separate from `preferences.v1`. A normal launch clears it without opening anything.
+@MainActor
+enum UpdateInterfaceStore {
+    static let key = "update.interface.v1"
+
+    static func write(_ snapshot: UpdateInterfaceSnapshot, to storage: any PreferenceStorage) throws {
+        try storage.write(JSONEncoder().encode(snapshot), key: key)
+    }
+
+    /// Returns the snapshot only when this launch is the one that follows an update.
+    /// Either way the stored snapshot is cleared, so a later ordinary launch does not replay it.
+    static func take(relaunch: Bool, from storage: any PreferenceStorage) -> UpdateInterfaceSnapshot? {
+        let data = try? storage.read(key: key)
+        if data != nil { try? storage.write(Data(), key: key) }
+        guard relaunch, let data, !data.isEmpty,
+              let snapshot = try? JSONDecoder().decode(UpdateInterfaceSnapshot.self, from: data) else { return nil }
+        return snapshot
     }
 }
 
