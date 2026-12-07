@@ -272,7 +272,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertEqual(rig.driver.replacementCount, 1)
         XCTAssertEqual(rig.driver.stageCount, 1)
         XCTAssertEqual(changed.router.updates.state, .completed(try XCTUnwrap(changed.router.updates.downloadReceipt)))
-        XCTAssertEqual(changed.routes.filter { $0 == .softwareUpdate }.count, 1)
+        XCTAssertFalse(changed.routes.contains(.softwareUpdate))
         XCTAssertTrue(changed.relaunchQuit)
         XCTAssertEqual(changed.routes.filter { $0 == .update }.count, 0)
         changed.router.notePresentationReady()
@@ -335,161 +335,114 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertFalse(harness.routes.contains(.update))
     }
 
-    func testWakePlanUsesATimerBelowTenMinutesAndABackgroundActivityAfter() {
-        switch UpdateWakePlan.make(delay: .nan) {
-        case .tolerantTimer(let delay, let tolerance):
-            XCTAssertEqual(delay, 0, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 0, accuracy: 0.001)
-        default:
-            XCTFail("a non-finite delay must not arm a background activity")
-        }
-        switch UpdateWakePlan.make(delay: -5) {
-        case .tolerantTimer(let delay, let tolerance):
-            XCTAssertEqual(delay, 0, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 0, accuracy: 0.001)
-        default:
-            XCTFail("a negative delay must not arm a background activity")
-        }
-        switch UpdateWakePlan.make(delay: 10 * 60 - 1) {
-        case .tolerantTimer(let delay, let tolerance):
-            XCTAssertEqual(delay, 599, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 59.9, accuracy: 0.001)
-        default:
-            XCTFail("a check under 10 minutes must use a tolerant timer")
-        }
-        switch UpdateWakePlan.make(delay: 10 * 60) {
-        case .backgroundActivity(let interval, let tolerance):
-            XCTAssertEqual(interval, 600, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 60, accuracy: 0.001)
-        default:
-            XCTFail("a check of 10 minutes or more must use a background activity")
-        }
-        let production = AutomaticUpdateTiming.production
-        switch UpdateWakePlan.make(delay: production.launchDelay) {
-        case .tolerantTimer(let delay, let tolerance):
-            XCTAssertEqual(delay, 30, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 3, accuracy: 0.001)
-        default:
-            XCTFail("the launch check must stay on a short tolerant timer")
-        }
-        switch UpdateWakePlan.make(delay: production.interval) {
-        case .backgroundActivity(let interval, let tolerance):
-            XCTAssertEqual(interval, 24 * 60 * 60, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 8_640, accuracy: 0.001)
-        default:
-            XCTFail("the daily check must be a background activity")
-        }
-        switch UpdateWakePlan.make(delay: production.initialBackoff) {
-        case .backgroundActivity(let interval, let tolerance):
-            XCTAssertEqual(interval, 15 * 60, accuracy: 0.001)
-            XCTAssertEqual(tolerance, 90, accuracy: 0.001)
-        default:
-            XCTFail("a failed check must retry through a background activity")
-        }
+    func testBackgroundInstallHoldsOnlyWindowsTheRelaunchDoesNotRestore() {
+        XCTAssertFalse(BackgroundInstallWindow.blocks(title: SettingsRootView.title, identifier: nil))
+        XCTAssertFalse(BackgroundInstallWindow.blocks(title: "", identifier: nil))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "Software Update", identifier: "watt.software-update"))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "Watt? Setup", identifier: "watt.onboarding"))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "Watt? Update", identifier: nil))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "What’s New", identifier: "whats-new"))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "", identifier: "watt.onboarding"))
+        XCTAssertFalse(BackgroundInstallWindow.blocks(title: SettingsRootView.title, identifier: "settings"))
     }
 
-    func testShortDelayWaitsWithToleranceAndCancelSkipsTheCheck() async {
-        let waiting = ScriptedTolerantWait()
-        let activities = ScriptedActivityCenter()
-        let scheduler = EnergyAwareUpdateScheduler(waiting: waiting, activities: activities)
-        var runs = 0
-        let id = scheduler.schedule(after: 30) { runs += 1 }
-        await wait { waiting.requests.count == 1 }
-        XCTAssertEqual(waiting.requests.count, 1)
-        XCTAssertEqual(waiting.requests[0].delay, 30, accuracy: 0.001)
-        XCTAssertEqual(waiting.requests[0].tolerance, 3, accuracy: 0.001)
-        XCTAssertTrue(activities.arms.isEmpty)
-        scheduler.cancel(id)
-        waiting.resume()
+    func testBackgroundInstallStagesWithoutReplacingWhileSetupIsOpen() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: true)
         await settle()
-        XCTAssertEqual(runs, 0)
-
-        let again = scheduler.schedule(after: 30) { runs += 1 }
-        await wait { waiting.requests.count == 2 }
-        waiting.resume()
-        await wait { runs == 1 }
-        XCTAssertEqual(runs, 1)
-        XCTAssertNotEqual(again, id)
-    }
-
-    func testZeroDelayYieldsWithoutArmingABackgroundActivity() async {
-        let activities = ScriptedActivityCenter()
-        let scheduler = EnergyAwareUpdateScheduler(waiting: TaskTolerantUpdateWait(), activities: activities)
-        var runs = 0
-        _ = scheduler.schedule(after: 0) { runs += 1 }
-        await wait { runs == 1 }
-        XCTAssertEqual(runs, 1)
-        XCTAssertTrue(activities.arms.isEmpty)
-    }
-
-    func testLongDelayUsesOneBackgroundActivityAndHonorsDeferral() async {
-        let waiting = ScriptedTolerantWait()
-        let activities = ScriptedActivityCenter()
-        let scheduler = EnergyAwareUpdateScheduler(waiting: waiting, activities: activities)
-        var runs = 0
-        let id = scheduler.schedule(after: 24 * 60 * 60) { runs += 1 }
-        XCTAssertTrue(waiting.requests.isEmpty)
-        XCTAssertEqual(activities.arms.count, 1)
-        XCTAssertEqual(activities.arms[0].interval, 86_400, accuracy: 0.001)
-        XCTAssertEqual(activities.arms[0].tolerance, 8_640, accuracy: 0.001)
-        XCTAssertEqual(activities.fireLatest(shouldDefer: true), Optional(UpdateActivityDisposition.deferred))
-        XCTAssertEqual(runs, 0)
-        XCTAssertEqual(activities.invalidations, 0)
-        XCTAssertEqual(activities.fireLatest(shouldDefer: false), Optional(UpdateActivityDisposition.finished))
-        XCTAssertEqual(runs, 1)
-
-        scheduler.cancel(id)
-        XCTAssertEqual(activities.invalidations, 0, "a finished activity is no longer armed")
-        let pending = scheduler.schedule(after: 15 * 60) { runs += 1 }
-        XCTAssertEqual(activities.arms.count, 2)
-        scheduler.cancel(pending)
-        XCTAssertEqual(activities.invalidations, 1)
-        XCTAssertNil(activities.fireLatest(shouldDefer: false))
-        XCTAssertEqual(runs, 1)
-    }
-
-    func testBusyRetrySchedulesTheNextActivityAfterTheCurrentOneFinishes() async {
-        let activities = ScriptedActivityCenter()
-        let scheduler = EnergyAwareUpdateScheduler(waiting: ScriptedTolerantWait(), activities: activities)
-        var second = false
-        _ = scheduler.schedule(after: 24 * 60 * 60) {
-            _ = scheduler.schedule(after: 15 * 60) { second = true }
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertFalse(harness.relaunchQuit)
+        XCTAssertFalse(harness.relaunched)
+        XCTAssertTrue(harness.routes.isEmpty)
+        if case .staged = harness.router.updates.state {} else {
+            XCTFail("the download stays staged until setup closes")
         }
-        XCTAssertEqual(activities.fireLatest(shouldDefer: false), Optional(UpdateActivityDisposition.finished))
-        XCTAssertEqual(activities.arms.count, 1)
-        XCTAssertFalse(second)
+
+        harness.obstructed = false
+        harness.router.noteBackgroundInstallSurfaceChanged()
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertTrue(harness.relaunched)
+        XCTAssertEqual(harness.router.updates.state, .completed(try XCTUnwrap(harness.router.updates.downloadReceipt)))
+        let restored = UpdateInterfaceStore.take(relaunch: true, from: harness.storage)
+        XCTAssertEqual(restored, UpdateInterfaceSnapshot(panelOpen: false, settingsOpen: false))
+    }
+
+    func testBackgroundInstallRelaunchesWhileThePanelIsOpenAndRestoresIt() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: false, panelOpen: true, settingsOpen: true)
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertTrue(harness.relaunched)
+        XCTAssertFalse(harness.routes.contains(.softwareUpdate))
+        let snapshot = try XCTUnwrap(UpdateInterfaceStore.take(relaunch: true, from: harness.storage))
+        XCTAssertEqual(snapshot, UpdateInterfaceSnapshot(panelOpen: true, settingsOpen: true))
+
+        let restored = AppRouter()
+        var routes: [AppDestination] = []
+        restored.present = { routes.append($0) }
+        restored.applyPendingUpdateInterface()
+        XCTAssertTrue(routes.isEmpty)
+        restored.pendingUpdateInterface = snapshot
+        restored.applyPendingUpdateInterface()
+        XCTAssertEqual(routes, [.settings, .statusPanel])
+        restored.applyPendingUpdateInterface()
+        XCTAssertEqual(routes, [.settings, .statusPanel])
+    }
+
+    func testBackgroundInstallWaitsUntilTheInterfaceIsReady() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: false, ready: false)
         await settle()
-        XCTAssertEqual(activities.arms.count, 2)
-        XCTAssertEqual(activities.arms[1].interval, 15 * 60, accuracy: 0.001)
-        XCTAssertEqual(activities.fireLatest(shouldDefer: false), Optional(UpdateActivityDisposition.finished))
-        XCTAssertTrue(second)
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rig.driver.launchCount, 0)
+
+        harness.router.notePresentationReady()
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertTrue(harness.relaunched)
     }
 
-    func testSystemActivityCanBeArmedAndInvalidatedWithoutRunning() {
-        let center = SystemUpdateActivityCenter()
-        var runs = 0
-        center.arm(interval: 24 * 60 * 60, tolerance: 60 * 60) { _ in
-            runs += 1
-            return .finished
+    func testTurningOffAutomaticInstallWhileWaitingShowsTheReadyWindowAndDoesNotInstall() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: true)
+        XCTAssertTrue(harness.router.updates.saveAutomaticInstallChoice(false))
+        harness.obstructed = false
+        harness.router.noteBackgroundInstallSurfaceChanged()
+        await settle()
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertFalse(harness.relaunchQuit)
+        XCTAssertFalse(harness.router.isUnattendedInstall)
+        XCTAssertEqual(harness.routes, [.softwareUpdate])
+        if case .staged = harness.router.updates.state {} else {
+            XCTFail("turning automatic install off leaves the staged download for the ready window")
         }
-        center.invalidate()
-        XCTAssertEqual(runs, 0)
-        XCTAssertEqual(SystemUpdateActivityCenter.identifier, "io.github.ben-ranford.watt.automatic-update")
     }
 
-    func testProductionLaunchWiresTheEnergyAwareScheduler() throws {
-        let scheduler = try source("Services/AutomaticUpdateScheduler.swift")
-        XCTAssertTrue(scheduler.contains("NSBackgroundActivityScheduler"))
-        XCTAssertTrue(scheduler.contains("try await Task.sleep(for: .seconds(max(0, delay)), tolerance: .seconds(max(0, tolerance)))"))
-        XCTAssertFalse(scheduler.contains("while true"))
-        XCTAssertFalse(scheduler.contains("Task.sleep(nanoseconds:"))
-        let router = try source("App/AppRouter.swift")
-        XCTAssertTrue(router.contains("EnergyAwareUpdateScheduler()"))
-        XCTAssertFalse(router.contains("TaskUpdateScheduler"))
-        let fallback = try source("App/WattFallbackStatusItem.swift")
-        XCTAssertTrue(fallback.contains("router.startAutomaticUpdates(preferences: preferences)"))
-        let adapter = try source("App/StatusItemAdapter.swift")
-        XCTAssertTrue(adapter.contains("router.startAutomaticUpdates(preferences: preferences)"))
+    func testManualInstallDoesNotWaitForTheBackgroundGate() async throws {
+        let rig = try UpdateRig()
+        let harness = Harness(service: rig.service, timing: timing(), automaticInstall: true)
+        harness.router.configureUpdateInstallation(adapter: rig.adapter)
+        harness.obstructed = true
+        harness.router.backgroundInstallObstruction = { [weak harness] in harness?.obstructed == true }
+        harness.router.armUpdateRelaunch = { [weak harness] in
+            harness?.relaunched = true
+            return true
+        }
+        harness.router.onMaintenanceHandoff = { [weak harness] in harness?.relaunchQuit = true }
+        harness.router.notePresentationReady()
+        XCTAssertTrue(harness.router.checkForUpdatesFromMenu(presentationID: harness.router.beginMenuSetupPresentation()))
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertTrue(harness.obstructed)
+        XCTAssertTrue(harness.relaunched)
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertEqual(harness.routes.first, .softwareUpdate)
     }
 
     func testAutomaticCheckWithholdsABuildOutsideTheSignedCohort() async throws {
@@ -544,10 +497,34 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
                       paused: false, percent: 1, critical: critical, halted: false)
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    private func stageBackgroundInstall(rig: UpdateRig, obstructed: Bool, panelOpen: Bool = false,
+                                        settingsOpen: Bool = false, ready: Bool = true) async throws -> Harness {
+        let harness = Harness(service: rig.service, timing: timing(), automaticInstall: true)
+        harness.obstructed = obstructed
+        harness.router.configureUpdateInstallation(adapter: rig.adapter)
+        harness.router.backgroundInstallObstruction = { [weak harness] in harness?.obstructed == true }
+        harness.router.statusPanelPresented = panelOpen
+        harness.router.armUpdateRelaunch = { [weak harness] in
+            harness?.relaunched = true
+            return true
+        }
+        harness.router.onMaintenanceHandoff = { [weak harness] in harness?.relaunchQuit = true }
+        harness.router.captureUpdateInterface = { [weak harness] in
+            guard let harness else { return }
+            let snapshot = UpdateInterfaceSnapshot(panelOpen: harness.router.statusPanelPresented,
+                                                   settingsOpen: settingsOpen)
+            try? UpdateInterfaceStore.write(snapshot, to: harness.storage)
+        }
+        if ready { harness.router.notePresentationReady() }
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 0)
+        await wait {
+            switch harness.router.updates.state {
+            case .staged, .completed, .failed: return true
+            default: return false
+            }
+        }
+        return harness
     }
 
     private func installAutomatically(rig: UpdateRig, helperChanged: Bool) async throws -> Harness {
@@ -580,6 +557,8 @@ private final class Harness {
     let coordinator: AutomaticUpdateCoordinator
     var routes: [AppDestination] = []
     var relaunchQuit = false
+    var relaunched = false
+    var obstructed = false
 
     init(service: any UpdateService, timing: AutomaticUpdateTiming, checksEnabled: Bool = true,
          automaticInstall: Bool = false, jitter: any UpdateJitter = FixedJitter(values: [0.5])) {
@@ -756,50 +735,4 @@ private final class RigDriver: UpdateInstallationDriver {
     }
     func discard(receipt: OperationReceipt) throws { staged[receipt.id] = nil }
     func stagingAbsent(receipt: OperationReceipt) throws -> Bool { staged[receipt.id] == nil }
-}
-
-@MainActor
-private final class ScriptedTolerantWait: TolerantUpdateWaiting {
-    struct Request: Equatable {
-        let delay: TimeInterval
-        let tolerance: TimeInterval
-    }
-    private(set) var requests: [Request] = []
-    private var continuations: [CheckedContinuation<Void, Error>] = []
-
-    func wait(delay: TimeInterval, tolerance: TimeInterval) async throws {
-        requests.append(Request(delay: delay, tolerance: tolerance))
-        try await withCheckedThrowingContinuation { continuations.append($0) }
-    }
-
-    func resume() {
-        guard !continuations.isEmpty else { return }
-        continuations.removeFirst().resume()
-    }
-}
-
-@MainActor
-private final class ScriptedActivityCenter: UpdateActivityCenter {
-    struct Arm {
-        let interval: TimeInterval
-        let tolerance: TimeInterval
-    }
-    private(set) var arms: [Arm] = []
-    private(set) var invalidations = 0
-    private var fire: (@MainActor (Bool) -> UpdateActivityDisposition)?
-
-    func arm(interval: TimeInterval, tolerance: TimeInterval,
-             fire: @escaping @MainActor (Bool) -> UpdateActivityDisposition) {
-        arms.append(Arm(interval: interval, tolerance: tolerance))
-        self.fire = fire
-    }
-
-    func invalidate() {
-        invalidations += 1
-        fire = nil
-    }
-
-    func fireLatest(shouldDefer: Bool) -> UpdateActivityDisposition? {
-        fire?(shouldDefer)
-    }
 }

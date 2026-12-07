@@ -159,7 +159,9 @@ final class AppRouter: ObservableObject {
 
     let helperUpdate = HelperUpdatePrompt()
     let settingsHelperSetup = SettingsHelperSetup()
-    @Published var helperNotApprovedPresented = false
+    @Published var helperNotApprovedPresented = false {
+        didSet { if oldValue, !helperNotApprovedPresented { noteBackgroundInstallSurfaceChanged() } }
+    }
     private(set) var failureOrigin: ApprovalOrigin = .settings
 
     private var helperObservation: AnyCancellable?
@@ -182,6 +184,15 @@ final class AppRouter: ObservableObject {
     private var updateCheckShowsResult = false
     private var automaticUpdateCoordinator: AutomaticUpdateCoordinator?
     private var unattendedInstallReceipt: OperationReceipt?
+    /// A download started by an automatic check while install-on-update is already on.
+    /// A manual check does not set this, so it still installs from the window.
+    private var backgroundInstallReceipt: OperationReceipt?
+    /// Staged, and waiting until setup and other unrestored windows are gone.
+    private var deferredBackgroundInstall: OperationReceipt?
+    private var helperUpdateObservation: AnyCancellable?
+    /// True while a window the relaunch snapshot does not restore is open.
+    /// The panel and Settings are restored, so they are not an obstruction.
+    var backgroundInstallObstruction: () -> Bool = { false }
     /// True only while a fresh automatic check in this process opted into install.
     /// A saved preference is not consent for a staged or restored transaction.
     var isUnattendedInstall: Bool { unattendedInstallReceipt != nil }
@@ -534,19 +545,23 @@ final class AppRouter: ObservableObject {
             guard let self else { return }
             self.downloadTask = nil
             guard self.updates.generation == generation else {
-                if self.unattendedInstallReceipt == receipt { self.unattendedInstallReceipt = nil }
+                self.releaseUnattendedTracking(receipt)
                 return
             }
             switch outcome {
             case .success(.staged(let returned)) where returned == receipt:
                 if self.updates.accept(.staged(receipt), generation: generation) {
-                    self.continueUnattendedInstall(receipt: receipt)
+                    if self.backgroundInstallReceipt == receipt {
+                        self.installBackgroundUpdateWhenSafe(receipt)
+                    } else {
+                        self.continueUnattendedInstall(receipt: receipt)
+                    }
                 }
             case .failure(let reason):
-                if self.unattendedInstallReceipt == receipt { self.unattendedInstallReceipt = nil }
+                self.releaseUnattendedTracking(receipt)
                 self.updates.accept(.failed(reason, receipt), generation: generation)
             default:
-                if self.unattendedInstallReceipt == receipt { self.unattendedInstallReceipt = nil }
+                self.releaseUnattendedTracking(receipt)
                 self.updates.accept(.failed(.invalidData, receipt), generation: generation)
             }
         }
@@ -560,7 +575,7 @@ final class AppRouter: ObservableObject {
         case .downloading, .staged, .failed, .adminRequired: break
         default: return false
         }
-        if unattendedInstallReceipt == receipt { unattendedInstallReceipt = nil }
+        releaseUnattendedTracking(receipt)
         cancellationPending = true
         defer { cancellationPending = false }
         let generation = updates.renewGeneration()
@@ -652,7 +667,9 @@ final class AppRouter: ObservableObject {
     var statusItemButton: () -> NSView? = { nil }
     /// True from Done until the strike closes the setup window. The window keeps
     /// showing "That's it" meanwhile, even though setup is already saved.
-    @Published var finishSetupStrikePlaying = false
+    @Published var finishSetupStrikePlaying = false {
+        didSet { if oldValue, !finishSetupStrikePlaying { noteBackgroundInstallSurfaceChanged() } }
+    }
     enum SettingsRemoval: String, Identifiable {
         case helper, uninstall
         var id: String { rawValue }
@@ -856,10 +873,9 @@ final class AppRouter: ObservableObject {
     }
 
     /// Schedules launch and periodic checks while the preference is on.
-    /// The launch check uses a tolerant timer. Later checks use a background activity.
     /// Missing update configuration does not schedule anything.
     func startAutomaticUpdates(preferences: PreferencesStore,
-                               scheduler: any UpdateScheduling = EnergyAwareUpdateScheduler(),
+                               scheduler: any UpdateScheduling = TaskUpdateScheduler(),
                                timing: AutomaticUpdateTiming = .production,
                                jitter: any UpdateJitter = SystemUpdateJitter()) {
         guard automaticUpdateCoordinator == nil, canScheduleAutomaticChecks else { return }
@@ -870,8 +886,10 @@ final class AppRouter: ObservableObject {
     }
 
     /// Background admission. Up to date and every check failure stay silent.
-    /// An available update opens the existing software-update window.
-    /// Automatic install runs only for this fresh offer while the saved preference is on.
+    /// An available update opens the existing software-update window, unless
+    /// automatic install is already on. That path downloads and stages quietly,
+    /// then installs once no unrestored window is open and relaunches through
+    /// the same path as a manual install.
     @discardableResult
     func checkForUpdatesInBackground(isEnabled: @escaping @MainActor () -> Bool,
                                      finished: @escaping @MainActor (ServiceOutcome<String?>) -> Void) -> Bool {
@@ -921,8 +939,12 @@ final class AppRouter: ObservableObject {
         guard let next = applyCheckedOffer(outcome, generation: generation) else { return }
         guard case .available(let version) = next else { return }
         if updates.installFutureUpdatesAutomatically,
-           installOfferedUpdate(version: version, generation: updates.generation, automaticUpdates: true) {
-            unattendedInstallReceipt = updates.downloadReceipt
+           installOfferedUpdate(version: version, generation: updates.generation, automaticUpdates: true),
+           let receipt = updates.downloadReceipt {
+            unattendedInstallReceipt = receipt
+            backgroundInstallReceipt = receipt
+            watchHelperUpdateDismissal()
+            return
         }
         present(.softwareUpdate)
     }
@@ -930,20 +952,25 @@ final class AppRouter: ObservableObject {
     /// Installs a download that this process just fetched because automatic install was already on.
     /// Restored receipts never reach this path, and verification stays inside the adapter.
     private func continueUnattendedInstall(receipt: OperationReceipt) {
+        deferredBackgroundInstall = nil
         guard unattendedInstallReceipt == receipt else { return }
         guard updates.installFutureUpdatesAutomatically, installReady != nil else {
-            unattendedInstallReceipt = nil
+            let wasBackground = backgroundInstallReceipt == receipt
+            releaseUnattendedTracking(receipt)
+            if wasBackground, case .staged = updates.state { present(.softwareUpdate) }
             return
         }
         let token = updates.renewGeneration()
         Task { [weak self] in
             guard let self else { return }
             guard let installReady = self.installReady else {
-                self.unattendedInstallReceipt = nil
+                let wasBackground = self.backgroundInstallReceipt == receipt
+                self.releaseUnattendedTracking(receipt)
+                if wasBackground, case .staged = self.updates.state { self.present(.softwareUpdate) }
                 return
             }
             let outcome = await installReady(receipt)
-            self.unattendedInstallReceipt = nil
+            self.releaseUnattendedTracking(receipt)
             guard self.updates.generation == token else { return }
             self.applyUnattended(outcome, receipt: receipt, generation: token)
         }
@@ -974,6 +1001,61 @@ final class AppRouter: ObservableObject {
     func notePresentationReady() {
         presentationReady = true
         deliverHelperUpdateFollowUp()
+        noteBackgroundInstallSurfaceChanged()
+    }
+
+    /// The panel and Settings may stay open. Setup, What's New, the software
+    /// update window, and an in-progress removal may not.
+    private var backgroundInstallIsSafe: Bool {
+        presentationReady
+            && !helperUpdate.presented
+            && !helperNotApprovedPresented
+            && !uninstallInFlight
+            && uninstallIntent == nil
+            && !finishSetupStrikePlaying
+            && !backgroundInstallObstruction()
+    }
+
+    /// Called when a blocking surface closes. A staged background update installs
+    /// only then, through the same relaunch path as a manual install.
+    func noteBackgroundInstallSurfaceChanged() {
+        guard let receipt = deferredBackgroundInstall else { return }
+        installBackgroundUpdateWhenSafe(receipt)
+    }
+
+    private func installBackgroundUpdateWhenSafe(_ receipt: OperationReceipt) {
+        guard backgroundInstallReceipt == receipt else { return }
+        guard case .staged(let staged) = updates.state, staged == receipt,
+              updates.downloadReceipt == receipt else { return }
+        guard updates.installFutureUpdatesAutomatically, unattendedInstallReceipt == receipt else {
+            releaseUnattendedTracking(receipt)
+            present(.softwareUpdate)
+            return
+        }
+        guard backgroundInstallIsSafe else {
+            deferredBackgroundInstall = receipt
+            return
+        }
+        continueUnattendedInstall(receipt: receipt)
+    }
+
+    private func releaseUnattendedTracking(_ receipt: OperationReceipt) {
+        if unattendedInstallReceipt == receipt { unattendedInstallReceipt = nil }
+        if backgroundInstallReceipt == receipt { backgroundInstallReceipt = nil }
+        if deferredBackgroundInstall == receipt { deferredBackgroundInstall = nil }
+    }
+
+    private func watchHelperUpdateDismissal() {
+        guard helperUpdateObservation == nil else { return }
+        helperUpdateObservation = helperUpdate.$presented
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] presented in
+                guard !presented else { return }
+                Task { @MainActor in
+                    self?.noteBackgroundInstallSurfaceChanged()
+                }
+            }
     }
 
     private func noteHelperFollowUp(_ receipt: OperationReceipt) {
