@@ -150,19 +150,28 @@ final class F05FixtureTests: XCTestCase {
 
     @MainActor
     func testC01AccessibilitySourceSemantics() throws {
-        let battery = StatusPanelModel(reading: .sampleCharging)
+        let battery = StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger")
         XCTAssertEqual(battery.summaryLabel, "Battery status")
         XCTAssertEqual(battery.headlineValue, "+42.1 W")
         XCTAssertEqual(battery.accessibilitySummary, "Charging, +42.1 W, 64% · full in about 38 min")
+        XCTAssertEqual(battery.voiceOverSummary, "Charging, +42.1 W, Into battery · 64% · full in 38 min")
+        let charger = try XCTUnwrap(battery.accessibilityRows.first)
+        XCTAssertEqual(charger.label, "Charger input")
+        XCTAssertEqual(charger.spokenValue, "65.0 W, 96 W USB-C charger")
+        let unavailable = StatusPanelAccessibilityRow(label: "Charger input", value: "—", subtitle: "96 W charger")
+        XCTAssertEqual(unavailable.spokenValue, "Unavailable, 96 W charger")
         XCTAssertEqual(StatusPanelModel(reading: J43FixtureLaunch.reading).summaryLabel, "System draw status")
 
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
-        for semantic in [".accessibilityLabel(model.summaryLabel)", ".accessibilityValue(model.voiceOverSummary)",
-                         ".accessibilityLabel(label)", "value == \"—\" ? \"Unavailable\" : value",
+        for semantic in [".accessibilityLabel(model.summaryLabel)",
                          "Button(\"Settings…\", action: onSettings)", "action: onQuit)"] {
             XCTAssertTrue(source.contains(semantic), semantic)
         }
+        XCTAssertNotNil(source.range(of: #"\.accessibilityValue\([^\n]*\bmodel\.voiceOverSummary\b[^\n]*\)"#,
+                                     options: .regularExpression))
+        let singleRowElement = #"\.accessibilityElement\(children: \.ignore\)\s+\.accessibilityLabel\(content\.label\)\s+\.accessibilityValue\(content\.spokenValue\)"#
+        XCTAssertNotNil(source.range(of: singleRowElement, options: .regularExpression))
     }
 
     func testStorageIsNewForEveryLaunch() throws {
