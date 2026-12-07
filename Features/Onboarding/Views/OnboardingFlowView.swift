@@ -221,12 +221,13 @@ private struct OnboardingRouteRepresentable: NSViewRepresentable {
     }
 }
 
-private enum OnboardingRouteMark {
-    private static var key: UInt8 = 0
+private final class OnboardingRouteMark: NSObject, @unchecked Sendable {
+    static let shared = OnboardingRouteMark()
 
     static func claim(_ window: NSWindow) -> Bool {
-        if objc_getAssociatedObject(window, &key) != nil { return false }
-        objc_setAssociatedObject(window, &key, NSObject(), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        let key = Unmanaged.passUnretained(shared).toOpaque()
+        if objc_getAssociatedObject(window, key) != nil { return false }
+        objc_setAssociatedObject(window, key, shared, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return true
     }
 }
