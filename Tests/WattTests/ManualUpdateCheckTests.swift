@@ -415,14 +415,24 @@ final class StaleStagedUpdateTests: XCTestCase {
         XCTAssertFalse(router.canCheckForUpdates, "a real ready update is installed, not checked over")
         XCTAssertEqual(try harness.phases(), [.staged])
         XCTAssertFalse(try harness.driver.stagingAbsent(receipt: receipt))
+        let windows = SoftwareUpdateWindows()
+        let record = router.present
+        windows.install(on: router)
+        let openUpdate = router.present
+        router.present = { destination in
+            record(destination)
+            openUpdate(destination)
+        }
         router.notePresentationReady()
         XCTAssertEqual(presented, [.softwareUpdate])
-
-        let readyHost = NSHostingView(rootView: UpdateRootView(softwareUpdate: true).environmentObject(router))
-        readyHost.layoutSubtreeIfNeeded()
-        let readyTitles = buttonTitles(in: readyHost)
-        XCTAssertTrue(readyTitles.contains("Install and Relaunch"), "ready window offered \(readyTitles)")
-        let relaunch = try XCTUnwrap(buttons(in: readyHost).first { $0.title == "Install and Relaunch" })
+        let readyWindow = try XCTUnwrap(windows.window)
+        defer { readyWindow.close() }
+        readyWindow.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
+        readyWindow.contentView?.layoutSubtreeIfNeeded()
+        let readyLabels = controlLabels(in: readyWindow.contentView ?? NSView())
+        XCTAssertTrue(readyLabels.contains("Install and Relaunch"), "ready window offered \(readyLabels)")
+        let relaunch = try XCTUnwrap(control(labeled: "Install and Relaunch", in: readyWindow.contentView ?? NSView()))
         XCTAssertTrue(relaunch.isEnabled)
 
         let preferences = PreferencesStore(storage: InMemoryStorage())
@@ -525,6 +535,7 @@ final class StaleStagedUpdateTests: XCTestCase {
     private func controlLabels(in view: NSView) -> [String] {
         var labels: [String] = []
         func walk(_ candidate: NSView) {
+            if let button = candidate as? NSButton, !button.title.isEmpty { labels.append(button.title) }
             if let control = candidate as? NSControl, let label = control.accessibilityLabel(), !label.isEmpty {
                 labels.append(label)
             }
@@ -535,6 +546,7 @@ final class StaleStagedUpdateTests: XCTestCase {
     }
 
     private func control(labeled name: String, in view: NSView) -> NSControl? {
+        if let button = view as? NSButton, button.title == name { return button }
         if let control = view as? NSControl, control.accessibilityLabel() == name { return control }
         for subview in view.subviews {
             if let match = control(labeled: name, in: subview) { return match }
