@@ -149,6 +149,7 @@ enum OnboardingRoute: Equatable {
     case completedSetup
 }
 
+@MainActor
 enum OnboardingWindowRouting {
     /// Nil while the window should keep showing a setup page.
     static func route(for state: OnboardingState) -> OnboardingRoute? {
@@ -208,7 +209,7 @@ private struct OnboardingRouteAway: View {
 }
 
 private struct OnboardingRouteRepresentable: NSViewRepresentable {
-    let action: (NSWindow) -> Void
+    let action: @MainActor (NSWindow) -> Void
 
     func makeNSView(context: Context) -> OnboardingRouteView {
         let view = OnboardingRouteView()
@@ -233,7 +234,7 @@ private final class OnboardingRouteMark: NSObject, @unchecked Sendable {
 }
 
 private final class OnboardingRouteView: NSView {
-    var action: ((NSWindow) -> Void)?
+    var action: (@MainActor (NSWindow) -> Void)?
     private var didRoute = false
 
     override var intrinsicContentSize: NSSize { .zero }
@@ -244,9 +245,11 @@ private final class OnboardingRouteView: NSView {
         guard window != nil, !didRoute else { return }
         didRoute = true
         DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window else { return }
-            window.isRestorable = false
-            self.action?(window)
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window else { return }
+                window.isRestorable = false
+                self.action?(window)
+            }
         }
     }
 }
@@ -943,6 +946,7 @@ struct CoachMarkView: View {
 
 /// Anchors the coach mark to a status button.
 /// A completed coach mark with nowhere to anchor is acknowledged, so the saved step moves on.
+@MainActor
 enum CoachMarkPlacement {
     @discardableResult
     static func show(preferences: PreferencesStore, router: AppRouter,

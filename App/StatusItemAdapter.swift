@@ -278,8 +278,10 @@ final class StatusAnchorView: NSView {
     }
 
     func showCoachMark(preferences: PreferencesStore, router: AppRouter) {
-        let popover = CoachMarkPlacement.show(preferences: preferences, router: router,
-                                              button: statusButton, existing: coachMark)
+        let popover = MainActor.assumeIsolated {
+            CoachMarkPlacement.show(preferences: preferences, router: router,
+                                    button: statusButton, existing: coachMark)
+        }
         coachMark = popover
         #if DEBUG
         if J17FixtureLaunch.requested, let popover, let button = statusButton {
