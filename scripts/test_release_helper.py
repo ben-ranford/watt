@@ -19,11 +19,7 @@ class ReleaseHelperTests(unittest.TestCase):
             binary.write_bytes(b'\x00helper binary without the debug path\x00')
             self.assertEqual(check_release_helper.main([str(binary)]), 0)
             self.assertEqual(check_release_helper.forbidden_names(binary.read_bytes()), [])
-            for name in (
-                b'WATT_HELPER_TEST_RECORD',
-                b'WATT_HELPER_TEST_REQUEST',
-                b'WATT_HELPER_TEST_REPLY',
-            ):
+            for name in check_release_helper.FORBIDDEN:
                 binary.write_bytes(b'prefix ' + name + b' suffix')
                 self.assertEqual(check_release_helper.main([str(binary)]), 1)
                 self.assertEqual(check_release_helper.forbidden_names(binary.read_bytes()), [name.decode('ascii')])
