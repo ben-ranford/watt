@@ -1106,6 +1106,7 @@ final class HelperLifecycleAdapter: HelperService, ObservableObject {
     @Published private(set) var state: HelperState = .unknown
     @Published private(set) var registrationPresent = false
     private(set) var generation = UUID()
+    var canReplaceConnectedHelper: Bool { driver.supportsOwnedOfflineUpdate }
     private var busy = false
     private var ownsRegistrationMutation = false
     private var registrations: Set<UUID> = []
@@ -1247,16 +1248,24 @@ final class HelperLifecycleAdapter: HelperService, ObservableObject {
             try authenticate(driver.verifyCandidate())
             if !updates.contains(receipt.id) || driver.supportsOwnedOfflineUpdate {
                 if driver.supportsOwnedOfflineUpdate {
-                    // Candidate authentication and exact OS registration own replacement;
-                    // an incompatible or crashed old process must not prevent recovery.
                     let status = try await driver.status()
+                    try check(captured)
                     if case .unknown = status { throw ServiceFailure.unknownStatus }
+                    if case .enabled = status {
+                        // Give an authenticated running helper a chance to drain.
+                        // Exact registration and process cessation also support old or offline helpers.
+                        do {
+                            let peer = try await transport.connect()
+                            try check(captured)
+                            try authenticate(peer)
+                            try await prepareUpdate(receipt: receipt, generation: captured)
+                        } catch {
+                            try check(captured)
+                        }
+                    }
                 } else {
                     guard case .connected = try await query(captured) else { throw ServiceFailure.disconnected }
-                    let request = HelperMessage(requestID: UUID(), generation: captured, receiptID: receipt.id, command: .prepareUpdate)
-                    let reply = try await transport.send(request)
-                    try check(captured)
-                    guard request == reply else { throw ServiceFailure.invalidData }
+                    try await prepareUpdate(receipt: receipt, generation: captured)
                 }
                 updates.insert(receipt.id)
                 transport.invalidate()
@@ -1274,6 +1283,13 @@ final class HelperLifecycleAdapter: HelperService, ObservableObject {
             default: throw ServiceFailure.interruptedUpdate
             }
         } catch { return .failure(failure(error, generation: captured)) }
+    }
+
+    private func prepareUpdate(receipt: OperationReceipt, generation captured: UUID) async throws {
+        let request = HelperMessage(requestID: UUID(), generation: captured, receiptID: receipt.id, command: .prepareUpdate)
+        let reply = try await transport.send(request)
+        try check(captured)
+        guard request == reply else { throw ServiceFailure.invalidData }
     }
 
     func remove(receipt: OperationReceipt) async -> RemovalOutcome {

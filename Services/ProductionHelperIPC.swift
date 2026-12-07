@@ -6,7 +6,7 @@ import WattHelperShared
 
 /// Sendable so an XPC callback can name a failure without inheriting the main actor.
 enum HelperTransportFailure: Error, Sendable {
-    case disconnected, timedOut, invalidReply, busy
+    case disconnected, timedOut, invalidReply, busy, unsupportedFeature
 }
 
 /// Counts entries into XPC callbacks. Those callbacks run on the XPC queue, so the
@@ -194,6 +194,9 @@ final class ProductionHelperIPC: HelperIPCTransport {
     private func accept(_ response: Data, for request: HelperRequest) {
         guard pending[request.id] != nil else { return }
         do {
+            if request.command == .lowPowerModeCapability, daemonInstance != nil, response.isEmpty {
+                throw Failure.unsupportedFeature
+            }
             let reply = try HelperWire.decodeReply(response, for: request)
             if let instance = daemonInstance, instance != reply.daemonInstance { throw Failure.invalidReply }
             if request.command == .ping, reply.status == .ready { setResponding(true) }

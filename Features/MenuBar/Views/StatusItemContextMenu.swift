@@ -57,11 +57,12 @@ enum StatusItemContextMenu {
                 case .unsupported: toggle.title = "Low Power Mode unsupported"
                 case .applying(let enabled): toggle.title = enabled ? "Turning on…" : "Turning off…"
                 case .failed: toggle.title = "Low Power Mode change failed"
-                case .helperRequired, .ready: toggle.title = "Low Power Mode"
+                case .helperRequired, .helperUpdateRequired, .ready: toggle.title = "Low Power Mode"
                 }
                 toggle.isEnabled = state.canToggle
                 toggle.state = state.active == .low ? .on : .off
-                setup.isHidden = state.control != .helperRequired && !state.showsSetup
+                setup.title = state.control == .helperUpdateRequired ? "Update Helper…" : "Set Up Helper…"
+                setup.isHidden = !state.control.needsHelper && !state.showsSetup
                 if case .failed = state.control {
                     retry.isHidden = state.showsSetup
                 } else {

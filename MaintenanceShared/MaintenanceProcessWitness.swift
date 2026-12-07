@@ -39,8 +39,80 @@ public enum MaintenanceProcessWitness {
             if path == ProtectedHelperRecord.helperURL.path || path == "/usr/bin/powermetrics"
                 || URL(fileURLWithPath: path).lastPathComponent == "WattHelper" { return false }
         }
+        return mutationProcessesAbsent(helperPath: ProtectedHelperRecord.helperURL.path)
+    }
+
+    /// The helper spawns the writer directly as its own user. Only a stable,
+    /// different parent proves that a matching writer belongs to another job.
+    /// A reparented writer has lost that evidence, even after launchd stops Watt.
+    public static func mutationProcessesAbsent(helperPath: String, owner: uid_t = 0,
+                                              executable: String = "/usr/bin/pmset") -> Bool {
+        let estimate = proc_listallpids(nil, 0)
+        guard estimate > 0, estimate < 32_640 else { return false }
+        var pids = [pid_t](repeating: 0, count: Int(estimate) + 128)
+        let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        guard count > 0, count < pids.count else { return false }
+        let writerName = URL(fileURLWithPath: executable).lastPathComponent
+        let helperName = URL(fileURLWithPath: helperPath).lastPathComponent
+
+        for pid in pids.prefix(Int(count)) where pid > 0 {
+            let path = executablePath(pid)
+            if let value = path.value {
+                guard value == executable else { continue }
+            } else {
+                if path.error == ESRCH { continue }
+                guard path.error != 0 else { return false }
+                var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
+                errno = 0
+                let length = proc_name(pid, &buffer, UInt32(buffer.count))
+                if length <= 0, errno == ESRCH || errno == ENOENT { continue }
+                guard length > 0, let name = processString(buffer) else { return false }
+                guard writerName.hasPrefix(name) else { continue }
+            }
+
+            guard let child = processLineage(pid) else { return false }
+            if child.owner != owner, child.realOwner != owner, child.savedOwner != owner { continue }
+            guard child.parent > 1,
+                  let parent = processLineage(child.parent), parent.started <= child.started,
+                  let parentPath = executablePath(child.parent).value,
+                  parentPath != helperPath,
+                  URL(fileURLWithPath: parentPath).lastPathComponent != helperName,
+                  processLineage(child.parent) == parent,
+                  processLineage(pid) == child else { return false }
+        }
         return true
     }
+
+    private struct ProcessLineage: Equatable {
+        let parent: pid_t
+        let started: UInt64
+        let owner: uid_t
+        let realOwner: uid_t
+        let savedOwner: uid_t
+    }
+
+    private static func processLineage(_ pid: pid_t) -> ProcessLineage? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_pid == UInt32(pid), info.pbi_start_tvsec > 0 else { return nil }
+        return ProcessLineage(parent: pid_t(info.pbi_ppid),
+                              started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
+                              owner: info.pbi_uid, realOwner: info.pbi_ruid, savedOwner: info.pbi_svuid)
+    }
+
+    private static func executablePath(_ pid: pid_t) -> (value: String?, error: Int32) {
+        var buffer = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
+        errno = 0
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        return length > 0 ? (processString(buffer), 0) : (nil, errno)
+    }
+
+    private static func processString(_ bytes: [CChar]) -> String? {
+        guard let end = bytes.firstIndex(of: 0), end > 0 else { return nil }
+        return String(bytes: bytes[..<end].map { UInt8(bitPattern: $0) }, encoding: .utf8)
+    }
+
     /// Kernel process start time defeats PID reuse; Security obtains the actual dynamic code.
     public static func observe(pid: Int32) throws -> MaintenanceProcessIdentity {
         var info = proc_bsdinfo()

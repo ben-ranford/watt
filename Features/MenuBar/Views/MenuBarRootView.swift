@@ -47,13 +47,10 @@ struct MenuBarRootView: View {
                         helperInstallSubtitle: router.settingsHelperSetup.componentsInstallSubtitle,
                         lowPowerMode: mode,
                         componentReadingsUnavailable: unavailableComponents(for: mode),
-                        onLowPowerModeSetup: {
-                            if router.settingsHelperSetup.canInstallHelper {
-                                Task { await router.settingsHelperSetup.installFromInterface(preferences: preferences) }
-                            } else {
-                                router.showSettings()
-                            }
-                        }, onLowPowerModeRetry: {
+                        lowPowerModeSetupAction: lowPowerModeSetupAction(for: mode),
+                        lowPowerModeSetupBusy: lowPowerModeSetupBusy(for: mode),
+                        lowPowerModeSetupFeedback: router.settingsHelperSetup.installResult,
+                        onLowPowerModeSetup: { recoverLowPowerMode(mode) }, onLowPowerModeRetry: {
                             Task { await router.lowPowerMode?.retry() }
                         }, onInstallHelper: {
                             Task { await router.settingsHelperSetup.installFromInterface(preferences: preferences) }
@@ -83,6 +80,39 @@ struct MenuBarRootView: View {
         .onDisappear {
             router.endPanelSetupPresentation(setupPresentationID)
             setupPresentationID = nil
+        }
+    }
+
+    private func lowPowerModeSetupAction(for mode: LowPowerModeModel.Presentation?) -> String {
+        guard mode?.control == .helperUpdateRequired else { return "Set Up Helper…" }
+        if router.settingsHelperSetup.canUpdateConnectedHelper { return "Update Helper…" }
+        return router.updateUnavailableReason == nil ? "Check for Updates…" : "Open Watt? Releases…"
+    }
+
+    private func lowPowerModeSetupBusy(for mode: LowPowerModeModel.Presentation?) -> Bool {
+        let setup = router.settingsHelperSetup
+        if setup.isInstalling || setup.isLoading { return true }
+        return mode?.control == .helperUpdateRequired && !setup.canUpdateConnectedHelper
+            && router.updateUnavailableReason == nil && !router.canCheckForUpdates
+    }
+
+    private func recoverLowPowerMode(_ mode: LowPowerModeModel.Presentation?) {
+        let setup = router.settingsHelperSetup
+        if mode?.control == .helperUpdateRequired {
+            if setup.canUpdateConnectedHelper {
+                Task {
+                    await setup.repairHelper(connectedIncompatible: true)
+                    router.lowPowerMode?.systemDidChange()
+                }
+            } else if router.updateUnavailableReason == nil {
+                router.checkForUpdatesNow()
+            } else if let releases = URL(string: "https://github.com/ben-ranford/watt/releases") {
+                NSWorkspace.shared.open(releases)
+            }
+        } else if setup.canInstallHelper {
+            Task { await setup.installFromInterface(preferences: preferences) }
+        } else {
+            router.showSettings()
         }
     }
 

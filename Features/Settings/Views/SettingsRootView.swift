@@ -967,9 +967,15 @@ final class SettingsHelperSetup: ObservableObject {
             && state != .requiresApproval && !isLoading
     }
 
-    func repairHelper() async {
-        guard canRepairHelper, let lifecycle = service as? HelperLifecycleAdapter,
-              let repairReceipt else { return }
+    var canUpdateConnectedHelper: Bool {
+        repairReceipt != nil && helperOn && !isLoading
+            && (service as? HelperLifecycleAdapter)?.canReplaceConnectedHelper == true
+    }
+
+    func repairHelper(connectedIncompatible: Bool = false) async {
+        guard connectedIncompatible ? canUpdateConnectedHelper : canRepairHelper,
+              let lifecycle = service as? HelperLifecycleAdapter, let repairReceipt else { return }
+        if connectedIncompatible { installResult = nil }
         let current = UUID(); attempt = current
         state = .loading
         let result = await lifecycle.update(receipt: repairReceipt())
@@ -977,7 +983,9 @@ final class SettingsHelperSetup: ObservableObject {
         switch result {
         case .success(.connected): applyStatus(.connected)
         case .success(.awaitingApproval): applyStatus(.pending)
-        case .failure(let error): applyStatus(.failed(error))
+        case .failure(let error):
+            if connectedIncompatible { installResult = Self.installFailureMessage(error) }
+            applyStatus(.failed(error))
         default: applyStatus(.unknown)
         }
     }

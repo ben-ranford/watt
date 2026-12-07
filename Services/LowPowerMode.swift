@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 import IOKit.ps
 #if SWIFT_PACKAGE
@@ -27,15 +28,15 @@ struct LowPowerModeSnapshot: Equatable, Sendable {
     let active: PowerProfileMode?
     let battery: PowerProfileMode?
     let ac: PowerProfileMode?
-    let supportsLowOnActiveSource: Bool?
+    let batterySupportsLow: Bool?
+    let acSupportsLow: Bool?
 
-    static let unknown = Self(source: nil, active: nil, battery: nil, ac: nil, supportsLowOnActiveSource: nil)
+    static let unknown = Self(source: nil, active: nil, battery: nil, ac: nil,
+                              batterySupportsLow: nil, acSupportsLow: nil)
 
     var canWrite: Bool {
-        guard let source, let active, let battery, let ac else { return false }
-        // The capability list describes one source. Both configured profiles also
-        // need to expose a mode before Watt offers an all-source write.
-        return supportsLowOnActiveSource == true && active == (source == .ac ? ac : battery)
+        batterySupportsLow == true && acSupportsLow == true
+            && source != nil && active != nil && battery != nil && ac != nil
     }
 
     func confirms(_ enabled: Bool) -> Bool {
@@ -46,13 +47,35 @@ struct LowPowerModeSnapshot: Equatable, Sendable {
 
 enum SystemLowPowerMode {
     static func read() async -> LowPowerModeSnapshot {
-        let before = PowerModeSource.current()
-        async let active = output(["-g"])
-        async let custom = output(["-g", "custom"])
-        async let caps = output(["-g", "cap"])
-        let outputs = await (active, custom, caps)
-        guard let before, before == PowerModeSource.current() else { return .unknown }
-        return parse(active: outputs.0, custom: outputs.1, capabilities: outputs.2, source: before)
+        await read(source: PowerModeSource.current, output: output, supportedProfiles: supportedProfiles)
+    }
+
+    static func read(source: @Sendable () -> PowerModeSource?, output: @Sendable ([String]) async -> String?,
+                     supportedProfiles: @Sendable () -> (battery: Bool?, ac: Bool?)) async -> LowPowerModeSnapshot {
+        let before = source()
+        let active = await output(["-g"])
+        let capabilities = supportedProfiles()
+        // Read custom settings last so an inactive-profile edit during the
+        // active read cannot pass verification with an earlier preference.
+        let custom = await output(["-g", "custom"])
+        guard let before, before == source() else { return .unknown }
+        return parse(active: active, custom: custom, source: before,
+                     batterySupportsLow: capabilities.battery, acSupportsLow: capabilities.ac)
+    }
+
+    private static func supportedProfiles() -> (battery: Bool?, ac: Bool?) {
+        // pmset checks this IOKit function independently for both profiles.
+        // The symbol is exported but is absent from public SDK headers.
+        typealias FeatureIsAvailable = @convention(c) (CFString, CFString) -> Bool
+        guard let kit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY | RTLD_LOCAL) else {
+            return (nil, nil)
+        }
+        defer { dlclose(kit) }
+        guard let symbol = dlsym(kit, "IOPMFeatureIsAvailable") else { return (nil, nil) }
+        let query = unsafeBitCast(symbol, to: FeatureIsAvailable.self)
+        let feature = "LowPowerMode" as CFString
+        return (query(feature, PowerModeSource.battery.rawValue as CFString),
+                query(feature, PowerModeSource.ac.rawValue as CFString))
     }
 
     private static func output(_ arguments: [String]) async -> String? {
@@ -61,16 +84,16 @@ enum SystemLowPowerMode {
         return String(data: result.stdout, encoding: .utf8)
     }
 
-    static func parse(active: String?, custom: String?, capabilities: String?,
-                      source: PowerModeSource) -> LowPowerModeSnapshot {
+    static func parse(active: String?, custom: String?, source: PowerModeSource,
+                      batterySupportsLow: Bool?, acSupportsLow: Bool?) -> LowPowerModeSnapshot {
         let profiles = custom?.split(whereSeparator: \.isNewline) ?? []
-        return LowPowerModeSnapshot(
-            source: source,
-            active: mode(in: active?.split(whereSeparator: \.isNewline) ?? []),
-            battery: profile(.battery, in: profiles),
-            ac: profile(.ac, in: profiles),
-            supportsLowOnActiveSource: capability(in: capabilities, source: source)
-        )
+        let battery = profile(.battery, in: profiles)
+        let ac = profile(.ac, in: profiles)
+        let selectedProfile = source == .ac ? ac : battery
+        let reportedActive = mode(in: active?.split(whereSeparator: \.isNewline) ?? [])
+        let confirmedActive = selectedProfile == nil || selectedProfile == reportedActive ? reportedActive : nil
+        return LowPowerModeSnapshot(source: source, active: confirmedActive, battery: battery, ac: ac,
+                                    batterySupportsLow: batterySupportsLow, acSupportsLow: acSupportsLow)
     }
 
     private static func profile(_ source: PowerModeSource, in lines: [Substring]) -> PowerProfileMode? {
@@ -99,22 +122,15 @@ enum SystemLowPowerMode {
         if let modern, let legacy, (modern == .low) != (legacy == .low) { return nil }
         return modern ?? legacy
     }
+}
 
-    private static func capability(in output: String?, source: PowerModeSource) -> Bool? {
-        guard let output else { return nil }
-        let lines = output.split(whereSeparator: \.isNewline).map { $0.split(whereSeparator: \.isWhitespace) }
-            .filter { !$0.isEmpty }
-        let header = "Capabilities for \(source.rawValue):".split(separator: " ")
-        guard lines.first == header, lines.count > 1, lines.dropFirst().allSatisfy({ $0.count == 1 }) else { return nil }
-        let lowModeRows = lines.dropFirst().filter { $0.first == "lowpowermode" }
-        guard lowModeRows.count <= 1 else { return nil }
-        return lowModeRows.count == 1
-    }
+enum LowPowerModeHelperAvailability: Equatable {
+    case available, unavailable, requiresUpdate
 }
 
 @MainActor
 protocol LowPowerModeHelping: AnyObject {
-    func probe() async -> Bool
+    func probe() async -> LowPowerModeHelperAvailability
     func setEnabled(_ enabled: Bool) async -> Bool
 }
 
@@ -128,42 +144,44 @@ final class LowPowerModeHelper: LowPowerModeHelping {
         self.registrationAvailable = registrationAvailable
     }
 
-    func probe() async -> Bool {
-        await send(.lowPowerModeCapability)
+    func probe() async -> LowPowerModeHelperAvailability {
+        do {
+            return try await send(.lowPowerModeCapability) == .ready ? .available : .unavailable
+        } catch HelperTransportFailure.unsupportedFeature {
+            return .requiresUpdate
+        } catch {
+            return .unavailable
+        }
     }
 
     func setEnabled(_ enabled: Bool) async -> Bool {
-        await send(.setLowPowerMode, enabled: enabled)
+        (try? await send(.setLowPowerMode, enabled: enabled)) == .ready
     }
 
-    private func send(_ command: HelperCommand, enabled: Bool? = nil) async -> Bool {
-        do {
-            try Task.checkCancellation()
-            guard registrationAvailable() else { return false }
-            if transport.daemonInstance == nil { try await transport.handshake() }
-            try Task.checkCancellation()
-            guard registrationAvailable() else { return false }
-            let reply = try await transport.request(.init(command: command, generation: UUID(), lowPowerModeEnabled: enabled))
-            return reply.status == .ready
-        } catch {
-            // An older helper can reply with empty data. Only this feature
-            // connection is invalidated. The sampler keeps its own connection.
-            return false
-        }
+    private func send(_ command: HelperCommand, enabled: Bool? = nil) async throws -> HelperReplyStatus {
+        try Task.checkCancellation()
+        guard registrationAvailable() else { return .unavailable }
+        if transport.daemonInstance == nil { try await transport.handshake() }
+        try Task.checkCancellation()
+        guard registrationAvailable() else { return .unavailable }
+        return try await transport.request(.init(command: command, generation: UUID(), lowPowerModeEnabled: enabled)).status
     }
 }
 
 @MainActor
 final class LowPowerModeModel: ObservableObject {
     enum Control: Equatable {
-        case checking, unknown, unsupported, helperRequired, ready
+        case checking, unknown, unsupported, helperRequired, helperUpdateRequired, ready
         case applying(Bool), failed(Bool)
+
+        var needsHelper: Bool { self == .helperRequired || self == .helperUpdateRequired }
     }
 
     struct Presentation: Equatable {
         var active: PowerProfileMode?
         var control: Control = .checking
         var showsSetup = false
+        var requestedEnabled: Bool?
 
         var canToggle: Bool { control == .ready && active != nil }
         var isApplying: Bool {
@@ -177,6 +195,8 @@ final class LowPowerModeModel: ObservableObject {
     private var helper: (any LowPowerModeHelping)?
     private var refreshTask: Task<Void, Never>?
     private var observation = UUID()
+    private var helperGeneration = UUID()
+    private var requestedEnabled: Bool?
     var onWriteFailed: () -> Void = {}
 
     init(read: @escaping @Sendable () async -> LowPowerModeSnapshot = SystemLowPowerMode.read) {
@@ -185,10 +205,12 @@ final class LowPowerModeModel: ObservableObject {
 
     func attachHelper(_ helper: any LowPowerModeHelping) {
         self.helper = helper
+        helperGeneration = UUID()
         systemDidChange()
     }
 
     func showHelperSetup() {
+        guard presentation.control.needsHelper else { return }
         update(active: presentation.active, showsSetup: true)
     }
 
@@ -213,18 +235,18 @@ final class LowPowerModeModel: ObservableObject {
             let snapshot = await read()
             guard let self, self.observation == observation else { return }
             self.update(active: snapshot.active)
-            if case .failed = self.presentation.control, !self.presentation.showsSetup {
+            if case .failed = self.presentation.control {
                 self.refreshTask = nil
                 return
             }
             let control = await self.control(for: snapshot)
             guard self.observation == observation else { return }
             self.refreshTask = nil
-            let needsSetup = self.presentation.showsSetup && control == .helperRequired
-            if case .failed = self.presentation.control {
-                self.update(active: snapshot.active, showsSetup: needsSetup)
+            if control == .ready, self.presentation.showsSetup, let intended = self.requestedEnabled {
+                self.update(active: snapshot.active, control: .failed(intended), showsSetup: false)
             } else {
-                self.update(active: snapshot.active, control: control, showsSetup: needsSetup)
+                self.update(active: snapshot.active, control: control,
+                            showsSetup: self.presentation.showsSetup && control.needsHelper)
             }
         }
         refreshTask = task
@@ -243,33 +265,57 @@ final class LowPowerModeModel: ObservableObject {
 
     private func apply(_ enabled: Bool) async {
         guard !presentation.isApplying else { return }
+        requestedEnabled = enabled
         invalidateRefresh()
         update(active: nil, control: .applying(enabled), showsSetup: false)
         let startingObservation = observation
+        let startingHelper = helperGeneration
         let before = await read()
         let canWrite = await control(for: before)
+        if discardReplacedHelper(startingHelper, active: nil) { return }
         guard startingObservation == observation, canWrite == .ready, let helper, !Task.isCancelled else {
             let unchanged = startingObservation == observation
-            let needsSetup = unchanged && canWrite == .helperRequired
-            update(active: unchanged ? before.active : nil, control: .failed(enabled), showsSetup: needsSetup)
+            let needsSetup = unchanged && canWrite.needsHelper
+            update(active: unchanged ? before.active : nil, control: needsSetup ? canWrite : .failed(enabled),
+                   showsSetup: needsSetup)
             onWriteFailed()
             if !unchanged { refresh() }
             return
         }
         let written = await helper.setEnabled(enabled)
-        let readbackObservation = observation
-        let after = await read()
+        var readbackObservation = observation
+        var after = await read()
+        if written && (readbackObservation != observation || !after.confirms(enabled)), !Task.isCancelled {
+            // A notification or mismatched profile can arrive during verification.
+            // Give the new state one more bounded read without repeating the write.
+            readbackObservation = observation
+            after = await read()
+        }
         let current = readbackObservation == observation
+        if discardReplacedHelper(startingHelper, active: current ? after.active : nil) { return }
         let confirmed = written && current && after.confirms(enabled) && !Task.isCancelled
+        if confirmed { requestedEnabled = nil }
         update(active: current ? after.active : nil, control: confirmed ? .ready : .failed(enabled))
         if !confirmed { onWriteFailed() }
         if !current { refresh() }
     }
 
+    private func discardReplacedHelper(_ startingHelper: UUID, active: PowerProfileMode?) -> Bool {
+        guard startingHelper != helperGeneration else { return false }
+        requestedEnabled = nil
+        update(active: active, control: .checking)
+        refresh()
+        return true
+    }
+
     private func control(for snapshot: LowPowerModeSnapshot) async -> Control {
-        if snapshot.supportsLowOnActiveSource == false { return .unsupported }
+        if snapshot.batterySupportsLow == false || snapshot.acSupportsLow == false { return .unsupported }
         guard snapshot.canWrite else { return .unknown }
-        return await helper?.probe() == true ? .ready : .helperRequired
+        switch await helper?.probe() {
+        case .available: return .ready
+        case .requiresUpdate: return .helperUpdateRequired
+        case .unavailable, nil: return .helperRequired
+        }
     }
 
     private func invalidateRefresh() {
@@ -280,7 +326,7 @@ final class LowPowerModeModel: ObservableObject {
 
     private func update(active: PowerProfileMode?, control: Control? = nil, showsSetup: Bool? = nil) {
         let next = Presentation(active: active, control: control ?? presentation.control,
-                                showsSetup: showsSetup ?? presentation.showsSetup)
+                                showsSetup: showsSetup ?? presentation.showsSetup, requestedEnabled: requestedEnabled)
         if next != presentation { presentation = next }
     }
 }

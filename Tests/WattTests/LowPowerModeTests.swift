@@ -157,14 +157,47 @@ final class LowPowerModeMutationTests: XCTestCase, @unchecked Sendable {
 
 @MainActor
 private final class FakeModeHelper: LowPowerModeHelping {
-    var available = true
+    var availability: LowPowerModeHelperAvailability = .available
     var succeeds = true
+    var gate: HelperModeWriteGate?
     private(set) var writes: [Bool] = []
 
-    func probe() async -> Bool { available }
+    func probe() async -> LowPowerModeHelperAvailability { availability }
     func setEnabled(_ enabled: Bool) async -> Bool {
         writes.append(enabled)
+        if let gate { await gate.hold() }
         return succeeds
+    }
+}
+
+private actor HelperModeWriteGate {
+    let started: XCTestExpectation
+    private var reply: CheckedContinuation<Void, Never>?
+
+    init(started: XCTestExpectation) { self.started = started }
+
+    func hold() async {
+        await withCheckedContinuation { continuation in
+            reply = continuation
+            started.fulfill()
+        }
+    }
+
+    func release() { reply?.resume(); reply = nil }
+}
+
+private actor InactiveProfileEdit {
+    private var battery = 1
+
+    func output(for arguments: [String]) -> String? {
+        switch arguments {
+        case ["-g"]:
+            battery = 0
+            return "powermode 1"
+        case ["-g", "custom"]:
+            return "Battery Power:\n powermode \(battery)\nAC Power:\n powermode 1"
+        default: return nil
+        }
     }
 }
 
@@ -175,7 +208,7 @@ private actor ModeReads {
 
     func next() -> LowPowerModeSnapshot {
         guard let next = samples.first else { return .unknown }
-        samples.removeFirst()
+        if samples.count > 1 { samples.removeFirst() }
         return next
     }
 }
@@ -209,31 +242,39 @@ private actor DelayedModeRead {
 @MainActor
 final class LowPowerModeTests: XCTestCase {
     private func snapshot(_ output: String?, source: PowerModeSource = .ac,
-                          battery: String = "0", ac: String = "0", capabilities: String = " lowpowermode") -> LowPowerModeSnapshot {
+                          battery: String = "0", ac: String = "0", batterySupportsLow: Bool? = true,
+                          acSupportsLow: Bool? = true) -> LowPowerModeSnapshot {
         SystemLowPowerMode.parse(active: output,
                                  custom: "Battery Power:\n powermode \(battery)\nAC Power:\n powermode \(ac)",
-                                 capabilities: "Capabilities for \(source.rawValue):\n\(capabilities)",
-                                 source: source)
+                                 source: source, batterySupportsLow: batterySupportsLow, acSupportsLow: acSupportsLow)
     }
 
-    func testStrictActiveModesAndCapabilityFromOnlyTheActiveSource() {
+    func testStrictActiveModesAndIndependentCapabilityForBothSources() {
         XCTAssertEqual(snapshot(" powermode 0").active, .automatic)
-        XCTAssertEqual(snapshot(" powermode 1").active, .low)
-        XCTAssertEqual(snapshot(" powermode 2").active, .high)
+        XCTAssertEqual(snapshot(" powermode 1", ac: "1").active, .low)
+        XCTAssertEqual(snapshot(" powermode 2", ac: "2").active, .high)
         XCTAssertEqual(snapshot(" lowpowermode 0").active, .automatic)
-        XCTAssertEqual(snapshot(" lowpowermode 1").active, .low)
-        XCTAssertEqual(snapshot(" powermode 2\n lowpowermode 0").active, .high)
+        XCTAssertEqual(snapshot(" lowpowermode 1", ac: "1").active, .low)
+        XCTAssertEqual(snapshot(" powermode 2\n lowpowermode 0", ac: "2").active, .high)
         for malformed in ["powermode 01", "powermode 3", "powermode", "lowpowermode 2", "powermode 1 extra",
                           "powermode 1\nlowpowermode 0", "powermode 1\npowermode 1", "muchlowpowermode 1"] {
             XCTAssertNil(snapshot(malformed).active, malformed)
         }
-        XCTAssertEqual(snapshot("powermode 0", capabilities: " displaysleep").supportsLowOnActiveSource, false)
-        XCTAssertNil(snapshot("powermode 0", capabilities: " lowpowermode 0").supportsLowOnActiveSource)
-        let wrongCapabilitySource = SystemLowPowerMode.parse(active: "powermode 0",
-            custom: "Battery Power:\n powermode 0\nAC Power:\n powermode 0",
-            capabilities: "Capabilities for AC Power:\n lowpowermode", source: .battery)
-        XCTAssertNil(wrongCapabilitySource.supportsLowOnActiveSource)
-        XCTAssertFalse(wrongCapabilitySource.canWrite)
+        let unsupportedBattery = snapshot("powermode 1", ac: "1", batterySupportsLow: false)
+        XCTAssertFalse(unsupportedBattery.canWrite)
+        XCTAssertEqual(unsupportedBattery.active, .low)
+        let unknownAC = snapshot("powermode 1", source: .battery, battery: "1", acSupportsLow: nil)
+        XCTAssertFalse(unknownAC.canWrite)
+        XCTAssertEqual(unknownAC.active, .low)
+    }
+
+    func testInactiveProfileEditIsReadAfterTheActiveMode() async {
+        let edit = InactiveProfileEdit()
+        let snapshot = await SystemLowPowerMode.read(source: { .ac }, output: { await edit.output(for: $0) },
+                                                     supportedProfiles: { (true, true) })
+        XCTAssertEqual(snapshot.active, .low)
+        XCTAssertEqual(snapshot.battery, .automatic)
+        XCTAssertFalse(snapshot.confirms(true))
     }
 
     func testReadbackRequiresBothPersistedProfilesAndActiveSource() {
@@ -249,7 +290,7 @@ final class LowPowerModeTests: XCTestCase {
         let off = snapshot("powermode 0")
         let partial = snapshot("powermode 1", battery: "0", ac: "1")
         let on = snapshot("powermode 1", source: .battery, battery: "1", ac: "1")
-        let reads = ModeReads([off, off, partial, partial, on])
+        let reads = ModeReads([off, off, partial, partial, partial, on])
         let model = LowPowerModeModel(read: { await reads.next() })
         let helper = FakeModeHelper()
         model.attachHelper(helper)
@@ -264,6 +305,34 @@ final class LowPowerModeTests: XCTestCase {
         XCTAssertEqual(model.presentation.active, .low)
     }
 
+    func testRetryKeepsTurnOnIntentThroughHelperSetupAfterPartialChange() async {
+        let off = snapshot("powermode 0")
+        let partial = snapshot("powermode 1", ac: "1")
+        let on = snapshot("powermode 1", battery: "1", ac: "1")
+        let reads = ModeReads([off, off, partial, partial, partial, partial, on])
+        let helper = FakeModeHelper()
+        helper.succeeds = false
+        let model = LowPowerModeModel(read: { await reads.next() })
+        model.attachHelper(helper)
+        await model.refresh()?.value
+        await model.toggle()
+        XCTAssertEqual(model.presentation.control, .failed(true))
+        helper.availability = .unavailable
+        await model.retry()
+        XCTAssertTrue(model.presentation.showsSetup)
+        XCTAssertEqual(model.presentation.active, .low)
+        XCTAssertEqual(model.presentation.requestedEnabled, true)
+        XCTAssertEqual(helper.writes, [true])
+        helper.availability = .available
+        helper.succeeds = true
+        model.systemDidChange()
+        await model.refresh()?.value
+        XCTAssertEqual(model.presentation.control, .failed(true))
+        await model.retry()
+        XCTAssertEqual(helper.writes, [true, true])
+        XCTAssertEqual(model.presentation.control, .ready)
+    }
+
     func testMissingAndDisabledHelpersDoNotMaskConfirmedActiveModeOrWrite() async {
         let on = snapshot("lowpowermode 1", source: .battery, battery: "1", ac: "1")
         let model = LowPowerModeModel(read: { on })
@@ -273,7 +342,7 @@ final class LowPowerModeTests: XCTestCase {
         model.showHelperSetup()
         XCTAssertTrue(model.presentation.showsSetup)
         let disabled = FakeModeHelper()
-        disabled.available = false
+        disabled.availability = .unavailable
         model.attachHelper(disabled)
         await model.refresh()?.value
         await model.toggle()
@@ -313,6 +382,76 @@ final class LowPowerModeTests: XCTestCase {
         XCTAssertTrue(panel.components.isEmpty)
         XCTAssertEqual(panel.accessibilityRows.last?.spokenValue, "Unavailable, Helper not installed")
         XCTAssertTrue(panel.accessibilityRows.contains { $0.label == "Charger input" && $0.value == "65.0 W" })
+    }
+
+    func testSameSourceContradictionClearsNativeCheckmarkAndPanelAccessibility() async throws {
+        let contradiction = snapshot("powermode 1", battery: "1", ac: "0")
+        XCTAssertNil(contradiction.active)
+        XCTAssertFalse(contradiction.canWrite)
+        let model = LowPowerModeModel(read: { contradiction })
+        model.attachHelper(FakeModeHelper())
+        await model.refresh()?.value
+        let router = AppRouter()
+        router.lowPowerMode = model
+        let menu = StatusItemContextMenu.makeMenu(router: router, preferences: PreferencesStore(storage: InMemoryStorage()))
+        defer { StatusItemContextMenu.endPresentation(menu) }
+        let first = try XCTUnwrap(menu.items.first)
+        XCTAssertEqual(first.title, "Status unavailable")
+        XCTAssertEqual(first.state, .off)
+        XCTAssertFalse(first.isEnabled)
+        let panel = StatusPanelView(reading: .unavailable, lowPowerMode: model.presentation, onSettings: {}, onQuit: {})
+        XCTAssertFalse(panel.panelAccessibilitySummary.contains("Low Power Mode on"))
+    }
+
+    func testReplacementHelperCannotInheritReadinessFromAnOldWrite() async {
+        let started = expectation(description: "Original helper started the write")
+        let old = FakeModeHelper()
+        let gate = HelperModeWriteGate(started: started)
+        old.gate = gate
+        let before = snapshot("powermode 0")
+        let on = snapshot("powermode 1", battery: "1", ac: "1")
+        let reads = ModeReads([before, before, on, on])
+        let model = LowPowerModeModel(read: { await reads.next() })
+        model.attachHelper(old)
+        await model.refresh()?.value
+        let write = Task { await model.toggle() }
+        await fulfillment(of: [started], timeout: 2)
+        let replacement = FakeModeHelper()
+        replacement.availability = .unavailable
+        model.attachHelper(replacement)
+        await gate.release()
+        await write.value
+        await model.refresh()?.value
+        XCTAssertEqual(model.presentation.control, .helperRequired)
+        XCTAssertFalse(model.presentation.canToggle)
+        XCTAssertEqual(replacement.writes, [])
+    }
+
+    func testAnsweringLegacyHelperGetsAnExplicitUpdateRoute() async throws {
+        let on = snapshot("powermode 1", battery: "1", ac: "1")
+        let model = LowPowerModeModel(read: { on })
+        let legacy = FakeModeHelper()
+        legacy.availability = .requiresUpdate
+        model.attachHelper(legacy)
+        await model.refresh()?.value
+        XCTAssertEqual(model.presentation.control, .helperUpdateRequired)
+        let router = AppRouter()
+        router.lowPowerMode = model
+        let menu = StatusItemContextMenu.makeMenu(router: router, preferences: PreferencesStore(storage: InMemoryStorage()))
+        defer { StatusItemContextMenu.endPresentation(menu) }
+        let update = try XCTUnwrap(menu.items.first { $0.title == "Update Helper…" })
+        XCTAssertFalse(update.isHidden)
+        XCTAssertEqual(menu.items.first?.state, .on)
+        XCTAssertEqual(menu.items.first?.isEnabled, false)
+        var opened = false
+        router.present = { destination in if case .statusPanel = destination { opened = true } }
+        _ = NSApplication.shared.sendAction(try XCTUnwrap(update.action), to: update.target, from: update)
+        XCTAssertTrue(opened && model.presentation.showsSetup)
+        let current = FakeModeHelper()
+        model.attachHelper(current)
+        await model.refresh()?.value
+        XCTAssertTrue(model.presentation.canToggle)
+        XCTAssertFalse(model.presentation.showsSetup)
     }
 
     func testExternalSourceSwitchDiscardsDelayedOldReply() async {

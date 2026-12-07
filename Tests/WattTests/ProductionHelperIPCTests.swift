@@ -257,7 +257,7 @@ final class ProductionHelperIPCTests: XCTestCase {
         let arrived = await fixture.waitForSample()
         XCTAssertTrue(arrived)
         let available = await feature.probe()
-        XCTAssertFalse(available)
+        XCTAssertEqual(available, .requiresUpdate)
         XCTAssertNil(isolated.daemonInstance)
         XCTAssertTrue(legacy.isResponding)
         fixture.releaseSample()

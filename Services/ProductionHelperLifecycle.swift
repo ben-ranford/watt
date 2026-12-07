@@ -373,7 +373,7 @@ enum HelperProcessInventory {
             guard let path = terminatedUTF8(bytes) else { return false }
             if path == helperPath || path == "/usr/bin/powermetrics" { return false }
         }
-        return true
+        return MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helperPath)
     }
 }
 
