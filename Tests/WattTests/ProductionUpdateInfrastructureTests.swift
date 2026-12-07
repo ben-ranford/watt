@@ -133,6 +133,40 @@ final class LaunchPathRegressionTests: XCTestCase {
         XCTAssertEqual(presented, ["\(home)/Downloads/Watt.app"])
         XCTAssertTrue(DirectoryOpenTrace.paths.isEmpty)
     }
+
+    /// A feed is present, but `/tmp` is not a folder the updater will replace.
+    /// A missing feed from the same kind of folder is still "not configured".
+    @MainActor
+    func testConfiguredFeedInARefusedFolderDoesNotComposeAnUpdater() throws {
+        let root = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let configured = try updateBundle(in: root, name: "Configured.app", includeKey: true)
+        XCTAssertFalse(UpdateInstallLocation.isSupported(configured.bundleURL))
+        XCTAssertThrowsError(try ProductionUpdateComposition.configured(bundle: configured)) { error in
+            XCTAssertEqual(error as? ServiceFailure, .untrustedIdentity)
+        }
+        let missing = try updateBundle(in: root, name: "Missing.app", includeKey: false)
+        XCTAssertThrowsError(try ProductionUpdateComposition.configured(bundle: missing)) { error in
+            XCTAssertEqual(error as? ServiceFailure, .invalidData)
+        }
+    }
+
+    private func updateBundle(in root: URL, name: String, includeKey: Bool) throws -> Bundle {
+        let app = root.appendingPathComponent(name, isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        let programs = contents.appendingPathComponent("MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
+        try Data().write(to: programs.appendingPathComponent("Watt"))
+        var plist: [String: Any] = [
+            "CFBundleIdentifier": "test.watt", "CFBundleVersion": "2", "CFBundleExecutable": "Watt",
+            "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "13.0",
+            "WATTUpdateManifestURL": "https://example.invalid/release.json",
+            "WATTUpdateArtifactURL": "https://example.invalid/release.tar",
+        ]
+        if includeKey { plist["WATTUpdatePublicKey"] = Data(repeating: 7, count: 32).base64EncodedString() }
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        return try XCTUnwrap(Bundle(url: app))
+    }
 }
 
 final class BoundedUSTARTests: XCTestCase {
