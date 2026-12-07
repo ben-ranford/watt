@@ -179,27 +179,41 @@ struct StatusPanelModel {
         return [reading.batteryPercentage.map { "\($0)%" }, reading.detail].compactMap { $0 }.joined(separator: " · ")
     }
     var chargerSubtitle: String? {
-        guard hasReading, reading.capabilities.charger != .disconnected else { return nil }
+        guard hasReading || hasVerifiedChargerIdentity, reading.capabilities.charger != .disconnected else { return nil }
         // Fixture launches pass a description. A system reading carries its own.
         if let chargerDescription {
             return available(reading.capabilities.charger) ? chargerDescription : nil
         }
-        let adapter = reading.adapterSubtitle
-        guard let connector = chargerConnector?.rawValue else { return adapter }
-        if reading.adapterSerial != nil, let watts = reading.adapterRatedWatts {
+        let connector = chargerConnector?.rawValue
+        if let connector, chargerSerial != nil, let watts = reading.adapterRatedWatts {
             return "\(watts) W Apple · \(connector)"
         }
-        if reading.adapterName == "\(connector) charger" { return adapter }
-        return [adapter, connector].compactMap { $0 }.joined(separator: " · ")
+        if let connector, reading.adapterName == "\(connector) charger" {
+            return reading.adapterSubtitle
+        }
+        // These generic names are aliases for adapter descriptions such as
+        // "pd charger". Only the observed Mac port may identify the connection.
+        let adapter: String?
+        switch reading.adapterName {
+        case "USB-C charger", "MagSafe charger":
+            adapter = PowerSourceCopy.chargerSubtitle(ratedWatts: reading.adapterRatedWatts, name: nil)
+        default:
+            adapter = reading.adapterSubtitle
+        }
+        let parts = [adapter, connector].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    private var hasVerifiedChargerIdentity: Bool {
+        (reading.chargerConnector != nil || reading.adapterSerial != nil)
+            && reading.capabilities.charger != .disconnected && reading.hasCurrentObservation
     }
     var chargerConnector: ChargerConnector? {
-        guard hasReading, reading.capabilities.charger != .disconnected else { return nil }
-        return reading.chargerConnector
+        hasVerifiedChargerIdentity ? reading.chargerConnector : nil
     }
     var chargerSerial: String? {
-        guard hasReading, reading.capabilities.charger != .disconnected else { return nil }
-        return reading.adapterSerial
+        hasVerifiedChargerIdentity ? reading.adapterSerial : nil
     }
+    var showsPowerRows: Bool { !isDesktop && (!hasNoReading || hasVerifiedChargerIdentity) }
     var chargerAccessibilityRow: StatusPanelAccessibilityRow {
         StatusPanelAccessibilityRow(label: "Charger input", value: charger, subtitle: chargerSubtitle, serial: chargerSerial)
     }
@@ -250,12 +264,14 @@ struct StatusPanelModel {
 
     var accessibilityRows: [StatusPanelAccessibilityRow] {
         var rows: [StatusPanelAccessibilityRow] = []
-        if !isDesktop {
-            rows += [
-                chargerAccessibilityRow,
-                StatusPanelAccessibilityRow(label: "System draw", value: system),
-                StatusPanelAccessibilityRow(label: "Battery", value: battery)
-            ]
+        if showsPowerRows {
+            rows.append(chargerAccessibilityRow)
+            if !hasNoReading {
+                rows += [
+                    StatusPanelAccessibilityRow(label: "System draw", value: system),
+                    StatusPanelAccessibilityRow(label: "Battery", value: battery)
+                ]
+            }
         }
         if showsComponentSection {
             if !components.isEmpty {
@@ -421,11 +437,14 @@ struct StatusPanelView: View {
                             .accessibilityIdentifier("J8.1.retry")
                     }
                     .wattFade(.state, when: model.hasNoReading, enabled: motionEnabled)
-                } else if !model.isDesktop {
+                }
+                if model.showsPowerRows {
                     Section {
                         row(model.chargerAccessibilityRow, number: model.chargerNumber, connector: model.chargerConnector)
-                        row("System draw", value: model.system, number: model.systemNumber)
-                        row("Battery", value: model.battery, number: model.batteryNumber)
+                        if !model.hasNoReading {
+                            row("System draw", value: model.system, number: model.systemNumber)
+                            row("Battery", value: model.battery, number: model.batteryNumber)
+                        }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Power")

@@ -206,10 +206,13 @@ struct PowerReading: Equatable, Sendable {
         return .fresh
     }
 
-    /// Availability is evidence, not a presentation mode or a cached numeric payload.
+    /// A current observation can include metadata while measurements are unavailable.
+    var hasCurrentObservation: Bool {
+        source != .unavailable && freshness == .fresh && (try? validate()) != nil
+    }
+
     var hasCurrentSample: Bool {
-        mode != .noReading && source != .unavailable && freshness == .fresh
-            && (try? validate()) != nil
+        mode != .noReading && hasCurrentObservation
     }
 
     // A disconnected charger falls back to battery delta, never a fabricated zero input.
@@ -234,6 +237,7 @@ struct PowerReading: Equatable, Sendable {
         var capabilities = capabilities
         capabilities.components = pair == nil ? .unknown : .available
         let componentOnly = mode == .noReading && pair != nil
+        let carriesChargerIdentity = !componentOnly || hasCurrentObservation
         return PowerReading(mode: componentOnly ? .perComponent : mode, watts: watts,
             batteryPercentage: batteryPercentage, detail: detail, components: pair?.components ?? [],
             timestamp: componentOnly ? pair!.startedAt : timestamp, batteryState: batteryState,
@@ -241,8 +245,8 @@ struct PowerReading: Equatable, Sendable {
             source: componentOnly ? .helper : source, chargerWatts: chargerWatts, systemWatts: systemWatts,
             chargingHoldReason: chargingHoldReason, chargerThreshold: chargerThreshold, componentEstimate: pair,
             adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
-            adapterSerial: componentOnly ? nil : adapterSerial,
-            chargerConnector: componentOnly ? nil : chargerConnector)
+            adapterSerial: carriesChargerIdentity ? adapterSerial : nil,
+            chargerConnector: carriesChargerIdentity ? chargerConnector : nil)
     }
 
     static let unavailable = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,

@@ -108,7 +108,7 @@ enum SystemPowerSourceParser {
             source: .system, chargerWatts: hasChargerInput ? chargerWatts : nil,
             systemWatts: systemWatts,
             adapterRatedWatts: identity.watts, adapterName: identity.name,
-            adapterSerial: canIdentifyCharger ? adapterSerial(in: snapshot) : nil,
+            adapterSerial: canIdentifyCharger ? adapterSerial(in: snapshot, displayedRating: identity.watts) : nil,
             chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil)
         try reading.validate()
         return reading
@@ -146,7 +146,7 @@ enum SystemPowerSourceParser {
         return (watts, name)
     }
 
-    private static func adapterSerial(in snapshot: SystemPowerSourceSnapshot) -> String? {
+    private static func adapterSerial(in snapshot: SystemPowerSourceSnapshot, displayedRating: Int?) -> String? {
         let batteryDetails = measurement(snapshot.batteryProperties?["AdapterDetails"])
         let selected: [String: Any]?
         let other: [String: Any]?
@@ -161,11 +161,27 @@ enum SystemPowerSourceParser {
         // record or temporarily disagree with the live battery record during a swap.
         guard let selected, isAppleManufacturer(selected["Manufacturer"]),
               let serial = serial(in: selected) else { return nil }
+        let selectedRating = ratedWatts(selected[kIOPSPowerAdapterWattsKey])
+        guard !conflicts(selectedRating, displayedRating) else { return nil }
         if let other {
             if let manufacturer = other["Manufacturer"], !isAppleManufacturer(manufacturer) { return nil }
             if hasSerialField(other), Self.serial(in: other) != serial { return nil }
+            if conflicts(selectedRating, ratedWatts(other[kIOPSPowerAdapterWattsKey])) { return nil }
+            if conflicts(positiveInteger(selected[kIOPSPowerAdapterIDKey]), positiveInteger(other[kIOPSPowerAdapterIDKey])) {
+                return nil
+            }
+            for key in ["Name", "Description"] {
+                let first = (selected[key] as? String).flatMap(PowerSourceCopy.normalizedAdapterName)?.lowercased()
+                let second = (other[key] as? String).flatMap(PowerSourceCopy.normalizedAdapterName)?.lowercased()
+                if conflicts(first, second) { return nil }
+            }
         }
         return serial
+    }
+
+    private static func conflicts<T: Equatable>(_ first: T?, _ second: T?) -> Bool {
+        guard let first, let second else { return false }
+        return first != second
     }
 
     private static func hasSerialField(_ details: [String: Any]) -> Bool {
@@ -190,10 +206,13 @@ enum SystemPowerSourceParser {
         }
         // IOPSKeys.h documents SerialNumber as the integer adapter serial.
         // Use it only when the same record has no SerialString.
-        guard let number = details[kIOPSPowerAdapterSerialNumberKey] as? NSNumber,
-              CFGetTypeID(number) != CFBooleanGetTypeID(),
+        return positiveInteger(details[kIOPSPowerAdapterSerialNumberKey]).map { String($0) }
+    }
+
+    private static func positiveInteger(_ value: Any?) -> UInt64? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
               let value = UInt64(number.stringValue), value > 0 else { return nil }
-        return String(value)
+        return value
     }
 
     private static func chargerConnector(in inputs: [SystemChargerInput]) -> ChargerConnector? {

@@ -22,7 +22,7 @@ final class StatusPanelVoiceOverSummaryTests: XCTestCase {
     func testChargerRowOmitsMissingIdentityAndSpellsOutUnavailableMeasuredPower() {
         let noIdentity = chargerPanel(connector: nil, serial: nil)
         XCTAssertNil(noIdentity.chargerConnector)
-        XCTAssertEqual(noIdentity.chargerAccessibilityRow.spokenValue, "65.0 W, 96 W USB-C charger")
+        XCTAssertEqual(noIdentity.chargerAccessibilityRow.spokenValue, "65.0 W, 96 W charger")
         let noSerial = chargerPanel(connector: .usbC, serial: nil)
         XCTAssertEqual(noSerial.chargerSubtitle, "96 W USB-C charger")
         XCTAssertEqual(noSerial.chargerConnector, .usbC)
@@ -31,7 +31,7 @@ final class StatusPanelVoiceOverSummaryTests: XCTestCase {
                        "Unavailable, 96 W Apple · MagSafe, Serial Fixture-VoiceOver")
         let noRating = chargerPanel(rating: nil)
         XCTAssertEqual(noRating.chargerAccessibilityRow.spokenValue,
-                       "65.0 W, USB-C charger · MagSafe, Serial Fixture-VoiceOver")
+                       "65.0 W, MagSafe, Serial Fixture-VoiceOver")
     }
 
     func testChargerRowOmitsCachedIdentityAfterDisconnectOrExpiry() {
