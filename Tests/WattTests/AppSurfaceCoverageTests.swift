@@ -211,7 +211,14 @@ final class AppSurfaceCoverageTests: XCTestCase {
     }
 
     private func pump(_ seconds: TimeInterval = 0.05) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+        // Preference changes schedule the status button on the next main turn,
+        // and that turn schedules the AppKit write. Drain both before asserting.
+        let turns = max(2, Int((seconds / 0.05).rounded(.up)))
+        for _ in 0..<turns {
+            let done = expectation(description: "main queue")
+            DispatchQueue.main.async { done.fulfill() }
+            wait(for: [done], timeout: 1)
+        }
     }
 
     private func statusButton(withTooltip tooltip: String) -> NSStatusBarButton? {
