@@ -21,6 +21,8 @@ final class J64InsufficientChargerTests: XCTestCase {
         XCTAssertEqual(model.chargerSubtitle, "67 W USB-C charger")
         XCTAssertEqual([model.charger, model.system, model.battery], ["65.0 W", "78.0 W", "−13.0 W"])
         XCTAssertEqual(model.accessibilitySummary, "Charger can’t keep up, −13.0 W, " + Self.message)
+        XCTAssertEqual(model.accessibilityRows.map(\.label), ["Charger input", "System draw", "Battery"])
+        XCTAssertEqual(model.accessibilityRows.first?.spokenValue, "65.0 W, 67 W USB-C charger")
         XCTAssertFalse(model.showsComponents)
         XCTAssertFalse(model.componentsOff)
         XCTAssertNil(model.panelHeight)
@@ -196,7 +198,7 @@ final class J64InsufficientChargerTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
         for token in ["Form {", ".formStyle(.grouped)", "LabeledContent", "if model.showsComponents",
                       "Label(model.title, systemImage: InsufficientChargerPresentation.symbol)",
-                      "row(\"Charger input\"", "row(\"System draw\"", "row(\"Battery\"",
+                      "row(\"System draw\"", "row(\"Battery\"",
                       "Button(\"Settings…\", action: onSettings)", "Button(\"Quit Watt?\", action: onQuit)",
                       ".buttonStyle(.borderless)"] {
             XCTAssertTrue(source.contains(token), token)
