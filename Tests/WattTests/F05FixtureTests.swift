@@ -164,12 +164,15 @@ final class F05FixtureTests: XCTestCase {
 
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
-        for semantic in [".accessibilityLabel(model.summaryLabel)",
-                         "Button(\"Settings…\", action: onSettings)", "action: onQuit)"] {
+        for semantic in ["Button(\"Settings…\", action: onSettings)", "action: onQuit)"] {
             XCTAssertTrue(source.contains(semantic), semantic)
         }
-        XCTAssertNotNil(source.range(of: #"\.accessibilityValue\([^\n]*\bmodel\.voiceOverSummary\b[^\n]*\)"#,
-                                     options: .regularExpression))
+        let summaryElement = #"\.accessibilityLabel\(model\.summaryLabel\)\s+\.accessibilityValue\((?:model\.voiceOverSummary|panelAccessibilitySummary)\)"#
+        XCTAssertNotNil(source.range(of: summaryElement, options: .regularExpression))
+        if source.contains(".accessibilityValue(panelAccessibilitySummary)") {
+            let composedSummary = #"var panelAccessibilitySummary: String\s*\{[^}]*\bmodel\.voiceOverSummary\b"#
+            XCTAssertNotNil(source.range(of: composedSummary, options: .regularExpression))
+        }
         let singleRowElement = #"\.accessibilityElement\(children: \.ignore\)\s+\.accessibilityLabel\(content\.label\)\s+\.accessibilityValue\(content\.spokenValue\)"#
         XCTAssertNotNil(source.range(of: singleRowElement, options: .regularExpression))
     }
