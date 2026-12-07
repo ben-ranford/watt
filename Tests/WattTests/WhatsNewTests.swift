@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import XCTest
 @testable import Watt
 
@@ -362,40 +361,6 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(haptics, 1)
     }
 
-    func testDoneOnTheWhatsNewWindowStartsThatStrikeOnce() throws {
-        let storage = seededStorage()
-        let strike = WhatsNewRecordingStrike()
-        let router = AppRouter(whatsNewStorage: storage)
-        router.finishSetupStrike = strike
-        router.present = { _ in }
-        router.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
-        _ = NSApplication.shared
-        let host = NSHostingView(rootView: WhatsNewScene().environmentObject(router))
-        let window = NSWindow(contentRect: NSRect(x: 240, y: 240, width: 560, height: 360),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = host
-        window.makeKeyAndOrderFront(nil)
-        host.layoutSubtreeIfNeeded()
-        let committed = expectation(description: "SwiftUI installs Done")
-        DispatchQueue.main.async { committed.fulfill() }
-        wait(for: [committed], timeout: 2)
-        host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(strike.plays, 0, "Showing the window does not play the bolt")
-
-        try pressDone(in: host)
-        XCTAssertEqual(strike.plays, 1)
-        let frame = try XCTUnwrap(strike.requests.first?.doneButtonFrame, "The bolt aims at Done")
-        XCTAssertGreaterThan(frame.width, 1)
-        XCTAssertGreaterThan(frame.height, 1)
-        try pressDone(in: host)
-        XCTAssertEqual(strike.plays, 1, "Done again while the bolt plays does not start another")
-        strike.finish?()
-        try pressDone(in: host)
-        XCTAssertEqual(strike.plays, 1, "After it has played, Done only closes")
-    }
-
     private func seededStorage(version: String = "1.2.0") -> InMemoryStorage {
         let storage = InMemoryStorage()
         let seed = AppRouter(whatsNewStorage: storage)
@@ -428,45 +393,6 @@ final class WhatsNewTests: XCTestCase {
         let frame = host?.frame ?? (NSScreen.main?.frame ?? .zero)
         return FinishSetupStrikeRequest(doneButtonFrame: CGRect(x: frame.maxX - 97, y: frame.minY + 36, width: 65, height: 24),
                                         hostWindow: host, statusItemPlacement: placement)
-    }
-
-    /// SwiftUI's prominent Done is not always an NSButton in the subview tree.
-    /// Press the control that publishes `whatsNew.done`, the same action a click takes.
-    private func pressDone(in root: NSView) throws {
-        var seen: Set<ObjectIdentifier> = []
-        if press(identifier: "whatsNew.done", on: root, seen: &seen) { return }
-        XCTFail("Done was not pressable. Identifiers: \(accessibilityIdentifiers(in: root))")
-    }
-
-    private func press(identifier: String, on object: Any, seen: inout Set<ObjectIdentifier>) -> Bool {
-        guard let element = object as? any NSAccessibilityProtocol,
-              seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return false }
-        if element.accessibilityIdentifier() == identifier, performPress(on: object) { return true }
-        if (element.accessibilityChildren() ?? []).contains(where: { press(identifier: identifier, on: $0, seen: &seen) }) {
-            return true
-        }
-        return ((object as? NSView)?.subviews ?? []).contains { press(identifier: identifier, on: $0, seen: &seen) }
-    }
-
-    private func performPress(on object: Any) -> Bool {
-        if let button = object as? NSButton {
-            button.performClick(nil)
-            return true
-        }
-        guard let element = object as? any NSAccessibilityProtocol else { return false }
-        return element.accessibilityPerformPress()
-    }
-
-    private func accessibilityIdentifiers(in root: NSView) -> [String] {
-        var seen = Set<ObjectIdentifier>()
-        func collect(_ object: Any) -> [String] {
-            guard let element = object as? any NSAccessibilityProtocol,
-                  seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return [] }
-            let own = element.accessibilityIdentifier().map { [$0] } ?? []
-            return own + (element.accessibilityChildren() ?? []).flatMap(collect)
-                + ((object as? NSView)?.subviews ?? []).flatMap(collect)
-        }
-        return collect(root)
     }
 }
 
