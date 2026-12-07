@@ -174,6 +174,7 @@ struct SettingsRootView: View {
         }
     }
 
+    @ViewBuilder
     private var standardSettings: some View {
         let intent = router.uninstallIntent
         let showsRemovedExcerpt = (removalExcerpt || removedExcerpt) && router.settingsHelperSetup.wasRemoved
