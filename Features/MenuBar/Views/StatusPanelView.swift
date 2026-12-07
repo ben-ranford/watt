@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -183,7 +184,24 @@ struct StatusPanelModel {
         if let chargerDescription {
             return available(reading.capabilities.charger) ? chargerDescription : nil
         }
-        return reading.adapterSubtitle
+        let adapter = reading.adapterSubtitle
+        guard let connector = chargerConnector?.rawValue else { return adapter }
+        if reading.adapterSerial != nil, let watts = reading.adapterRatedWatts {
+            return "\(watts) W Apple · \(connector)"
+        }
+        if reading.adapterName == "\(connector) charger" { return adapter }
+        return [adapter, connector].compactMap { $0 }.joined(separator: " · ")
+    }
+    var chargerConnector: ChargerConnector? {
+        guard hasReading, reading.capabilities.charger != .disconnected else { return nil }
+        return reading.chargerConnector
+    }
+    var chargerSerial: String? {
+        guard hasReading, reading.capabilities.charger != .disconnected else { return nil }
+        return reading.adapterSerial
+    }
+    var chargerAccessibilityRow: StatusPanelAccessibilityRow {
+        StatusPanelAccessibilityRow(label: "Charger input", value: charger, subtitle: chargerSubtitle, serial: chargerSerial)
     }
     var title: String {
         if hasNoReading { return NoReadingPresentation.title }
@@ -234,7 +252,7 @@ struct StatusPanelModel {
         var rows: [StatusPanelAccessibilityRow] = []
         if !isDesktop {
             rows += [
-                StatusPanelAccessibilityRow(label: "Charger input", value: charger, subtitle: chargerSubtitle),
+                chargerAccessibilityRow,
                 StatusPanelAccessibilityRow(label: "System draw", value: system),
                 StatusPanelAccessibilityRow(label: "Battery", value: battery)
             ]
@@ -276,15 +294,19 @@ struct StatusPanelAccessibilityRow: Equatable {
     let label: String
     let value: String
     let subtitle: String?
+    let serial: String?
 
-    init(label: String, value: String, subtitle: String? = nil) {
+    init(label: String, value: String, subtitle: String? = nil, serial: String? = nil) {
         self.label = label
         self.value = value
         self.subtitle = subtitle
+        self.serial = serial
     }
 
+    var serialLine: String? { serial.map { "Serial \($0)" } }
+
     var spokenValue: String {
-        [value == "—" ? "Unavailable" : value, subtitle]
+        [value == "—" ? "Unavailable" : value, subtitle, serialLine]
             .compactMap { $0 }
             .joined(separator: ", ")
     }
@@ -401,7 +423,7 @@ struct StatusPanelView: View {
                     .wattFade(.state, when: model.hasNoReading, enabled: motionEnabled)
                 } else if !model.isDesktop {
                     Section {
-                        row("Charger input", value: model.charger, number: model.chargerNumber, subtitle: model.chargerSubtitle)
+                        row(model.chargerAccessibilityRow, number: model.chargerNumber, connector: model.chargerConnector)
                         row("System draw", value: model.system, number: model.systemNumber)
                         row("Battery", value: model.battery, number: model.batteryNumber)
                     }
@@ -496,20 +518,86 @@ struct StatusPanelView: View {
     }
 
     private func row(_ label: String, value: String, number: Double? = nil, subtitle: String? = nil) -> some View {
+        row(StatusPanelAccessibilityRow(label: label, value: value, subtitle: subtitle), number: number)
+    }
+
+    private func row(_ content: StatusPanelAccessibilityRow, number: Double?,
+                     connector: ChargerConnector? = nil) -> some View {
         LabeledContent {
-            Text(value).foregroundStyle(.secondary).monospacedDigit()
-                .wattTextMotion(displayed: value, number: number, enabled: motionEnabled)
+            Text(content.value).foregroundStyle(.secondary).monospacedDigit()
+                .wattTextMotion(displayed: content.value, number: number, enabled: motionEnabled)
         } label: {
             VStack(alignment: .leading, spacing: WattSpacing.xxs) {
-                Text(label)
-                if let subtitle {
-                    Text(subtitle).font(WattTypography.subheadline).foregroundStyle(.secondary)
+                Text(content.label)
+                if let subtitle = content.subtitle {
+                    Group {
+                        if let connector {
+                            HStack(spacing: WattSpacing.xxs) {
+                                ChargerConnectorIcon(connector: connector)
+                                Text(subtitle)
+                            }
+                        } else {
+                            Text(subtitle)
+                        }
+                    }
+                    .font(WattTypography.subheadline)
+                    .foregroundStyle(.secondary)
                 }
+                if let serial = content.serialLine {
+                    Text(serial)
+                        .font(WattTypography.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .alignmentGuide(.firstTextBaseline) { dimensions in
+                let first = dimensions[.firstTextBaseline]
+                guard connector != nil || content.serial != nil else { return first }
+                return (first + dimensions[.lastTextBaseline]) / 2
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(StatusPanelAccessibilityRow(label: label, value: value, subtitle: subtitle).spokenValue)
+        .accessibilityLabel(content.label)
+        .accessibilityValue(content.spokenValue)
+    }
+}
+
+private struct ChargerConnectorIcon: View {
+    let connector: ChargerConnector
+
+    private static let usbCPlug = asset("usb-c-plug")
+    private static let usbCTail = asset("usb-c-tail")
+    private static let magSafeHead = asset("magsafe-head")
+    private static let magSafeTail = asset("magsafe-tail")
+
+    var body: some View {
+        ZStack {
+            switch connector {
+            case .usbC:
+                layer(Self.usbCTail, y: 3.75)
+                layer(Self.usbCPlug, y: -1.625)
+            case .magSafe:
+                layer(Self.magSafeTail, y: 2.25)
+                layer(Self.magSafeHead, y: -1.75)
+            }
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
+    }
+
+    private func layer(_ image: NSImage?, y: CGFloat) -> some View {
+        image.map { Image(nsImage: $0).renderingMode(.template).offset(y: y) }
+    }
+
+    private static func asset(_ name: String) -> NSImage? {
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        return bundle.url(forResource: name, withExtension: "svg", subdirectory: "ChargerConnectors")
+            .flatMap(NSImage.init(contentsOf:))
     }
 }
 

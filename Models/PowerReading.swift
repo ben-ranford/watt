@@ -71,6 +71,11 @@ struct ComponentEstimatePair: Equatable, Sendable {
     }
 }
 
+enum ChargerConnector: String, Sendable {
+    case usbC = "USB-C"
+    case magSafe = "MagSafe"
+}
+
 struct PowerReading: Equatable, Sendable {
     let mode: PowerMode
     let watts: Double?
@@ -91,6 +96,10 @@ struct PowerReading: Equatable, Sendable {
     let adapterRatedWatts: Int?
     /// Short adapter name. The panel combines this with the rated wattage.
     let adapterName: String?
+    /// Serial from one current Apple adapter record.
+    let adapterSerial: String?
+    /// Physical power-input port on the Mac.
+    let chargerConnector: ChargerConnector?
 
     init(mode: PowerMode, watts: Double?, batteryPercentage: Int? = nil,
          detail: String? = nil, components: [PowerComponent] = [],
@@ -100,7 +109,8 @@ struct PowerReading: Equatable, Sendable {
          chargingHoldReason: BatteryChargingHoldReason? = nil,
          chargerThreshold: ChargerThresholdProvenance? = nil,
          componentEstimate: ComponentEstimatePair? = nil,
-         adapterRatedWatts: Int? = nil, adapterName: String? = nil) {
+         adapterRatedWatts: Int? = nil, adapterName: String? = nil,
+         adapterSerial: String? = nil, chargerConnector: ChargerConnector? = nil) {
         self.mode = mode
         self.watts = watts
         self.batteryPercentage = batteryPercentage
@@ -118,6 +128,8 @@ struct PowerReading: Equatable, Sendable {
         self.componentEstimate = componentEstimate
         self.adapterRatedWatts = adapterRatedWatts
         self.adapterName = adapterName
+        self.adapterSerial = adapterSerial
+        self.chargerConnector = chargerConnector
     }
 
     /// Rated wattage and name for the charger row. Nil when the hardware did not report either.
@@ -228,7 +240,9 @@ struct PowerReading: Equatable, Sendable {
             capabilities: capabilities, freshness: componentOnly ? .fresh : freshness,
             source: componentOnly ? .helper : source, chargerWatts: chargerWatts, systemWatts: systemWatts,
             chargingHoldReason: chargingHoldReason, chargerThreshold: chargerThreshold, componentEstimate: pair,
-            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName)
+            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
+            adapterSerial: componentOnly ? nil : adapterSerial,
+            chargerConnector: componentOnly ? nil : chargerConnector)
     }
 
     static let unavailable = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,
