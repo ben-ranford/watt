@@ -56,8 +56,9 @@ struct PlatinumPushButtonStyle: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: PlatinumMetrics.buttonRadius).strokeBorder(tokens.color(border), lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: PlatinumMetrics.buttonRadius))
         if prominent {
+            // 3 pt ring plus 4 pt padding around the 20 pt button is 34 pt tall.
             button
-                .padding(PlatinumMetrics.defaultPadding)
+                .padding(PlatinumMetrics.defaultPadding + PlatinumMetrics.defaultRing)
                 .background(tokens.color(tokens.windowBg))
                 .overlay(RoundedRectangle(cornerRadius: PlatinumMetrics.defaultRadius).strokeBorder(tokens.color(border), lineWidth: PlatinumMetrics.defaultRing))
                 .clipShape(RoundedRectangle(cornerRadius: PlatinumMetrics.defaultRadius))
