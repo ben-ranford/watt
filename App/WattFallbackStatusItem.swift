@@ -20,6 +20,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private var panel: NSPopover?
     private var platinumPanel: NSPanel?
     private var platinumMonitor: Any?
+    private var platinumCoachMark: PlatinumCoachMarkPanel?
     private var fallbackWindow: NSWindow?
     private var contextMenuMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
@@ -111,7 +112,12 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         router.present = { [weak self] destination in
             switch destination {
             case .statusPanel: self?.togglePanel()
-            case .coachMark: self?.togglePanel()
+            case .coachMark:
+                if self?.preferences.theme == .platinum {
+                    self?.showPlatinumCoachMark()
+                } else {
+                    self?.togglePanel()
+                }
             case .settings:
                 guard let self else { return }
                 // The AppKit fallback is used when MenuBarExtra has not
@@ -239,12 +245,16 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         fallbackWindow?.close()
         fallbackWindow = nil
         closePlatinumPanel()
+        platinumCoachMark?.dismissWithoutAction()
+        platinumCoachMark = nil
         if let item { NSStatusBar.system.removeStatusItem(item) }
         owner.release()
     }
 
     @objc private func togglePanel() {
         guard let button = item?.button else { return }
+        platinumCoachMark?.dismissWithoutAction()
+        platinumCoachMark = nil
         if preferences.theme == .platinum {
             togglePlatinumPanel(button)
             return
@@ -388,6 +398,15 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
             self.buttonUpdateScheduled = false
             self.updateButton()
         }
+    }
+
+    private func showPlatinumCoachMark() {
+        guard CoachMarkView.canPresent(preferences.onboarding),
+              platinumCoachMark?.isVisible != true, let button = item?.button else { return }
+        closePanel()
+        let panel = PlatinumCoachMarkPanel.present(preferences: preferences, router: router, relativeTo: button)
+        panel.onDismiss = { [weak self] in self?.platinumCoachMark = nil }
+        platinumCoachMark = panel
     }
 
     private func closePanel() {

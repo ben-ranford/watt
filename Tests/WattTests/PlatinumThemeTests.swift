@@ -119,6 +119,8 @@ final class PlatinumThemeTests: XCTestCase {
         XCTAssertEqual(PlatinumWhatsNewView.platinumStyle(tokens: tokens), PlatinumSurface.whatsNew.style(tokens: tokens))
         XCTAssertEqual(PlatinumAboutView.platinumStyle(tokens: tokens), PlatinumSurface.about.style(tokens: tokens))
         XCTAssertEqual(PlatinumAlertCard.platinumStyle(tokens: tokens), PlatinumSurface.dialog.style(tokens: tokens))
+        XCTAssertEqual(PlatinumOnboardingFlow.platinumStyle(tokens: tokens), PlatinumSurface.onboarding.style(tokens: tokens))
+        XCTAssertEqual(PlatinumCoachMarkView.platinumStyle(tokens: tokens), PlatinumSurface.coachMark.style(tokens: tokens))
     }
 
     func testSwitchingThemeUpdatesTheOpenEnvironment() {
@@ -185,49 +187,71 @@ final class PlatinumThemeTests: XCTestCase {
     }
 
     func testRendersPlatinumSnapshotsWhenAWindowServerIsAvailable() throws {
-        let tokens = PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
-        let panel = PlatinumStatusPanel(
-            model: StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger"),
-            reading: .sampleCharging,
-            accessibilityPrefix: "C01",
-            onContinueSetup: {}, onRetry: {}, isRetrying: false, onInstallHelper: {},
-            onSettings: {}, onQuit: {})
-            .environment(\.wattTheme, .platinum)
-            .environment(\.platinumTokens, tokens)
-        let settings = SettingsPlatinumView()
-            .environmentObject(PreferencesStore(storage: InMemoryStorage()))
-            .environmentObject(AppRouter())
-            .environmentObject(PowerReadingStore(currentReading: .sampleCharging))
-            .environment(\.wattTheme, .platinum)
-            .environment(\.platinumTokens, tokens)
-        let alert = PlatinumAlertCard(
-            message: "Remove the helper?",
-            detail: SettingsRootView.removeHelperMessage,
-            buttons: [.init(title: "Remove", prominent: true, response: .alertFirstButtonReturn)],
-            caution: true,
-            onChoose: { _ in })
-            .environment(\.platinumTokens, tokens)
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = root.appendingPathComponent("site-screenshots/platinum", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let shots = [
-            ("panel-charging-light", render(panel, size: NSSize(width: 320, height: 473))),
-            ("settings-light", render(settings, size: NSSize(width: 580, height: 680))),
-            ("dialog-light", render(alert, size: NSSize(width: 420, height: 220)))
+        let modes: [(String, PlatinumMode, ColorScheme)] = [
+            ("light", .blueLight, .light),
+            ("dark", .blueDark, .dark)
         ]
         var wrote = 0
-        for (name, image) in shots {
-            guard let image, image.size.width > 1, let tiff = image.tiffRepresentation,
-                  let bitmap = NSBitmapImageRep(data: tiff),
-                  let png = bitmap.representation(using: .png, properties: [:]) else { continue }
-            try png.write(to: directory.appendingPathComponent("\(name).png"))
-            wrote += 1
+        var expected = 0
+        for (name, mode, scheme) in modes {
+            let tokens = PlatinumTokens.resolve(mode: mode, increaseContrast: false)
+            let preferences = PreferencesStore(storage: InMemoryStorage())
+            preferences.theme = .platinum
+            preferences.onboarding.checkpoint = .welcome
+            let coachPreferences = PreferencesStore(storage: InMemoryStorage())
+            coachPreferences.theme = .platinum
+            coachPreferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+            let router = AppRouter()
+            let store = PowerReadingStore(currentReading: .sampleCharging)
+            let panel = themed(PlatinumStatusPanel(
+                model: StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger"),
+                reading: .sampleCharging, accessibilityPrefix: "C01",
+                onContinueSetup: {}, onRetry: {}, isRetrying: false, onInstallHelper: {},
+                onSettings: {}, onQuit: {}), tokens: tokens, scheme: scheme)
+            let settings = themed(SettingsPlatinumView()
+                .environmentObject(preferences)
+                .environmentObject(router)
+                .environmentObject(store), tokens: tokens, scheme: scheme)
+            let dialog = themed(PlatinumAlertCard(
+                message: "Remove the helper?",
+                detail: SettingsRootView.removeHelperMessage,
+                buttons: [.init(title: "Remove", prominent: true, response: .alertFirstButtonReturn)],
+                caution: true, onChoose: { _ in }), tokens: tokens, scheme: scheme)
+            let welcome = themed(PlatinumOnboardingFlow()
+                .environmentObject(preferences)
+                .environmentObject(router)
+                .environmentObject(store), tokens: tokens, scheme: scheme)
+            let coach = themed(PlatinumCoachMarkView(preferences: coachPreferences, router: router), tokens: tokens, scheme: scheme)
+            let shots: [(String, NSImage?, NSSize)] = [
+                ("panel-charging-\(name)", render(panel, size: NSSize(width: 320, height: 473)), NSSize(width: 320, height: 473)),
+                ("settings-\(name)", render(settings, size: NSSize(width: 580, height: 680)), NSSize(width: 580, height: 680)),
+                ("dialog-\(name)", render(dialog, size: NSSize(width: 420, height: 220)), NSSize(width: 420, height: 220)),
+                ("onboarding-welcome-\(name)", render(welcome, size: NSSize(width: 480, height: 360)), NSSize(width: 480, height: 360)),
+                ("coach-mark-\(name)", render(coach, size: NSSize(width: 260, height: 136)), NSSize(width: 260, height: 136))
+            ]
+            for (file, image, _) in shots {
+                expected += 1
+                guard let image, image.size.width > 1, let tiff = image.tiffRepresentation,
+                      let bitmap = NSBitmapImageRep(data: tiff),
+                      let png = bitmap.representation(using: .png, properties: [:]) else { continue }
+                try png.write(to: directory.appendingPathComponent("\(file).png"))
+                wrote += 1
+            }
         }
         if wrote == 0 {
             throw XCTSkip("This host did not render Platinum snapshots")
         }
-        XCTAssertEqual(wrote, shots.count)
+        XCTAssertEqual(wrote, expected)
+    }
+
+    private func themed<V: View>(_ view: V, tokens: PlatinumTokens, scheme: ColorScheme) -> some View {
+        view.environment(\.wattTheme, .platinum)
+            .environment(\.platinumTokens, tokens)
+            .environment(\.colorScheme, scheme)
     }
 
     private func pump(_ host: NSView) {

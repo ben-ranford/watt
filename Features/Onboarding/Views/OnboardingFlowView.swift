@@ -10,6 +10,23 @@ struct OnboardingFlowView: View {
 
     var body: some View {
         Group {
+            if preferences.theme == .platinum {
+                PlatinumOnboardingFlow(welcomeVariant: welcomeVariant, closeAction: closeAction)
+            } else {
+                nativeSteps
+            }
+        }
+        .background(OnboardingWindowSizer())
+        .background {
+            OnboardingCloseObserver {
+                Self.closeWelcome(preferences: preferences, router: router)
+            }
+        }
+        .onExitCommand { close() }
+    }
+
+    private var nativeSteps: some View {
+        Group {
             if preferences.onboarding.checkpoint == .welcome {
                 WelcomeView(variant: welcomeVariant) {
                     Self.continueWelcome(preferences: preferences)
@@ -36,13 +53,6 @@ struct OnboardingFlowView: View {
                 routeShell
             }
         }
-        .background(OnboardingWindowSizer())
-        .background {
-            OnboardingCloseObserver {
-                Self.closeWelcome(preferences: preferences, router: router)
-            }
-        }
-        .onExitCommand { close() }
     }
 
     static func continueWelcome(preferences: PreferencesStore) {

@@ -265,6 +265,7 @@ final class StatusAnchorView: NSView {
     var makeMenu: (() -> NSMenu)?
     private var monitor: Any?
     private var coachMark: NSPopover?
+    private var platinumCoachMark: PlatinumCoachMarkPanel?
     private var accessibilityAnnouncementGate = MenuBarAccessibilityAnnouncementGate()
 
     func updateAccessibility(reading: PowerReading, preferences: PreferencesStore, helperSwitchedOff: Bool,
@@ -279,7 +280,14 @@ final class StatusAnchorView: NSView {
 
     func showCoachMark(preferences: PreferencesStore, router: AppRouter) {
         guard CoachMarkView.canPresent(preferences.onboarding),
-              coachMark?.isShown != true, let button = statusButton else { return }
+              coachMark?.isShown != true, platinumCoachMark?.isVisible != true,
+              let button = statusButton else { return }
+        if preferences.theme == .platinum {
+            let panel = PlatinumCoachMarkPanel.present(preferences: preferences, router: router, relativeTo: button)
+            panel.onDismiss = { [weak self] in self?.platinumCoachMark = nil }
+            platinumCoachMark = panel
+            return
+        }
         let popover = CoachMarkView.makePopover(preferences: preferences, router: router)
         coachMark = popover
         // AppKit owns arrow placement and screen-edge constraints; anchor to the real item.
@@ -290,7 +298,12 @@ final class StatusAnchorView: NSView {
         #endif
     }
 
-    func closeCoachMark() { coachMark?.close(); coachMark = nil }
+    func closeCoachMark() {
+        coachMark?.close()
+        coachMark = nil
+        platinumCoachMark?.dismissWithoutAction()
+        platinumCoachMark = nil
+    }
 
     func tearDown() {
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }

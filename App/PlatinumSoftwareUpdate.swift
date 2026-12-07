@@ -167,7 +167,7 @@ struct PlatinumSoftwareUpdateScreen: View {
     }
 
     private func chooseReady(_ action: AppRouter.ReadyIntent.Action, version: String, receipt: OperationReceipt) {
-        let presentation = router.beginReadyPresentation()
+        guard let presentation = router.beginReadyPresentation() else { return }
         if router.chooseReadyUpdate(action, version: version, generation: store.generation, receipt: receipt, presentation: presentation) {
             dismiss()
         }
