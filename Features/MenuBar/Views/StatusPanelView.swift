@@ -185,7 +185,7 @@ struct StatusPanelModel {
             return available(reading.capabilities.charger) ? chargerDescription : nil
         }
         let connector = chargerConnector?.rawValue
-        if let connector, chargerSerial != nil, let watts = reading.adapterRatedWatts {
+        if let connector, chargerSerial != nil, let watts = reading.adapterSerialRatedWatts {
             return "\(watts) W Apple · \(connector)"
         }
         if let connector, reading.adapterName == "\(connector) charger" {

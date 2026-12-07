@@ -49,7 +49,8 @@ final class StatusPanelVoiceOverSummaryTests: XCTestCase {
             mode: .charging, watts: 42.1, batteryState: .charging,
             capabilities: .init(battery: .available, charger: capability, systemDraw: .available),
             freshness: freshness, source: .fixture, chargerWatts: watts, systemWatts: 22.9,
-            adapterRatedWatts: rating, adapterName: "USB-C charger", adapterSerial: serial, chargerConnector: connector)
+            adapterRatedWatts: rating, adapterName: "USB-C charger", adapterSerial: serial,
+            chargerConnector: connector, adapterSerialRatedWatts: serial == nil ? nil : rating)
         return StatusPanelModel(reading: reading)
     }
 

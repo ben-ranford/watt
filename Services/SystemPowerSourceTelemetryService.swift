@@ -45,6 +45,7 @@ enum SystemPowerSourceParser {
         let present = batteries.filter { boolean($0[kIOPSIsPresentKey]) == true }
         guard present.count <= 1 else { throw ServiceFailure.invalidData }
         let battery = present.first
+        let batterySource = battery?[kIOPSPowerSourceStateKey] as? String
         let knownAbsent = batteries.allSatisfy { boolean($0[kIOPSIsPresentKey]) == false }
             && snapshot.descriptions.allSatisfy { ($0[kIOPSTypeKey] as? String).map {
                 $0 == kIOPSInternalBatteryType || $0 == kIOPSUPSType
@@ -53,12 +54,11 @@ enum SystemPowerSourceParser {
         if let battery {
             let charging = boolean(battery[kIOPSIsChargingKey])
             let charged = boolean(battery[kIOPSIsChargedKey])
-            let source = battery[kIOPSPowerSourceStateKey] as? String
-            if charging == true && charged != true && source == kIOPSACPowerValue {
+            if charging == true && charged != true && batterySource == kIOPSACPowerValue {
                 state = .charging
-            } else if charging == false && source == kIOPSBatteryPowerValue && charged != true {
+            } else if charging == false && batterySource == kIOPSBatteryPowerValue && charged != true {
                 state = .discharging
-            } else if charging == false && charged == true && source == kIOPSACPowerValue {
+            } else if charging == false && charged == true && batterySource == kIOPSACPowerValue {
                 state = .full
             }
             // Not charging on AC is not proof of an intentional charging hold.
@@ -72,7 +72,8 @@ enum SystemPowerSourceParser {
         let identity = adapterIdentity(batteryProperties: snapshot.batteryProperties,
                                        externalAdapter: snapshot.externalAdapter)
         let onAC = snapshot.providingSource == kIOPSACPowerValue
-        let canIdentifyCharger = onAC && state != .discharging
+        let canIdentifyCharger = onAC && batterySource != kIOPSBatteryPowerValue
+        let serial = canIdentifyCharger ? serialEvidence(in: snapshot, displayedRating: identity.watts) : nil
         let minutes = reportedMinutes(battery, state: state)
         let adapterSubtitle = PowerSourceCopy.chargerSubtitle(ratedWatts: identity.watts, name: identity.name)
         // A desktop has no charger row, so the adapter name has to live in the summary.
@@ -108,8 +109,9 @@ enum SystemPowerSourceParser {
             source: .system, chargerWatts: hasChargerInput ? chargerWatts : nil,
             systemWatts: systemWatts,
             adapterRatedWatts: identity.watts, adapterName: identity.name,
-            adapterSerial: canIdentifyCharger ? adapterSerial(in: snapshot, displayedRating: identity.watts) : nil,
-            chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil)
+            adapterSerial: serial?.serial,
+            chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil,
+            adapterSerialRatedWatts: serial?.ratedWatts)
         try reading.validate()
         return reading
     }
@@ -146,7 +148,8 @@ enum SystemPowerSourceParser {
         return (watts, name)
     }
 
-    private static func adapterSerial(in snapshot: SystemPowerSourceSnapshot, displayedRating: Int?) -> String? {
+    private static func serialEvidence(in snapshot: SystemPowerSourceSnapshot,
+                                       displayedRating: Int?) -> (serial: String, ratedWatts: Int?)? {
         let batteryDetails = measurement(snapshot.batteryProperties?["AdapterDetails"])
         let selected: [String: Any]?
         let other: [String: Any]?
@@ -176,7 +179,7 @@ enum SystemPowerSourceParser {
                 if conflicts(first, second) { return nil }
             }
         }
-        return serial
+        return (serial, selectedRating)
     }
 
     private static func conflicts<T: Equatable>(_ first: T?, _ second: T?) -> Bool {

@@ -15,10 +15,11 @@ final class P01TelemetryTests: XCTestCase {
     }
 
     private func parseSnapshot(_ descriptions: [[String: Any]], source: String? = kIOPSACPowerValue,
-                               properties: [String: Any]? = nil, external: [String: Any]? = nil) throws -> PowerReading {
+                               properties: [String: Any]? = nil, external: [String: Any]? = nil,
+                               ports: [SystemChargerInput] = []) throws -> PowerReading {
         try SystemPowerSourceParser.parse(.init(
             descriptions: descriptions, providingSource: source, timestamp: time,
-            batteryProperties: properties, externalAdapter: external))
+            batteryProperties: properties, externalAdapter: external, chargerInputs: ports))
     }
 
     private func chargingTelemetry(description: String = "pd charger") -> [String: Any] {
@@ -807,7 +808,7 @@ final class P01TelemetryTests: XCTestCase {
         XCTAssertNil(try chargerReading(["Manufacturer": "Apple"],
                                         external: ["SerialString": "Fixture-Other"]).adapterSerial)
         XCTAssertNil(try chargerReading(["Manufacturer": "Apple", "CableSerialNumber": "Fixture-Cable"],
-                                        raw: [adapter, adapter]).adapterSerial)
+                                        raw: [adapter, adapter] as [[String: Any]]).adapterSerial)
         XCTAssertNil(try chargerReading(["Manufacturer": 1, "SerialString": "Fixture-Unknown"]).adapterSerial)
         for invalid: Any in ["", "  ", "unknown", "0000", "Fixture\nSerial", String(repeating: "A", count: 100), true, 123] {
             XCTAssertNil(try chargerReading(["Manufacturer": "Apple", "SerialString": invalid]).adapterSerial)
@@ -833,6 +834,33 @@ final class P01TelemetryTests: XCTestCase {
                                         external: ["Name": "Replacement adapter"]).adapterSerial)
         XCTAssertNil(try chargerReading(new.merging(["AdapterID": 123]) { _, value in value },
                                         external: ["AdapterID": 456]).adapterSerial)
+    }
+
+    func testVerifiedSerialKeepsAnUnrelatedAdapterRatingGeneric() throws {
+        let reading = try chargerReading(nil, external: ["Manufacturer": "Apple", "SerialString": "Fixture-Unrated"],
+                                         raw: ["Watts": 140], ports: [Self.magSafePowerIn])
+        XCTAssertEqual(reading.adapterSerial, "Fixture-Unrated")
+        XCTAssertNil(reading.adapterSerialRatedWatts)
+        XCTAssertEqual(reading.adapterRatedWatts, 140)
+        XCTAssertEqual(StatusPanelModel(reading: reading).chargerSubtitle, "140 W charger · MagSafe")
+    }
+
+    func testConflictingBatterySourceSuppressesChargerIdentityWithoutChangingWatts() throws {
+        let batterySource = battery([kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue])
+        let details: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-On-Battery", "Watts": 96]
+        let withWatts = try parseSnapshot([batterySource], properties: [
+            "AdapterDetails": details, "PowerTelemetryData": ["SystemLoad": 22_900, "SystemPowerIn": 65_000]
+        ], ports: [Self.magSafePowerIn])
+        XCTAssertEqual(withWatts.batteryState, .unknown)
+        XCTAssertEqual(withWatts.chargerWatts, 65)
+        XCTAssertEqual(withWatts.systemWatts, 22.9)
+        let withoutWatts = try parseSnapshot([batterySource], properties: ["AdapterDetails": details],
+                                             ports: [Self.magSafePowerIn])
+        for reading in [withWatts, withoutWatts] {
+            XCTAssertNil(reading.adapterSerial)
+            XCTAssertNil(reading.adapterSerialRatedWatts)
+            XCTAssertNil(reading.chargerConnector)
+        }
     }
 
     func testCurrentVerifiedIdentityRemainsVisibleWithoutAnyWattSamples() throws {
@@ -899,7 +927,7 @@ final class P01TelemetryTests: XCTestCase {
         portType: "USB-C", connectionActive: true, hasPowerOption: true)
 
     private func chargerReading(_ adapter: [String: Any]?, external: [String: Any]? = nil,
-                                raw: [[String: Any]]? = nil, ports: [SystemChargerInput] = [],
+                                raw: Any? = nil, ports: [SystemChargerInput] = [],
                                 measuredInput: Int? = 65_000, source: String = kIOPSACPowerValue,
                                 timestamp: Date? = nil) throws -> PowerReading {
         var telemetry = ["BatteryPower": 42_100, "SystemLoad": 22_900]
