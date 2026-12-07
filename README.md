@@ -53,6 +53,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Time to full, or time left on battery
 - Optional alerts when your charger can't keep up, the battery's full, or it's running low
 - Light and dark mode, launch at login, adjustable refresh rate
+- Settings, General, Theme: Default is the current Mac look. Platinum is a classic Mac look that follows light and dark mode, with a Blue or Graphite accent
 
 <p align="center">
   <picture>

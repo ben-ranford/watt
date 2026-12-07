@@ -132,10 +132,21 @@ private struct HelperUpdateAlertBridge: NSViewRepresentable {
             guard prompt.presented, prompt.presentationID == token,
                   let window = view.window, window.isVisible else { return }
             window.orderOut(nil)
-            let alert = HelperChangedAlert.make()
-            coordinator.alert = alert
             coordinator.token = token
-            let response = alert.runModal()
+            let response: NSApplication.ModalResponse
+            if WattThemeCenter.theme == .platinum {
+                response = PlatinumModal.run(
+                    message: HelperChangedAlert.title,
+                    detail: HelperChangedAlert.message,
+                    buttons: [
+                        .init(title: HelperChangedAlert.primary, prominent: true, response: .alertFirstButtonReturn),
+                        .init(title: HelperChangedAlert.secondary, prominent: false, response: .alertSecondButtonReturn)
+                    ])
+            } else {
+                let alert = HelperChangedAlert.make()
+                coordinator.alert = alert
+                response = alert.runModal()
+            }
             guard prompt.presented, prompt.presentationID == token else { return }
             if response == .alertFirstButtonReturn {
                 window.makeKeyAndOrderFront(nil)
@@ -206,10 +217,17 @@ enum HelperDiagnosticExport {
                                          request: { try await transport.request($0) })
             try data.write(to: destination, options: .atomic)
         } catch {
-            let alert = NSAlert()
-            alert.messageText = "Helper diagnostic could not be saved"
-            alert.informativeText = "Check that the helper is approved and connected, then try again."
-            alert.runModal()
+            if WattThemeCenter.theme == .platinum {
+                _ = PlatinumModal.run(
+                    message: "Helper diagnostic could not be saved",
+                    detail: "Check that the helper is approved and connected, then try again.",
+                    buttons: [.init(title: "OK", prominent: true, response: .alertFirstButtonReturn)])
+            } else {
+                let alert = NSAlert()
+                alert.messageText = "Helper diagnostic could not be saved"
+                alert.informativeText = "Check that the helper is approved and connected, then try again."
+                alert.runModal()
+            }
         }
     }
 }

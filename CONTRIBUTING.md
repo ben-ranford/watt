@@ -167,6 +167,15 @@ The cask downloads `Watt-X.Y.Z.zip` from GitHub Releases and installs `Watt.app`
 
 `SiteScreenshotTests` renders the images in `docs/screenshots/` from the SwiftUI views with sample power readings. Light appearance, then dark: the menu bar, the panel, and Settings. The README and the landing page show those images. The watt figures in them are the sample, not a measurement of a Mac, and the public pages do not describe the test.
 
+## Platinum theme fonts
+
+Platinum uses two fonts, both under the SIL Open Font License 1.1. The app bundles them and their licence text.
+
+- Pixelify Sans (variable) is in `Resources/Fonts/PixelifySans-Variable.ttf`. The SIL licence is `Resources/Fonts/OFL-PixelifySans.txt`.
+- VT323 Regular is in `Resources/Fonts/VT323-Regular.ttf`. The SIL licence is `Resources/Fonts/OFL-VT323.txt`.
+
+The helper, maintenance tool and installer do not draw these fonts. The app registers them for the process when Platinum is turned on. If a font file is missing, interface text falls back to the system font and readings fall back to a monospaced system font.
+
 ## Build
 
 Building from source needs Xcode with the macOS SDK. Continuous integration runs on the Xcode 27 image because `WattTests` references `NSMenuItem.preferredImageVisibility`, which the macOS 27 SDK declares. Running the installed app does not require Xcode.

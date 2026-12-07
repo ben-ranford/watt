@@ -336,6 +336,32 @@ struct MenuBarStatusLabel: View {
         // text and symbol unanimated so samples cannot tick, jitter, or change
         // the item width. Production assigns this string to NSStatusBarButton.
         Group {
+            if preferences.theme == .platinum {
+                PlatinumMenuBarLabel(
+                    text: showsWattText ? text : nil,
+                    showsSymbol: showsSymbol,
+                    symbolIsBattery: batteryPresentation != nil,
+                    batteryLevel: CGFloat(reading.batteryPercentage ?? 0) / 100,
+                    charging: reading.batteryState == .charging,
+                    tint: PlatinumMenuBarLabel.tint(for: batteryPresentation?.tint, tokens: menuBarTokens),
+                    reserveCandidates: reserveCandidates,
+                    percentage: percentageSlot)
+            } else {
+                standardLabel
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityAnnouncement)
+        .accessibilityHint(Self.accessibilityHint)
+    }
+
+    private var menuBarTokens: PlatinumTokens {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return PlatinumTokens.resolve(accent: preferences.platinumAccent, colorScheme: dark ? .dark : .light, increaseContrast: false)
+    }
+
+    private var standardLabel: some View {
+        Group {
             if effectiveMode == .iconOnly && percentageSlot == nil && batteryPresentation == nil {
                 // A single template SF Symbol lets MenuBarExtra own all native metrics.
                 Image(systemName: symbolName)

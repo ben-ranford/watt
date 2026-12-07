@@ -1,0 +1,279 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Watt
+
+@MainActor
+final class PlatinumThemeTests: XCTestCase {
+    func testMissingThemeKeysStayOnDefault() throws {
+        let storage = InMemoryStorage()
+        let original = PreferencesStore(storage: storage)
+        original.displayMode = .charger
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(storage.values["preferences.v1"])) as? [String: Any])
+        json.removeValue(forKey: "theme")
+        json.removeValue(forKey: "platinumAccent")
+        storage.values["preferences.v1"] = try JSONSerialization.data(withJSONObject: json)
+        let restored = PreferencesStore(storage: storage)
+        XCTAssertNil(restored.persistenceFailure)
+        XCTAssertEqual(restored.theme, .standard)
+        XCTAssertEqual(restored.platinumAccent, .blue)
+        XCTAssertEqual(restored.displayMode, .charger)
+        XCTAssertEqual(WattPalette.standard.platinum, nil)
+    }
+
+    func testThemeAndAccentRoundTripAndApplyLive() {
+        let storage = InMemoryStorage()
+        let store = PreferencesStore(storage: storage)
+        XCTAssertEqual(store.theme, .standard)
+        store.theme = .platinum
+        store.platinumAccent = .graphite
+        let restored = PreferencesStore(storage: storage)
+        XCTAssertEqual(restored.theme, .platinum)
+        XCTAssertEqual(restored.platinumAccent, .graphite)
+        XCTAssertEqual(WattThemeCenter.theme, .platinum)
+        XCTAssertEqual(WattThemeCenter.accent, .graphite)
+        restored.theme = .standard
+        XCTAssertEqual(PreferencesStore(storage: storage).theme, .standard)
+        XCTAssertEqual(WattThemeCenter.theme, .standard)
+    }
+
+    func testApprovedTokenTableForEveryMode() {
+        let blue = PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
+        XCTAssertEqual(blue.semanticHex.count, PlatinumTokens.tokenCount)
+        XCTAssertEqual(blue.windowBg, 0xDDDDDD)
+        XCTAssertEqual(blue.windowContent, 0xFFFFFF)
+        XCTAssertEqual(blue.controlFacePressed, 0x666666)
+        XCTAssertEqual(blue.controlAccent, 0x6666CC)
+        XCTAssertEqual(blue.controlAccentDark, 0x333399)
+        XCTAssertEqual(blue.bevelHighlight, 0xFFFFFF)
+        XCTAssertEqual(blue.bevelShadow, 0x888888)
+        XCTAssertEqual(blue.bevelDarkShadow, 0x555555)
+        XCTAssertEqual(blue.textSecondary, 0x555555)
+        XCTAssertEqual(blue.menuHighlightBg, 0x333399)
+        XCTAssertEqual(blue.alertStop, 0xDD0000)
+        XCTAssertEqual(blue.alertCaution, 0xFFCC00)
+        XCTAssertEqual(blue.success, 0x00BB00)
+
+        let dark = PlatinumTokens.resolve(mode: .blueDark, increaseContrast: false)
+        XCTAssertEqual(dark.windowBg, 0x333333)
+        XCTAssertEqual(dark.windowContent, 0x1A1A1A)
+        XCTAssertEqual(dark.bevelHighlight, 0x666666)
+        XCTAssertEqual(dark.bevelShadow, 0x222222)
+        XCTAssertEqual(dark.bevelDarkShadow, 0x000000)
+        XCTAssertEqual(dark.controlFace, 0x444444)
+        XCTAssertEqual(dark.controlAccent, 0x9999FF)
+        XCTAssertEqual(dark.textPrimary, 0xEEEEEE)
+        XCTAssertEqual(dark.textInverse, 0x000000)
+        XCTAssertEqual(dark.menuBg, 0x333333)
+
+        let graphite = PlatinumTokens.resolve(mode: .graphiteLight, increaseContrast: false)
+        XCTAssertEqual(graphite.windowBg, blue.windowBg)
+        XCTAssertEqual(graphite.textPrimary, blue.textPrimary)
+        XCTAssertEqual(graphite.controlAccent, 0x666666)
+        XCTAssertEqual(graphite.controlAccentLight, 0xBBBBBB)
+        XCTAssertEqual(graphite.focusRing, 0x999999)
+        XCTAssertEqual(graphite.selectionTextBg, 0xBBBBBB)
+        XCTAssertEqual(graphite.menuHighlightBg, 0x555555)
+        XCTAssertEqual(graphite.scrollThumb, 0xCCCCCC)
+        XCTAssertEqual(graphite.progressFill, 0x777777)
+        XCTAssertEqual(graphite.desktopBg, 0x777777)
+
+        let graphiteDark = PlatinumTokens.resolve(mode: .graphiteDark, increaseContrast: false)
+        XCTAssertEqual(graphiteDark.windowBg, dark.windowBg)
+        XCTAssertEqual(graphiteDark.controlAccent, 0x999999)
+        XCTAssertEqual(graphiteDark.menuHighlightBg, 0xBBBBBB)
+        XCTAssertEqual(graphiteDark.progressFill, 0x999999)
+        XCTAssertEqual(graphiteDark.desktopBg, 0x222222)
+        XCTAssertEqual(PlatinumTokens.resolve(accent: .blue, colorScheme: .light, increaseContrast: false).mode, .blueLight)
+        XCTAssertEqual(PlatinumTokens.resolve(accent: .graphite, colorScheme: .dark, increaseContrast: false).mode, .graphiteDark)
+    }
+
+    func testIncreaseContrastUsesPrimaryTextAndADarkerDisabledBorder() {
+        let plain = PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
+        let strong = PlatinumTokens.resolve(mode: .blueLight, increaseContrast: true)
+        XCTAssertEqual(strong.textSecondary, strong.textPrimary)
+        XCTAssertNotEqual(plain.textSecondary, plain.textPrimary)
+        XCTAssertEqual(strong.controlBorderDisabled, strong.bevelDarkShadow)
+        XCTAssertNotEqual(plain.controlBorderDisabled, plain.bevelDarkShadow)
+    }
+
+    func testEveryThemedSurfaceResolvesPlatinumStyles() {
+        let tokens = PlatinumTokens.resolve(mode: .blueDark, increaseContrast: false)
+        for surface in PlatinumSurface.allCases {
+            let style = surface.style(tokens: tokens)
+            XCTAssertEqual(style.text, tokens.textPrimary, surface.rawValue)
+            switch surface {
+            case .menuBarStatus:
+                XCTAssertNil(style.background)
+                XCTAssertEqual(style.readingFont, .mono)
+            case .statusPanel, .contextMenu, .coachMark:
+                XCTAssertEqual(style.background, tokens.menuBg)
+            case .onboarding, .settings, .softwareUpdate, .whatsNew, .about, .dialog:
+                XCTAssertEqual(style.background, tokens.windowBg)
+                XCTAssertEqual(style.interfaceFont, .system)
+            }
+        }
+        XCTAssertEqual(PlatinumStatusPanel.platinumStyle(tokens: tokens), PlatinumSurface.statusPanel.style(tokens: tokens))
+        XCTAssertEqual(SettingsPlatinumView.platinumStyle(tokens: tokens), PlatinumSurface.settings.style(tokens: tokens))
+        XCTAssertEqual(PlatinumSoftwareUpdateScreen.platinumStyle(tokens: tokens), PlatinumSurface.softwareUpdate.style(tokens: tokens))
+        XCTAssertEqual(PlatinumWhatsNewView.platinumStyle(tokens: tokens), PlatinumSurface.whatsNew.style(tokens: tokens))
+        XCTAssertEqual(PlatinumAboutView.platinumStyle(tokens: tokens), PlatinumSurface.about.style(tokens: tokens))
+        XCTAssertEqual(PlatinumAlertCard.platinumStyle(tokens: tokens), PlatinumSurface.dialog.style(tokens: tokens))
+    }
+
+    func testSwitchingThemeUpdatesTheOpenEnvironment() {
+        let store = PreferencesStore(storage: InMemoryStorage())
+        let probe = ThemeProbe()
+        let host = NSHostingView(rootView: ThemeProbeView(probe: probe).wattThemeEnvironment(store))
+        host.frame = NSRect(x: 0, y: 0, width: 200, height: 40)
+        pump(host)
+        XCTAssertEqual(probe.theme, .standard)
+        XCTAssertNil(probe.mode)
+        store.theme = .platinum
+        store.platinumAccent = .graphite
+        pump(host)
+        XCTAssertEqual(probe.theme, .platinum)
+        XCTAssertTrue(probe.mode == .graphiteLight || probe.mode == .graphiteDark)
+        store.theme = .standard
+        pump(host)
+        XCTAssertEqual(probe.theme, .standard)
+        XCTAssertNil(probe.mode)
+    }
+
+    func testDefaultActionButtonKeepsItsSizeWhenThemeIsStandard() {
+        let standard = NSHostingView(rootView: WattActionButton(title: "Continue", style: .prominent) {})
+        standard.frame = NSRect(x: 0, y: 0, width: 200, height: 80)
+        standard.layoutSubtreeIfNeeded()
+        let explicit = NSHostingView(rootView: WattActionButton(title: "Continue", style: .prominent) {}
+            .environment(\.wattTheme, .standard))
+        explicit.frame = standard.frame
+        explicit.layoutSubtreeIfNeeded()
+        XCTAssertEqual(standard.fittingSize, explicit.fittingSize)
+        XCTAssertGreaterThan(standard.fittingSize.height, 0)
+    }
+
+    func testPlatinumPushButtonUsesTheApprovedMetrics() {
+        let host = NSHostingView(rootView:
+            PlatinumPushButton(title: "Continue", prominent: true) {}
+                .environment(\.wattTheme, .platinum)
+                .environment(\.platinumTokens, PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)))
+        host.frame = NSRect(x: 0, y: 0, width: 240, height: 80)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThanOrEqual(host.fittingSize.width, PlatinumMetrics.pushButtonMinWidth)
+        XCTAssertGreaterThanOrEqual(host.fittingSize.height, PlatinumMetrics.defaultButtonHeight - 1)
+    }
+
+    func testBundledFontFilesRegister() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let pixelify = root.appendingPathComponent("Resources/Fonts/PixelifySans-Variable.ttf")
+        let vt323 = root.appendingPathComponent("Resources/Fonts/VT323-Regular.ttf")
+        let pixelifyLicence = root.appendingPathComponent("Resources/Fonts/OFL-PixelifySans.txt")
+        let vt323Licence = root.appendingPathComponent("Resources/Fonts/OFL-VT323.txt")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pixelify.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vt323.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pixelifyLicence.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vt323Licence.path))
+        XCTAssertTrue(try String(contentsOf: pixelifyLicence, encoding: .utf8).contains("SIL Open Font License"))
+        XCTAssertTrue(try String(contentsOf: vt323Licence, encoding: .utf8).contains("SIL Open Font License"))
+        XCTAssertTrue(PlatinumFontRegistration.register(file: pixelify, family: PlatinumFontRegistration.pixelifyFamily))
+        XCTAssertTrue(PlatinumFontRegistration.register(file: vt323, family: PlatinumFontRegistration.vt323Family))
+        let reading = PlatinumFontRegistration.nsFont(.mono)
+        XCTAssertEqual(reading.pointSize, 14, accuracy: 0.1)
+        XCTAssertEqual(PlatinumFontRegistration.nsFont(.readingLarge).pointSize, 32, accuracy: 0.1)
+        XCTAssertEqual(PlatinumFontRegistration.nsFont(.system).pointSize, 12, accuracy: 0.1)
+    }
+
+    func testRendersPlatinumSnapshotsWhenAWindowServerIsAvailable() throws {
+        let tokens = PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
+        let panel = PlatinumStatusPanel(
+            model: StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger"),
+            reading: .sampleCharging,
+            accessibilityPrefix: "C01",
+            onContinueSetup: {}, onRetry: {}, isRetrying: false, onInstallHelper: {},
+            onSettings: {}, onQuit: {})
+            .environment(\.wattTheme, .platinum)
+            .environment(\.platinumTokens, tokens)
+        let settings = SettingsPlatinumView()
+            .environmentObject(PreferencesStore(storage: InMemoryStorage()))
+            .environmentObject(AppRouter())
+            .environmentObject(PowerReadingStore(currentReading: .sampleCharging))
+            .environment(\.wattTheme, .platinum)
+            .environment(\.platinumTokens, tokens)
+        let alert = PlatinumAlertCard(
+            message: "Remove the helper?",
+            detail: SettingsRootView.removeHelperMessage,
+            buttons: [.init(title: "Remove", prominent: true, response: .alertFirstButtonReturn)],
+            caution: true,
+            onChoose: { _ in })
+            .environment(\.platinumTokens, tokens)
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let directory = root.appendingPathComponent("site-screenshots/platinum", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let shots = [
+            ("panel-charging-light", render(panel, size: NSSize(width: 320, height: 473))),
+            ("settings-light", render(settings, size: NSSize(width: 580, height: 680))),
+            ("dialog-light", render(alert, size: NSSize(width: 420, height: 220)))
+        ]
+        var wrote = 0
+        for (name, image) in shots {
+            guard let image, image.size.width > 1, let tiff = image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: tiff),
+                  let png = bitmap.representation(using: .png, properties: [:]) else { continue }
+            try png.write(to: directory.appendingPathComponent("\(name).png"))
+            wrote += 1
+        }
+        if wrote == 0 {
+            throw XCTSkip("This host did not render Platinum snapshots")
+        }
+        XCTAssertEqual(wrote, shots.count)
+    }
+
+    private func pump(_ host: NSView) {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+
+    private func render<V: View>(_ view: V, size: NSSize) -> NSImage? {
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        guard host.bounds.width > 1, host.bounds.height > 1,
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let image = NSImage(size: host.bounds.size)
+        image.addRepresentation(rep)
+        return image
+    }
+}
+
+private final class ThemeProbe: ObservableObject {
+    var theme: WattTheme = .standard
+    var mode: PlatinumMode?
+}
+
+private struct ThemeProbeView: View {
+    @ObservedObject var probe: ThemeProbe
+    @Environment(\.wattTheme) private var theme
+    @Environment(\.platinumTokens) private var tokens
+
+    var body: some View {
+        Color.clear
+            .frame(width: 20, height: 20)
+            .background(ThemeCapture(probe: probe, theme: theme, mode: tokens?.mode))
+    }
+}
+
+private struct ThemeCapture: NSViewRepresentable {
+    var probe: ThemeProbe
+    var theme: WattTheme
+    var mode: PlatinumMode?
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        probe.theme = theme
+        probe.mode = mode
+    }
+}

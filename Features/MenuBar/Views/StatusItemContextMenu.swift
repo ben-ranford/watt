@@ -85,6 +85,8 @@ enum StatusItemContextMenu {
         menu.addItem(check)
         menu.addItem(.separator())
         add("Quit Watt?", key: "q", to: menu, action: onQuit)
+        PlatinumMenuChrome.apply(menu)
+        PlatinumMenuChrome.apply(readings)
         return menu
     }
 

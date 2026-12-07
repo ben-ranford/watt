@@ -121,6 +121,22 @@ enum LeftoverHelperAlert {
     @MainActor static func present(_ prompt: LeftoverHelperPrompt) async {
         await prompt.discover()
         while let intent = prompt.intent {
+            if WattThemeCenter.theme == .platinum {
+                let response = PlatinumModal.run(
+                    message: "A helper from your last install",
+                    detail: "Reconnect it and Components pick up where they left off. Or remove it.",
+                    buttons: [
+                        .init(title: "Reconnect", prominent: true, response: .alertFirstButtonReturn),
+                        .init(title: "Remove Helper", prominent: false, response: .alertSecondButtonReturn)
+                    ])
+                switch response {
+                case .alertFirstButtonReturn: await prompt.perform(.reconnect, intent: intent)
+                case .alertSecondButtonReturn: await prompt.perform(.remove, intent: intent)
+                default: prompt.close(intent)
+                }
+                if prompt.failure != nil { return }
+                continue
+            }
             let alert = make()
             let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
                 MainActor.assumeIsolated {

@@ -558,6 +558,7 @@ struct AllSetView: View {
     @EnvironmentObject private var router: AppRouter
     @Environment(\.dismiss) private var dismiss
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
+    @Environment(\.wattTheme) private var theme
 
     static let title = "That’s it"
     static let message = "Watt? is in your menu bar. Click it to see more, or right-click to change the number."
@@ -613,10 +614,16 @@ struct AllSetView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Form {
                 Section {
-                    Toggle("Open at login", isOn: $preferences.openAtLogin)
-                        .toggleStyle(.switch)
-                        .wattControlLabel("Open at login")
-                        .accessibilityIdentifier("onboarding.allSet.openAtLogin")
+                    if theme == .platinum {
+                        PlatinumCheckbox(title: "Open at login", isOn: $preferences.openAtLogin)
+                            .wattControlLabel("Open at login")
+                            .accessibilityIdentifier("onboarding.allSet.openAtLogin")
+                    } else {
+                        Toggle("Open at login", isOn: $preferences.openAtLogin)
+                            .toggleStyle(.switch)
+                            .wattControlLabel("Open at login")
+                            .accessibilityIdentifier("onboarding.allSet.openAtLogin")
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -782,7 +789,7 @@ struct CoachMarkView: View {
         let content = CoachMarkView(preferences: preferences, router: router)
         // J5.1 explicitly requests the light native surface, including on a dark desktop.
         if content.variant == .welcomeClosed { popover.appearance = NSAppearance(named: .aqua) }
-        popover.contentViewController = NSHostingController(rootView: content)
+        popover.contentViewController = NSHostingController(rootView: content.wattThemeEnvironment(preferences))
         popover.contentSize = content.variant.size
         return popover
     }
