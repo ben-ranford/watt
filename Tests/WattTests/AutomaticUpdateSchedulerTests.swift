@@ -597,7 +597,7 @@ private final class Harness {
 }
 
 @MainActor
-private final class ManualUpdateScheduler: UpdateScheduling {
+final class ManualUpdateScheduler: UpdateScheduling {
     struct Item {
         let id: UUID
         let due: Date

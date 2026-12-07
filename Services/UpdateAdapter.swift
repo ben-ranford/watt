@@ -424,20 +424,32 @@ final class UpdateAdapter: UpdateService {
             }
             busy = true; defer { busy = false }
             offer = nil; state = .checking
+            UpdateDiagnostics.checkStarted(initiator.rawValue)
             let release = try await source.check()
             try Task.checkCancellation()
-            guard let release else { state = .idle; return .success(nil) }
+            guard let release else {
+                UpdateDiagnostics.checkOutcome("empty")
+                state = .idle
+                return .success(nil)
+            }
             let manifest = try trust.authenticate(release)
-            guard try isNewer(manifest) else { state = .idle; return .success(nil) }
+            guard try isNewer(manifest) else {
+                UpdateDiagnostics.checkOutcome("current")
+                state = .idle
+                return .success(nil)
+            }
             guard try admitRollout(manifest, initiator: initiator) else {
+                UpdateDiagnostics.checkOutcome("withheld")
                 state = .idle
                 return .success(nil)
             }
             offer = release; state = .available(version: manifest.offerVersion)
+            UpdateDiagnostics.checkOutcome("offer")
             return .success(manifest.offerVersion)
         } catch {
             let reason = error as? ServiceFailure ?? (error is CancellationError ? ServiceFailure.cancelled : .invalidData)
             UpdateDiagnostics.record(error, as: reason, during: "check")
+            UpdateDiagnostics.checkOutcome("failed.\(reason.rawValue)")
             return failure(error)
         }
     }
@@ -720,5 +732,13 @@ enum UpdateDiagnostics {
 
     static func timedOut(_ context: String) {
         log.error("update timeout \(context, privacy: .public)")
+    }
+
+    static func checkStarted(_ initiator: String) {
+        log.notice("update check start \(initiator, privacy: .public)")
+    }
+
+    static func checkOutcome(_ outcome: String) {
+        log.notice("update check outcome \(outcome, privacy: .public)")
     }
 }

@@ -1,13 +1,10 @@
+import Darwin
 import Foundation
+import Security
 #if SWIFT_PACKAGE
 import WattHelperShared
 import WattHelperRuntime
 #endif
-
-private final class ReplySender: @unchecked Sendable {
-    let send: (Data) -> Void
-    init(_ send: @escaping (Data) -> Void) { self.send = send }
-}
 
 private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     private let coordinator: HelperSamplerCoordinator
@@ -19,7 +16,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
         self.instance = instance
     }
 
-    func exchange(_ data: Data, withReply reply: @escaping (Data) -> Void) {
+    func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
         guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
         let admitted = lock.withLock {
             guard pending < 4 else { return false }
@@ -27,7 +24,6 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             return true
         }
         guard admitted else { reply(Data()); return }
-        let sender = ReplySender(reply)
         Task {
             defer { lock.withLock { pending -= 1 } }
             var capture: HelperCapture?
@@ -51,7 +47,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             }
             let response = HelperReply(request: request, build: HelperIdentity.build, daemonInstance: instance,
                                        status: status, capture: capture)
-            sender.send((try? HelperWire.encode(response)) ?? Data())
+            reply((try? HelperWire.encode(response)) ?? Data())
         }
     }
 }
@@ -94,6 +90,12 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
 struct WattHelperMain {
     static func main() {
         do {
+            #if DEBUG
+            if let recordPath = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_RECORD"] {
+                try runPinnedTestListener(recordPath: recordPath)
+                return
+            }
+            #endif
             let policy = try HelperTrustPolicy.configuredHelperProcess()
             let delegate = ListenerDelegate(policy: policy)
             let listener = NSXPCListener(machServiceName: HelperIdentity.machService)
@@ -104,7 +106,178 @@ struct WattHelperMain {
         } catch {
             // An absent or invalid protected record never permits a privileged listener.
             fputs("WattHelper: validated trust configuration required\n", stderr)
+            #if DEBUG
+            fputs("WattHelper: \(error)\n", stderr)
+            #endif
             exit(78)
         }
     }
+
+    #if DEBUG
+    /// Debug tests can ask for replies when a caller-owned record matches this
+    /// process. Release builds do not compile this path, and it never registers
+    /// the privileged mach service. An XPC endpoint cannot be archived for another
+    /// process, so the test passes the request and reply as files.
+    private static func runPinnedTestListener(recordPath: String) throws {
+        let recordURL = try ownedRegularFile(recordPath)
+        let record = try ProtectedHelperRecord.read(at: recordURL, requiredOwner: geteuid())
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { throw ProtectedTrustError.invalidCode }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { throw ProtectedTrustError.invalidCode }
+        var requirement: SecRequirement?
+        let policy = HelperTrustPolicy.protectedInstallation(record)
+        guard SecRequirementCreateWithString(try policy.helperRequirement as CFString, [], &requirement) == errSecSuccess,
+              let requirement,
+              SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
+            throw ProtectedTrustError.invalidCode
+        }
+        let environment = ProcessInfo.processInfo.environment
+        let fixture = environment["WATT_HELPER_TEST_FIXTURE"]
+        let sequence = environment["WATT_HELPER_TEST_SEQUENCE"]
+        let request = environment["WATT_HELPER_TEST_REQUEST"]
+        let reply = environment["WATT_HELPER_TEST_REPLY"]
+        let modes = [fixture, sequence, request].compactMap { $0 }
+        guard modes.count == 1 else { throw ProtectedTrustError.unsafePath }
+        if let fixture {
+            guard let reply else { throw ProtectedTrustError.unsafePath }
+            try absoluteUserPath(reply)
+            try runPinnedFixture(name: fixture, replyPath: reply)
+        } else if let sequence {
+            try runPinnedSequence(sequencePath: sequence)
+        } else if let request {
+            guard let reply else { throw ProtectedTrustError.unsafePath }
+            try absoluteUserPath(request)
+            try absoluteUserPath(reply)
+            try exchangeOne(requestPath: request, replyPath: reply, session: Session(coordinator: try pinnedCoordinator(), instance: UUID()))
+        }
+    }
+
+    private struct DebugFixtureRunner: HelperCaptureRunning {
+        let name: String
+        func capture() async -> HelperCapture {
+            if let capture = await FixedPowerSampler.debugFixture(name) { return capture }
+            return HelperCapture(startedAt: Date(), duration: 0, stdout: Data(), stderr: Data(),
+                                 exitStatus: nil, status: .launchFailed, terminationConfirmed: true)
+        }
+    }
+
+    private static func pinnedCoordinator() throws -> HelperSamplerCoordinator {
+        guard let name = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_SAMPLER"] else {
+            return HelperSamplerCoordinator()
+        }
+        guard ["ignoresTermination", "overflowingStreams", "successful"].contains(name) else {
+            throw ProtectedTrustError.invalidCode
+        }
+        return HelperSamplerCoordinator(runner: DebugFixtureRunner(name: name))
+    }
+
+    private static func ownedRegularFile(_ path: String) throws -> URL {
+        let supplied = URL(fileURLWithPath: path)
+        let resolved = supplied.resolvingSymlinksInPath()
+        guard supplied.isFileURL, path.hasPrefix("/"), !path.contains("\0"),
+              resolved.path == path || resolved.path == supplied.path,
+              resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
+        var info = stat()
+        guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
+              info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600,
+              info.st_nlink == 1 else { throw ProtectedTrustError.unsafePath }
+        return resolved
+    }
+
+    private static func absoluteUserPath(_ path: String) throws {
+        guard path.hasPrefix("/"), !path.contains("\0"), !path.hasPrefix("/Library") else {
+            throw ProtectedTrustError.unsafePath
+        }
+    }
+
+    private static func exchangeOne(requestPath: String, replyPath: String, session: Session) throws {
+        let requestData = try Data(contentsOf: URL(fileURLWithPath: requestPath))
+        let box = DebugReply()
+        session.exchange(requestData) { box.finish($0) }
+        guard box.wait(timeout: 8) else { throw ProtectedTrustError.invalidCode }
+        try box.data.write(to: URL(fileURLWithPath: replyPath), options: .atomic)
+    }
+
+    private static func runPinnedFixture(name: String, replyPath: String) throws {
+        let box = DebugReply()
+        Task {
+            var data = Data()
+            if let capture = await FixedPowerSampler.debugFixture(name) {
+                data = (try? JSONEncoder().encode(capture)) ?? Data()
+            }
+            box.finish(data)
+        }
+        guard box.wait(timeout: 8), !box.data.isEmpty else { throw ProtectedTrustError.invalidCode }
+        try box.data.write(to: URL(fileURLWithPath: replyPath), options: .atomic)
+    }
+
+    private struct PinnedSequence: Decodable {
+        struct Step: Decodable {
+            let requests: [HelperRequest]
+            let pauseAfterStartMilliseconds: Int?
+        }
+        let steps: [Step]
+    }
+
+    private static func runPinnedSequence(sequencePath: String) throws {
+        let sequenceURL = try ownedRegularFile(sequencePath)
+        let bytes = try Data(contentsOf: sequenceURL)
+        guard bytes.count <= 65_536 else { throw ProtectedTrustError.invalidRecord }
+        let sequence = try JSONDecoder().decode(PinnedSequence.self, from: bytes)
+        let total = sequence.steps.reduce(0) { $0 + $1.requests.count }
+        guard (1...6).contains(sequence.steps.count), (1...8).contains(total),
+              sequence.steps.allSatisfy({ (1...8).contains($0.requests.count) }) else { throw ProtectedTrustError.invalidRecord }
+        let directory = sequenceURL.deletingLastPathComponent()
+        let session = Session(coordinator: try pinnedCoordinator(), instance: UUID())
+        var seen: Set<UUID> = []
+        for step in sequence.steps {
+            if let pause = step.pauseAfterStartMilliseconds, !(0...2000).contains(pause) {
+                throw ProtectedTrustError.invalidRecord
+            }
+            var boxes: [(UUID, DebugReply)] = []
+            for (index, request) in step.requests.enumerated() {
+                guard seen.insert(request.id).inserted else { throw ProtectedTrustError.invalidRecord }
+                let pause = index < step.requests.count - 1 ? step.pauseAfterStartMilliseconds : nil
+                let started = DebugReply()
+                if let pause, pause > 0 {
+                    FixedPowerSampler.HelperDebugSpawn.shared.arm { started.finish(Data([1])) }
+                }
+                let box = DebugReply()
+                session.exchange(try HelperWire.encode(request)) { box.finish($0) }
+                boxes.append((request.id, box))
+                if let pause, pause > 0 {
+                    _ = started.wait(timeout: Double(pause) / 1000)
+                    FixedPowerSampler.HelperDebugSpawn.shared.disarm()
+                }
+            }
+            for (id, box) in boxes {
+                guard box.wait(timeout: 8) else { throw ProtectedTrustError.invalidCode }
+                let replyURL = directory.appendingPathComponent("reply-\(id.uuidString)")
+                guard replyURL.path.hasPrefix(directory.path + "/") else { throw ProtectedTrustError.unsafePath }
+                try box.data.write(to: replyURL, options: .atomic)
+            }
+        }
+    }
+
+    private final class DebugReply: @unchecked Sendable {
+        private let lock = NSLock()
+        private let semaphore = DispatchSemaphore(value: 0)
+        private(set) var data = Data()
+        private var finished = false
+
+        func finish(_ data: Data) {
+            lock.withLock {
+                self.data = data
+                finished = true
+            }
+            semaphore.signal()
+        }
+
+        func wait(timeout: TimeInterval) -> Bool {
+            if semaphore.wait(timeout: .now() + timeout) == .timedOut { return false }
+            return lock.withLock { finished }
+        }
+    }
+#endif
 }
