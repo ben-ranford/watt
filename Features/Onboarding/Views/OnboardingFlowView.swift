@@ -33,30 +33,29 @@ struct OnboardingFlowView: View {
 
     @ViewBuilder
     private var setupPage: some View {
-        switch preferences.onboarding.checkpoint {
-        case .welcome:
+        if preferences.onboarding.checkpoint == .welcome {
             WelcomeView(variant: welcomeVariant) {
                 Self.continueWelcome(preferences: preferences)
             }
-        case .picker:
+        } else if preferences.onboarding.checkpoint == .picker {
             ChooseMenuReadingView()
-        case .helperOffer:
+        } else if preferences.onboarding.checkpoint == .helperOffer {
             OfferComponentReadingsView()
-        case .approval:
-            if router.settingsHelperSetup.helperServiceAvailable {
-                WaitingForApprovalView()
-            } else {
-                OfferComponentReadingsView()
-            }
-        case .preview:
-            if router.settingsHelperSetup.helperServiceAvailable {
-                ComponentPreviewView()
-            } else {
-                OfferComponentReadingsView()
-            }
-        case .allSet:
+        } else if preferences.onboarding.checkpoint == .approval {
+                if router.settingsHelperSetup.helperServiceAvailable {
+                    WaitingForApprovalView()
+                } else {
+                    OfferComponentReadingsView()
+                }
+        } else if preferences.onboarding.checkpoint == .preview {
+                if router.settingsHelperSetup.helperServiceAvailable {
+                    ComponentPreviewView()
+                } else {
+                    OfferComponentReadingsView()
+                }
+        } else if preferences.onboarding.checkpoint == .allSet {
             AllSetView()
-        case .coachMark, .livePanel, .welcomeClosed, .runningDefaults:
+        } else {
             OnboardingRouteAway(close: close)
         }
     }
