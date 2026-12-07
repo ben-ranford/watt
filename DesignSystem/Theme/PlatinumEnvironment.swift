@@ -80,7 +80,6 @@ struct WattThemeEnvironmentModifier: ViewModifier {
     @ObservedObject var preferences: PreferencesStore
     var documentTitle: String?
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityContrast) private var contrast
 
     func body(content: Content) -> some View {
         let tokens = resolvedTokens
@@ -99,7 +98,7 @@ struct WattThemeEnvironmentModifier: ViewModifier {
         return PlatinumTokens.resolve(
             accent: preferences.platinumAccent,
             colorScheme: colorScheme,
-            increaseContrast: contrast == .increased)
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
     }
 }
 

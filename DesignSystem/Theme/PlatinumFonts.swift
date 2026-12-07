@@ -6,9 +6,10 @@ import SwiftUI
 /// Missing files fall back to the system font and SF Mono so the UI still draws.
 enum PlatinumFontRegistration {
     private static let lock = NSLock()
-    private static var registered = false
-    private(set) static var pixelifyAvailable = false
-    private(set) static var vt323Available = false
+    // The lock above is the only writer. nonisolated(unsafe) matches that external synchronization.
+    nonisolated(unsafe) private static var registered = false
+    nonisolated(unsafe) private(set) static var pixelifyAvailable = false
+    nonisolated(unsafe) private(set) static var vt323Available = false
 
     static let pixelifyFamily = "Pixelify Sans"
     static let vt323Family = "VT323"
