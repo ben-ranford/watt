@@ -52,10 +52,16 @@ public enum MaintenanceProcessWitness {
         var pids = [pid_t](repeating: 0, count: Int(estimate) + 128)
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
         guard count > 0, count < pids.count else { return false }
+        return mutationProcessesAbsent(helperPath: helperPath, owner: owner, executable: executable,
+                                       pids: pids.prefix(Int(count)))
+    }
+
+    static func mutationProcessesAbsent(helperPath: String, owner: uid_t, executable: String,
+                                        pids: some Sequence<pid_t>) -> Bool {
         let writerName = URL(fileURLWithPath: executable).lastPathComponent
         let helperName = URL(fileURLWithPath: helperPath).lastPathComponent
 
-        for pid in pids.prefix(Int(count)) where pid > 0 {
+        for pid in pids where pid > 0 {
             let path = executablePath(pid)
             if let value = path.value {
                 guard value == executable else { continue }
@@ -65,13 +71,28 @@ public enum MaintenanceProcessWitness {
                 var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
                 errno = 0
                 let length = proc_name(pid, &buffer, UInt32(buffer.count))
-                if length <= 0, errno == ESRCH || errno == ENOENT { continue }
-                guard length > 0, let name = processString(buffer) else { return false }
-                guard writerName.hasPrefix(name) else { continue }
+                if length > 0, let name = processString(buffer) {
+                    guard writerName.hasPrefix(name) else { continue }
+                } else {
+                    if processGone { continue }
+                    // A path/name failure alone cannot dismiss a live writer. BSD
+                    // info can prove exit or a process outside the writer's UID.
+                    guard let info = processInfo(pid) else {
+                        if processGone { continue }
+                        return false
+                    }
+                    if info.pbi_status == SZOMB || info.pbi_flags & UInt32(PROC_FLAG_SYSTEM) != 0
+                        || !canOwnWriter(info, owner: owner) { continue }
+                    return false
+                }
             }
 
-            guard let child = processLineage(pid) else { return false }
-            if child.owner != owner, child.realOwner != owner, child.savedOwner != owner { continue }
+            guard let info = processInfo(pid) else {
+                if processGone { continue }
+                return false
+            }
+            guard canOwnWriter(info, owner: owner), info.pbi_status != SZOMB else { continue }
+            let child = ProcessLineage(info)
             guard child.parent > 1,
                   let parent = processLineage(child.parent), parent.started <= child.started,
                   let parentPath = executablePath(child.parent).value,
@@ -89,16 +110,33 @@ public enum MaintenanceProcessWitness {
         let owner: uid_t
         let realOwner: uid_t
         let savedOwner: uid_t
+
+        init(_ info: proc_bsdinfo) {
+            parent = pid_t(info.pbi_ppid)
+            started = info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+            owner = info.pbi_uid
+            realOwner = info.pbi_ruid
+            savedOwner = info.pbi_svuid
+        }
+    }
+
+    private static var processGone: Bool { errno == ESRCH || errno == ENOENT }
+
+    private static func canOwnWriter(_ info: proc_bsdinfo, owner: uid_t) -> Bool {
+        info.pbi_uid == owner || info.pbi_ruid == owner || info.pbi_svuid == owner
+    }
+
+    private static func processInfo(_ pid: pid_t) -> proc_bsdinfo? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        errno = 0
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_pid == UInt32(pid), info.pbi_start_tvsec > 0 else { return nil }
+        return info
     }
 
     private static func processLineage(_ pid: pid_t) -> ProcessLineage? {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout.size(ofValue: info))
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
-              info.pbi_pid == UInt32(pid), info.pbi_start_tvsec > 0 else { return nil }
-        return ProcessLineage(parent: pid_t(info.pbi_ppid),
-                              started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
-                              owner: info.pbi_uid, realOwner: info.pbi_ruid, savedOwner: info.pbi_svuid)
+        processInfo(pid).map(ProcessLineage.init)
     }
 
     private static func executablePath(_ pid: pid_t) -> (value: String?, error: Int32) {

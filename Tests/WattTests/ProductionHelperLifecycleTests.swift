@@ -3,7 +3,7 @@ import ServiceManagement
 import Darwin
 @testable import Watt
 #if SWIFT_PACKAGE
-import WattMaintenanceShared
+@testable import WattMaintenanceShared
 #endif
 
 @MainActor
@@ -59,6 +59,11 @@ final class HarmlessMaintenanceWriter {
         var bytes = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
         guard proc_pidpath(pid, &bytes, UInt32(bytes.count)) > 0 else { return nil }
         return HelperProcessInventory.terminatedUTF8(bytes)
+    }
+
+    func provesStopped(helperPath: String) -> Bool {
+        MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helperPath, owner: geteuid(),
+                                                          executable: executable, pids: [pid])
     }
 
     func release() {
@@ -173,11 +178,8 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let child = try HarmlessMaintenanceWriter(directory: directory)
         defer { child.release() }
         let helper = try XCTUnwrap(HarmlessMaintenanceWriter.path(of: getpid()))
-        let provesStopped = {
-            MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helper, owner: geteuid(), executable: child.executable)
-        }
-        XCTAssertTrue(MaintenanceProcessWitness.mutationProcessesAbsent(
-            helperPath: directory.appendingPathComponent("WattHelper").path, owner: geteuid(), executable: child.executable))
+        let provesStopped = { child.provesStopped(helperPath: helper) }
+        XCTAssertTrue(child.provesStopped(helperPath: directory.appendingPathComponent("WattHelper").path))
         XCTAssertEqual(HarmlessMaintenanceWriter.path(of: child.pid), child.executable)
         let system = System(); system.registrationStatus = .enabled
         let receipt = OperationReceipt(createdAt: Date())

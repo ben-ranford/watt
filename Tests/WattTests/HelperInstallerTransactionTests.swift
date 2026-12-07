@@ -124,7 +124,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
         let approval = try approve(second, in: directory)
         let child = try HarmlessMaintenanceWriter(directory: directory, reparent: true)
         defer { child.release() }
-        installerEnvironment.testMutationExecutable = child.executable
+        installerEnvironment.mutationStopped = { child.provesStopped(helperPath: installerEnvironment.helperURL.path) }
         var commands: [String] = []
         var phases: [String] = []
         installerEnvironment.launchd = { if let command = $0.first { commands.append(command) } }
@@ -149,7 +149,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
         let original = try record()
         let child = try HarmlessMaintenanceWriter(directory: directory, reparent: true)
         defer { child.release() }
-        installerEnvironment.testMutationExecutable = child.executable
+        installerEnvironment.mutationStopped = { child.provesStopped(helperPath: installerEnvironment.helperURL.path) }
         XCTAssertThrowsError(try removeHelper(installation: original.installationID, generation: 1))
         XCTAssertEqual(try record(), original)
         XCTAssertTrue(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))

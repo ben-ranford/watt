@@ -44,8 +44,8 @@ struct InstallerEnvironment {
     var launchd: (([String]) throws -> Void)?
     var stopped: (([String], Bool) throws -> Void)?
     var journalCheckpoint: ((String) throws -> Void)?
-    // Tests can exercise writer identity with a harmless fixture and fake launchd.
-    var testMutationExecutable: String?
+    // Tests can inspect only the writer they start alongside fake launchd.
+    var mutationStopped: (() -> Bool)?
     static var production: Self {
         Self(root: ProtectedHelperRecord.directory, helperURL: ProtectedHelperRecord.helperURL,
              plistURL: ProtectedHelperRecord.plistURL, owner: 0)
@@ -254,17 +254,17 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
 
 @MainActor private func requireStopped(applicationPaths: [String] = [], includeHelper: Bool = true) throws {
     let injectedStop = installerEnvironment.stopped
+    let mutationStopped = installerEnvironment.mutationStopped
     if let injectedStop {
         try injectedStop(applicationPaths, includeHelper)
-        if !includeHelper || installerEnvironment.testMutationExecutable == nil { return }
+        if !includeHelper || mutationStopped == nil { return }
     }
     let watched = (includeHelper ? [helperURL.path, "/usr/bin/powermetrics"] : []) + applicationPaths
     let deadline = ContinuousClock.now.advanced(by: .seconds(5))
     repeat {
         if try injectedStop != nil || watchedProcessesAbsent(watched) {
-            if !includeHelper || MaintenanceProcessWitness.mutationProcessesAbsent(
-                helperPath: helperURL.path, owner: installerEnvironment.owner,
-                executable: installerEnvironment.testMutationExecutable ?? "/usr/bin/pmset") { return }
+            if !includeHelper || (mutationStopped?() ?? MaintenanceProcessWitness.mutationProcessesAbsent(
+                helperPath: helperURL.path, owner: installerEnvironment.owner)) { return }
         }
         Thread.sleep(forTimeInterval: 0.05)
     } while ContinuousClock.now < deadline
