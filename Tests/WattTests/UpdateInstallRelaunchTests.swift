@@ -198,7 +198,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         XCTAssertEqual(probe.installs, 1)
         XCTAssertTrue(owner.retainsItem)
         XCTAssertEqual(owner.item?.isVisible, true)
-        XCTAssertNil(owner.item?.autosaveName)
+        XCTAssertEqual(owner.item?.autosaveName, Optional(StatusItemAutosave.name))
         XCTAssertEqual(owner.item?.identity, 7)
     }
 
@@ -232,7 +232,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         XCTAssertTrue(processes.running.contains(4242))
         XCTAssertTrue(owner.retainsItem)
         XCTAssertEqual(owner.item?.isVisible, true)
-        XCTAssertNil(owner.item?.autosaveName)
+        XCTAssertEqual(owner.item?.autosaveName, Optional(StatusItemAutosave.name))
         XCTAssertEqual(owner.item?.identity, 9)
     }
 
@@ -276,8 +276,142 @@ final class UpdateInstallRelaunchTests: XCTestCase {
             })
         XCTAssertTrue(owner.retainsItem)
         XCTAssertEqual(owner.item?.isVisible, true)
-        XCTAssertNil(owner.item?.autosaveName)
+        XCTAssertEqual(owner.item?.autosaveName, Optional(StatusItemAutosave.name))
         XCTAssertFalse(processes.running.contains(5150))
+    }
+
+    func testProductionLaunchCreatesOneStatusItem() throws {
+        XCTAssertEqual(MenuBarItemLaunch.plan(isHarnessLaunch: false), .appKit)
+        XCTAssertEqual(MenuBarItemLaunch.plan(isHarnessLaunch: true), .menuBarExtra)
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
+        let fallback = try String(contentsOf: root.appendingPathComponent("App/WattFallbackStatusItem.swift"), encoding: .utf8)
+        XCTAssertEqual(app.components(separatedBy: "MenuBarExtra(").count, 2)
+        // The declaration and the one production call.
+        XCTAssertEqual(app.components(separatedBy: "scheduleFallbackStatusItem(").count, 3)
+        XCTAssertEqual(fallback.components(separatedBy: "statusItem(withLength:").count, 2)
+        let extraGate = try XCTUnwrap(app.range(of: "MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .menuBarExtra"))
+        let extra = try XCTUnwrap(app.range(of: "MenuBarExtra(isInserted:"))
+        XCTAssertLessThan(extraGate.lowerBound, extra.lowerBound)
+        let appStruct = try XCTUnwrap(app.range(of: "struct WattApp: App"))
+        let harnessStruct = try XCTUnwrap(app.range(of: "struct WattHarnessApp: App"))
+        XCTAssertNil(app[appStruct.lowerBound..<harnessStruct.lowerBound].range(of: "MenuBarExtra("))
+        let appKitGate = try XCTUnwrap(app.range(of: "MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit"))
+        let schedule = try XCTUnwrap(app.range(of: "scheduleFallbackStatusItem("))
+        XCTAssertLessThan(appKitGate.lowerBound, schedule.lowerBound)
+        let installStart = try XCTUnwrap(fallback.range(of: "func install()"))
+        let uninstall = try XCTUnwrap(fallback.range(of: "func uninstall()", range: installStart.upperBound..<fallback.endIndex))
+        let install = fallback[installStart.lowerBound..<uninstall.lowerBound]
+        let prepare = try XCTUnwrap(install.range(of: "StatusItemVisibilityDecision.make(from: .standard())"))
+        let create = try XCTUnwrap(install.range(of: "statusItem(withLength:"))
+        XCTAssertLessThan(prepare.lowerBound, create.lowerBound)
+        let updateStart = try XCTUnwrap(fallback.range(of: "private func updateButton()"))
+        let updateEnd = try XCTUnwrap(fallback.range(of: "private func startSampling()", range: updateStart.upperBound..<fallback.endIndex))
+        let update = fallback[updateStart.lowerBound..<updateEnd.lowerBound]
+        XCTAssertNil(update.range(of: "isVisible"))
+        XCTAssertNil(update.range(of: "StatusItemPresentation"))
+        XCTAssertNil(update.range(of: "autosaveName"))
+    }
+
+    func testStaleAutomaticHideDoesNotKeepTheStableItemHidden() {
+        let memory = MemoryStatusItemPreferences()
+        memory.set(0, for: "NSStatusItem VisibleCC Item-0")
+        memory.set(0, for: "NSStatusItem Visible Item-0")
+        memory.set(0, for: "NSStatusItem VisibleCC Item-1")
+        memory.set(0, for: StatusItemAutosave.controlCenterKey("Item-3"))
+        memory.set(1, for: StatusItemAutosave.controlCenterKey("Item-4"))
+        memory.set(120, for: "NSStatusItem Preferred Position Item-0")
+        XCTAssertTrue(StatusItemAutosave.automaticVisibilityKeys.contains("NSStatusItem VisibleCC Item-0"))
+        XCTAssertTrue(StatusItemAutosave.automaticVisibilityKeys.contains("NSStatusItem Visible Item-0"))
+        XCTAssertFalse(StatusItemAutosave.automaticVisibilityKeys.contains(StatusItemAutosave.controlCenterKey(StatusItemAutosave.name)))
+        let decision = StatusItemVisibilityDecision.make(from: memory.preferences())
+        XCTAssertEqual(decision, .shown)
+        XCTAssertNil(memory.values["NSStatusItem VisibleCC Item-0"])
+        XCTAssertNil(memory.values["NSStatusItem Visible Item-0"])
+        XCTAssertNil(memory.values["NSStatusItem VisibleCC Item-1"])
+        XCTAssertNil(memory.values[StatusItemAutosave.controlCenterKey("Item-3")])
+        XCTAssertEqual(memory.values[StatusItemAutosave.controlCenterKey("Item-4")] as? Int, 1)
+        XCTAssertEqual(memory.values["NSStatusItem Preferred Position Item-0"] as? Int, 120)
+        XCTAssertNil(memory.values[StatusItemAutosave.controlCenterKey(StatusItemAutosave.name)])
+        let owner = StatusItemOwner<RecordingMenuBarItem>()
+        let first = RecordingMenuBarItem(identity: 4)
+        first.isVisible = false
+        first.autosaveName = "Item-0"
+        first.trace.removeAll()
+        owner.claim(first, decision: decision)
+        owner.claim(RecordingMenuBarItem(identity: 5), decision: decision)
+        XCTAssertEqual(owner.item?.identity, 4)
+        XCTAssertTrue(owner.item?.isVisible == true)
+        XCTAssertEqual(owner.item?.autosaveName, Optional(StatusItemAutosave.name))
+        XCTAssertEqual(first.trace, ["name", "visible"])
+    }
+
+    func testUserHideOnTheStableNameIsNotOverridden() {
+        let memory = MemoryStatusItemPreferences()
+        memory.set(false, for: StatusItemAutosave.visibleKey(StatusItemAutosave.name))
+        memory.set(0, for: StatusItemAutosave.controlCenterKey(StatusItemAutosave.name))
+        memory.set(0, for: "NSStatusItem VisibleCC Item-0")
+        let decision = StatusItemVisibilityDecision.make(from: memory.preferences())
+        XCTAssertEqual(decision.autosaveName, StatusItemAutosave.name)
+        XCTAssertFalse(decision.makeVisible)
+        XCTAssertNil(memory.values["NSStatusItem VisibleCC Item-0"])
+        XCTAssertEqual(memory.values[StatusItemAutosave.controlCenterKey(StatusItemAutosave.name)] as? Int, 0)
+        XCTAssertEqual(memory.values[StatusItemAutosave.visibleKey(StatusItemAutosave.name)] as? Bool, false)
+        let again = StatusItemVisibilityDecision.make(from: memory.preferences())
+        XCTAssertFalse(again.makeVisible)
+        XCTAssertEqual(memory.values[StatusItemAutosave.controlCenterKey(StatusItemAutosave.name)] as? Int, 0)
+        let item = RecordingMenuBarItem(identity: 8)
+        item.isVisible = true
+        item.trace.removeAll()
+        StatusItemPresentation.apply(decision, to: item)
+        XCTAssertEqual(item.trace, ["name", "hidden"])
+        XCTAssertFalse(item.isVisible)
+        XCTAssertEqual(item.autosaveName, Optional(StatusItemAutosave.name))
+    }
+
+    func testMissingVisibilityMeansShownAndExplicitZeroMeansHidden() {
+        XCTAssertFalse(StatusItemVisibilityMigration.isExplicitlyHidden(nil))
+        XCTAssertFalse(StatusItemVisibilityMigration.isExplicitlyHidden(1))
+        XCTAssertFalse(StatusItemVisibilityMigration.isExplicitlyHidden(true))
+        XCTAssertFalse(StatusItemVisibilityMigration.isExplicitlyHidden(NSNumber(value: true)))
+        XCTAssertTrue(StatusItemVisibilityMigration.isExplicitlyHidden(0))
+        XCTAssertTrue(StatusItemVisibilityMigration.isExplicitlyHidden(false))
+        XCTAssertTrue(StatusItemVisibilityMigration.isExplicitlyHidden(NSNumber(value: false)))
+        XCTAssertTrue(StatusItemVisibilityMigration.isExplicitlyHidden(NSNumber(value: 0)))
+        let memory = MemoryStatusItemPreferences()
+        memory.set(NSNumber(value: false), for: StatusItemAutosave.visibleKey(StatusItemAutosave.name))
+        let hidden = StatusItemVisibilityDecision.make(from: memory.preferences())
+        XCTAssertFalse(hidden.makeVisible)
+        let shown = MemoryStatusItemPreferences()
+        shown.set(1, for: StatusItemAutosave.controlCenterKey(StatusItemAutosave.name))
+        XCTAssertEqual(StatusItemVisibilityDecision.make(from: shown.preferences()), .shown)
+    }
+
+    func testClaimedStatusItemUsesTheStableNameAndIsVisible() {
+        let memory = MemoryStatusItemPreferences()
+        memory.set(0, for: "NSStatusItem VisibleCC Item-0")
+        memory.set(0, for: "NSStatusItem Visible Item-0")
+        let decision = StatusItemVisibilityDecision.make(from: memory.preferences())
+        XCTAssertTrue(decision.makeVisible)
+        XCTAssertNil(memory.values["NSStatusItem VisibleCC Item-0"])
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let visibleKey = StatusItemAutosave.visibleKey(StatusItemAutosave.name)
+        let controlCenterKey = StatusItemAutosave.controlCenterKey(StatusItemAutosave.name)
+        let positionKey = "NSStatusItem Preferred Position \(StatusItemAutosave.name)"
+        defer {
+            NSStatusBar.system.removeStatusItem(item)
+            let defaults = UserDefaults.standard
+            defaults.removeObject(forKey: visibleKey)
+            defaults.removeObject(forKey: controlCenterKey)
+            defaults.removeObject(forKey: positionKey)
+        }
+        let owner = StatusItemOwner<NSStatusItem>()
+        owner.claim(item, decision: decision)
+        XCTAssertTrue(owner.retainsItem)
+        XCTAssertEqual(item.currentAutosaveName(), StatusItemAutosave.name)
+        XCTAssertTrue(item.isVisible)
+        XCTAssertTrue(owner.item === item)
     }
 
     func testRelaunchArgumentsAreARealLaunchAndNameThePredecessor() {
@@ -399,9 +533,32 @@ private final class PredecessorTable {
 
 @MainActor
 private final class RecordingMenuBarItem: StatusItemPresenting {
-    var isVisible = false
+    var isVisible = false {
+        didSet { trace.append(isVisible ? "visible" : "hidden") }
+    }
     var autosaveName: String?
+    var trace: [String] = []
     let identity: Int
     init(identity: Int) { self.identity = identity }
-    func clearAutosaveName() { autosaveName = nil }
+    func setAutosaveName(_ name: String) {
+        autosaveName = name
+        trace.append("name")
+    }
+    func currentAutosaveName() -> String { autosaveName ?? "" }
+}
+
+@MainActor
+private final class MemoryStatusItemPreferences {
+    var values: [String: Any] = [:]
+
+    func set(_ value: Any, for key: String) {
+        values[key] = value
+    }
+
+    func preferences() -> StatusItemPreferences {
+        StatusItemPreferences(
+            read: { self.values[$0] },
+            remove: { self.values[$0] = nil }
+        )
+    }
 }
