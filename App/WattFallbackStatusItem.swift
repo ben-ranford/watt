@@ -6,8 +6,9 @@ import UserNotifications
 import WattHelperShared
 #endif
 
-/// Public AppKit fallback for hosts where SwiftUI's MenuBarExtra scene does not
-/// register a visible status item. It deliberately uses the native status button
+/// Production menu bar item. The normal launch does not also build MenuBarExtra:
+/// that scene creates a second status item and, when it is not inserted, persists
+/// the automatic Item-0 entry as hidden. This type uses the native status button
 /// and NSPopover; no custom menu-bar chrome or pixel drawing is introduced.
 @MainActor
 final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
@@ -37,15 +38,18 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
 
     func install() {
         guard item == nil else { return }
-        // SwiftUI Window scenes can promote an LSUIElement process to the
-        // regular activation policy during launch. Restore the native agent
-        // policy before creating the status item so AppKit assigns it a real
-        // menu-bar slot instead of a zero-height NSStatusBarWindow.
+        // Clear stale automatic visibility before the status item exists.
+        // AppKit assigns Item-0 at creation and would restore a hidden entry
+        // before the stable name is applied. A hide stored for that stable
+        // name is left in place.
+        // Window scenes can also promote an LSUIElement process to the regular
+        // activation policy during launch. Restore the accessory policy before
+        // creating the item so AppKit gives it a real menu-bar slot instead of
+        // a zero-height NSStatusBarWindow.
+        let decision = StatusItemVisibilityDecision.make(from: .standard())
         NSApp.setActivationPolicy(.accessory)
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        // Retain the item for this object's lifetime and force it visible.
-        // An autosave name would restore a hidden item from an overlapped relaunch.
-        owner.claim(statusItem)
+        owner.claim(statusItem, decision: decision)
         guard let button = item?.button else { return }
         button.target = self
         button.action = #selector(togglePanel)
@@ -53,10 +57,9 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         button.font = MenuBarStatusFont.menuBar()
         updateButton()
 
-        // The normal app deliberately suppresses MenuBarExtra because some
-        // hosts do not materialise its status item. The fallback is therefore
-        // also the owner of the production sampling task; attaching polling
-        // only to the hidden SwiftUI label leaves the visible widget at “—”.
+        // MenuBarExtra is not built on a production launch, so this item owns
+        // sampling. Leaving the sampler only on the SwiftUI label would keep
+        // the visible widget on the placeholder reading.
         // Install the policy first so the component loop does not arm a timer
         // before it knows the panel is hidden.
         powerStore.setComponentSamplingPolicy { [weak self] in
@@ -286,7 +289,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     }
 
     private func updateButton() {
-        if let item { StatusItemPresentation.show(item) }
+        // Visibility is applied once, when the item is created. Setting it
+        // again on each sample would undo Allow in the Menu Bar.
         if let pair = powerStore.freshComponentEstimate {
             router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair))
         }
