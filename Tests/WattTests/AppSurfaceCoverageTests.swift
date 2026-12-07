@@ -211,13 +211,11 @@ final class AppSurfaceCoverageTests: XCTestCase {
     }
 
     private func pump(_ seconds: TimeInterval = 0.05) {
-        // Preference changes schedule the status button on the next main turn,
-        // and that turn schedules the AppKit write. Drain both before asserting.
-        let turns = max(2, Int((seconds / 0.05).rounded(.up)))
-        for _ in 0..<turns {
-            let done = expectation(description: "main queue")
-            DispatchQueue.main.async { done.fulfill() }
-            wait(for: [done], timeout: 1)
+        // The status button is written on the main queue's common modes.
+        // Waiting on an expectation here stalls the SwiftPM test process.
+        let spins = max(4, Int(seconds / 0.01))
+        for _ in 0..<spins {
+            RunLoop.main.run(mode: .common, before: Date().addingTimeInterval(0.01))
         }
     }
 
