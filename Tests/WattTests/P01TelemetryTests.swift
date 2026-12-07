@@ -836,6 +836,16 @@ final class P01TelemetryTests: XCTestCase {
                                         external: ["AdapterID": 456]).adapterSerial)
     }
 
+    func testVerifiedSerialIgnoresAnUnrepresentableSecondaryRating() throws {
+        let primary: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-Apple", "Watts": 96]
+        let reading = try chargerReading(["Watts": NSNumber(value: Int64.max)], external: primary,
+                                         ports: [Self.usbCPowerIn])
+        XCTAssertEqual(reading.adapterRatedWatts, 96)
+        XCTAssertEqual(reading.adapterSerial, "Fixture-Apple")
+        XCTAssertEqual(reading.adapterSerialRatedWatts, 96)
+        XCTAssertEqual(reading.chargerWatts, 65)
+    }
+
     func testVerifiedSerialKeepsAnUnrelatedAdapterRatingGeneric() throws {
         let reading = try chargerReading(nil, external: ["Manufacturer": "Apple", "SerialString": "Fixture-Unrated"],
                                          raw: ["Watts": 140], ports: [Self.magSafePowerIn])

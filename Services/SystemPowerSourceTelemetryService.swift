@@ -258,10 +258,7 @@ enum SystemPowerSourceParser {
 
     private static func wholeNumber(_ value: Any?) -> Int? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-        let value = number.doubleValue
-        guard value.isFinite, value.rounded() == value,
-              value >= Double(Int.min), value <= Double(Int.max) else { return nil }
-        return Int(value)
+        return Int(exactly: number.doubleValue)
     }
 
     fileprivate static func bridgedDictionary(_ value: Any?) -> [String: Any]? {
