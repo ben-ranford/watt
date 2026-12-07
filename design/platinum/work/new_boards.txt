@@ -1,0 +1,124 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+SECTION 136:7131 Platinum / Parity additions / Menu bar & status panel 12812x1240 @0,6900 n=30
+137:6601|Platinum / Panel / Full on Adapter / Light|720x301|60,80|2:57":"1:1"}
+137:6700|Platinum / Panel / Full on Adapter / Dark|720x301|60,640|:57":"22:0"}
+137:6799|Platinum / Panel / Charging Paused / Light|720x314|860,80|2:57":"1:1"}
+137:6898|Platinum / Panel / Charging Paused / Dark|720x314|860,640|:57":"22:0"}
+137:6997|Platinum / Panel / Charger Cannot Keep Up / Light|720x314|1660,80|2:57":"1:1"}
+137:7099|Platinum / Panel / Charger Cannot Keep Up / Dark|720x314|1660,640|:57":"22:0"}
+137:7201|Platinum / Panel / No Reading / Light|720x242|2460,80|2:57":"1:1"}
+137:7312|Platinum / Panel / No Reading / Dark|720x242|2460,640|:57":"22:0"}
+137:7423|Platinum / Panel / Desktop Mac / Light|720x334|3260,80|2:57":"1:1"}
+137:7522|Platinum / Panel / Desktop Mac / Dark|720x334|3260,640|:57":"22:0"}
+138:6679|Platinum / Panel / Finish Setup / Light|720x361|4060,80|2:57":"1:1"}
+138:6784|Platinum / Panel / Finish Setup / Dark|720x361|4060,640|:57":"22:0"}
+138:6889|Platinum / Panel / Finish Setup Save Failed / Light|720x377|4860,80|2:57":"1:1"}
+138:6995|Platinum / Panel / Finish Setup Save Failed / Dark|720x377|4860,640|:57":"22:0"}
+138:7101|Platinum / Panel / Components Off / Light|720x301|5660,80|2:57":"1:1"}
+138:7193|Platinum / Panel / Components Off / Dark|720x301|5660,640|:57":"22:0"}
+138:7285|Platinum / Panel / Helper Is Off / Light|720x382|6460,80|2:57":"1:1"}
+138:7392|Platinum / Panel / Helper Is Off / Dark|720x382|6460,640|:57":"22:0"}
+138:7499|Platinum / Panel / Install Helper / Light|720x382|7260,80|2:57":"1:1"}
+138:7601|Platinum / Panel / Install Helper / Dark|720x382|7260,640|:57":"22:0"}
+138:7703|Platinum / Panel / Components Estimate / Light|720x420|8060,80|2:57":"1:1"}
+138:7800|Platinum / Panel / Components Estimate / Dark|720x420|8060,640|:57":"22:0"}
+138:7897|Platinum / Menu Bar / Right-click Menu / Finish Setup / Light|720x224|8860,80|2:57":"1:1"}
+138:8037|Platinum / Menu Bar / Right-click Menu / Finish Setup / Dark|720x224|8860,640|:57":"22:0"}
+138:8174|Platinum / Menu Bar / Right-click Menu / Components Unavailable / Light|720x198|9660,80|2:57":"1:1"}
+138:8339|Platinum / Menu Bar / Right-click Menu / Components Unavailable / Dark|720x198|9660,640|:57":"22:0"}
+139:7813|Platinum / Menu Bar / Low Power Mode / Light|1258x229|10460,80|{}
+139:8164|Platinum / Menu Bar / Low Power Mode / Dark|1258x229|10460,640|:57":"22:0"}
+139:8518|Platinum / Menu Bar / No Battery / Light|934x100|11798,80|2:57":"1:1"}
+139:8837|Platinum / Menu Bar / No Battery / Dark|934x100|11798,640|:57":"22:0"}
+SECTION 140:9562 Platinum / Parity additions / First run 6460x1040 @0,8340 n=16
+140:9563|Platinum / First Run / 1b Welcome Desktop / Light|720x262|60,80|2:57":"1:1"}
+140:9647|Platinum / First Run / 1b Welcome Desktop / Dark|720x262|60,540|:57":"22:0"}
+140:9731|Platinum / First Run / 2c Helper Install Offer / Light|720x326|860,80|2:57":"1:1"}
+140:9817|Platinum / First Run / 2c Helper Install Offer / Dark|720x326|860,540|:57":"22:0"}
+140:9903|Platinum / First Run / 2d Helper Installing / Light|720x372|1660,80|2:57":"1:1"}
+140:9991|Platinum / First Run / 2d Helper Installing / Dark|720x372|1660,540|:57":"22:0"}
+140:10079|Platinum / First Run / 3b Allow the Helper with Cancel / Light|720x246|2460,80|2:57":"1:1"}
+140:10167|Platinum / First Run / 3b Allow the Helper with Cancel / Dark|720x246|2460,540|:57":"22:0"}
+140:10255|Platinum / First Run / 5b Pick the Number No Battery / Light|720x422|3260,80|2:57":"1:1"}
+140:10377|Platinum / First Run / 5b Pick the Number No Battery / Dark|720x422|3260,540|:57":"22:0"}
+140:10499|Platinum / First Run / 6b That’s It Save Failed / Light|720x318|4060,80|2:57":"1:1"}
+140:10591|Platinum / First Run / 6b That’s It Save Failed / Dark|720x318|4060,540|:57":"22:0"}
+140:10683|Platinum / First Run / 0 Setup Unavailable / Light|720x246|4860,80|2:57":"1:1"}
+140:10773|Platinum / First Run / 0 Setup Unavailable / Dark|720x246|4860,540|:57":"22:0"}
+140:10863|Platinum / First Run / 8b Setup Can Wait Save Failed / Light|720x200|5660,80|2:57":"1:1"}
+140:10911|Platinum / First Run / 8b Setup Can Wait Save Failed / Dark|720x200|5660,540|:57":"22:0"}
+SECTION 142:9080 Platinum / Parity additions / Settings 8060x1080 @0,9580 n=20
+142:9081|Platinum / Settings / Helper Not Installed / Light|720x328|60,80|2:57":"1:1"}
+142:9189|Platinum / Settings / Helper Not Installed / Dark|720x328|60,560|:57":"22:0"}
+142:9297|Platinum / Settings / Helper Not Finished / Light|720x340|860,80|2:57":"1:1"}
+142:9405|Platinum / Settings / Helper Not Finished / Dark|720x340|860,560|:57":"22:0"}
+142:9513|Platinum / Settings / Helper Off / Light|720x312|1660,80|2:57":"1:1"}
+142:9621|Platinum / Settings / Helper Off / Dark|720x312|1660,560|:57":"22:0"}
+142:9729|Platinum / Settings / Helper Waiting for Approval / Light|720x290|2460,80|2:57":"1:1"}
+142:9836|Platinum / Settings / Helper Waiting for Approval / Dark|720x290|2460,560|:57":"22:0"}
+142:9943|Platinum / Settings / Helper Denied / Light|720x372|3260,80|2:57":"1:1"}
+142:10060|Platinum / Settings / Helper Denied / Dark|720x372|3260,560|:57":"22:0"}
+142:10177|Platinum / Settings / Helper On with Diagnostic / Light|720x346|4060,80|2:57":"1:1"}
+142:10291|Platinum / Settings / Helper On with Diagnostic / Dark|720x346|4060,560|:57":"22:0"}
+142:10405|Platinum / Settings / Helper Removed / Light|720x290|4860,80|2:57":"1:1"}
+142:10511|Platinum / Settings / Helper Removed / Dark|720x290|4860,560|:57":"22:0"}
+143:10110|Platinum / Settings / General Update Unavailable / Light|720x416|5660,80|2:57":"1:1"}
+143:10230|Platinum / Settings / General Update Unavailable / Dark|720x416|5660,560|:57":"22:0"}
+143:10350|Platinum / Settings / General Messages / Light|720x468|6460,80|2:57":"1:1"}
+143:10472|Platinum / Settings / General Messages / Dark|720x468|6460,560|:57":"22:0"}
+143:10594|Platinum / Settings / Notifications Unavailable / Light|720x356|7260,80|2:57":"1:1"}
+143:10726|Platinum / Settings / Notifications Unavailable / Dark|720x356|7260,560|:57":"22:0"}
+SECTION 144:15624 Platinum / Parity additions / Updates, What’s New & dialogs 12860x1000 @0,10860 n=32
+144:15625|Platinum / Update / 2b Available Save Failed / Light|720x401|60,80|2:57":"1:1"}
+144:15727|Platinum / Update / 2b Available Save Failed / Dark|720x401|60,520|:57":"22:0"}
+144:15829|Platinum / Update / 2c Available No Notes / Light|720x317|860,80|2:57":"1:1"}
+144:15931|Platinum / Update / 2c Available No Notes / Dark|720x317|860,520|:57":"22:0"}
+144:16033|Platinum / Update / 3b Preparing Download / Light|720x272|1660,80|2:57":"1:1"}
+144:16121|Platinum / Update / 3b Preparing Download / Dark|720x272|1660,520|:57":"22:0"}
+144:16209|Platinum / Update / 3c Download Stopped / Light|720x272|2460,80|2:57":"1:1"}
+144:16297|Platinum / Update / 3c Download Stopped / Dark|720x272|2460,520|:57":"22:0"}
+144:16385|Platinum / Update / 4b Ready to Install with Progress / Light|720x306|3260,80|2:57":"1:1"}
+144:16476|Platinum / Update / 4b Ready to Install with Progress / Dark|720x306|3260,520|:57":"22:0"}
+144:16567|Platinum / Update / 8 Admin Required / Light|720x242|4060,80|2:57":"1:1"}
+144:16652|Platinum / Update / 8 Admin Required / Dark|720x242|4060,520|:57":"22:0"}
+144:16737|Platinum / Update / 9 Closing / Light|720x188|4860,80|2:57":"1:1"}
+144:16821|Platinum / Update / 9 Closing / Dark|720x188|4860,520|:57":"22:0"}
+144:16905|Platinum / Update / 10 Recovery / Light|720x240|5660,80|2:57":"1:1"}
+144:16989|Platinum / Update / 10 Recovery / Dark|720x240|5660,520|:57":"22:0"}
+144:17073|Platinum / Update / 11 Helper Update Waiting / Light|720x240|6460,80|2:57":"1:1"}
+144:17159|Platinum / Update / 11 Helper Update Waiting / Dark|720x240|6460,520|:57":"22:0"}
+144:17245|Platinum / Update / 12 Helper Update Failed / Light|720x240|7260,80|2:57":"1:1"}
+144:17331|Platinum / Update / 12 Helper Update Failed / Dark|720x240|7260,520|:57":"22:0"}
+144:17417|Platinum / Update / 13 Helper Update Verifying / Light|720x188|8060,80|2:57":"1:1"}
+144:17503|Platinum / Update / 13 Helper Update Verifying / Dark|720x188|8060,520|:57":"22:0"}
+144:17589|Platinum / Whats New / With Heading / Light|720x351|8860,80|2:57":"1:1"}
+144:17682|Platinum / Whats New / With Heading / Dark|720x351|8860,520|:57":"22:0"}
+144:17775|Platinum / Whats New / Notes Unavailable / Light|720x293|9660,80|2:57":"1:1"}
+144:17870|Platinum / Whats New / Notes Unavailable / Dark|720x293|9660,520|:57":"22:0"}
+144:17965|Platinum / Dialog / Helper Not Approved / Light|720x240|10460,80|2:57":"1:1"}
+144:18016|Platinum / Dialog / Helper Not Approved / Dark|720x240|10460,520|:57":"22:0"}
+144:18067|Platinum / Dialog / Helper Diagnostic Not Saved / Light|720x240|11260,80|2:57":"1:1"}
+144:18118|Platinum / Dialog / Helper Diagnostic Not Saved / Dark|720x240|11260,520|:57":"22:0"}
+144:18169|Platinum / About / About Watt / Light|720x236|12060,80|2:57":"1:1"}
+144:18256|Platinum / About / About Watt / Dark|720x236|12060,520|:57":"22:0"}
+SECTION 144:18355 Platinum / Parity additions / Proposed, not on main yet 6460x1240 @0,12060 n=16
+144:18356|Platinum / Proposed / Panel / Charger Identity USB-C / Light|720x464|60,80|2:57":"1:1"}
+144:18453|Platinum / Proposed / Panel / Charger Identity USB-C / Dark|720x464|60,640|:57":"22:0"}
+144:18550|Platinum / Proposed / Panel / Charger Identity MagSafe / Light|720x464|860,80|2:57":"1:1"}
+144:18647|Platinum / Proposed / Panel / Charger Identity MagSafe / Dark|720x464|860,640|:57":"22:0"}
+144:18744|Platinum / Proposed / Panel / Low Power Mode Confirmed / Light|720x464|1660,80|2:57":"1:1"}
+144:18841|Platinum / Proposed / Panel / Low Power Mode Confirmed / Dark|720x464|1660,640|:57":"22:0"}
+144:18938|Platinum / Proposed / Panel / Low Power Mode Helper Setup / Light|720x516|2460,80|2:57":"1:1"}
+144:19039|Platinum / Proposed / Panel / Low Power Mode Helper Setup / Dark|720x516|2460,640|:57":"22:0"}
+144:19140|Platinum / Proposed / Panel / Low Power Mode Change Failed / Light|720x516|3260,80|2:57":"1:1"}
+144:19241|Platinum / Proposed / Panel / Low Power Mode Change Failed / Dark|720x516|3260,640|:57":"22:0"}
+144:19342|Platinum / Proposed / Right-click Menu / Low Power Mode On / Light|720x216|4060,80|2:57":"1:1"}
+144:19479|Platinum / Proposed / Right-click Menu / Low Power Mode On / Dark|720x216|4060,640|:57":"22:0"}
+144:19614|Platinum / Proposed / Right-click Menu / Low Power Mode Helper Required / Light|720x234|4860,80|2:57":"1:1"}
+144:19769|Platinum / Proposed / Right-click Menu / Low Power Mode Helper Required / Dark|720x234|4860,640|:57":"22:0"}
+144:19921|Platinum / Proposed / Right-click Menu / Low Power Mode Applying / Light|720x216|5660,80|2:57":"1:1"}
+144:20056|Platinum / Proposed / Right-click Menu / Low Power Mode Applying / Dark|720x216|5660,640|:57":"22:0"}
+"$file:/workspace/watt-platinum-spec/work/build/run_ln.js" was replaced with the contents of /workspace/watt-platinum-spec/work/build/run_ln.js (6170 bytes) before the call.
+
+</cursor_untrusted_data_1337>

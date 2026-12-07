@@ -1,0 +1,354 @@
+{
+ "Platinum / First Run / 1 Welcome": {
+  "Light": "89:2441",
+  "Dark": "89:3194"
+ },
+ "Platinum / First Run / 2 Helper Offer": {
+  "Light": "89:2526",
+  "Dark": "89:3204"
+ },
+ "Platinum / First Run / 2b Helper Unavailable": {
+  "Light": "89:2611",
+  "Dark": "89:3215"
+ },
+ "Platinum / First Run / 3 Allow the Helper": {
+  "Light": "89:2694",
+  "Dark": "89:3225"
+ },
+ "Platinum / First Run / 4 Helper Is On": {
+  "Light": "89:2777",
+  "Dark": "89:3235"
+ },
+ "Platinum / First Run / 5 Pick the Number": {
+  "Light": "89:2873",
+  "Dark": "89:3249"
+ },
+ "Platinum / First Run / 6 That\u2019s It": {
+  "Light": "89:2982",
+  "Dark": "89:3276"
+ },
+ "Platinum / First Run / 7 Coach Mark": {
+  "Light": "89:3069",
+  "Dark": "89:3288"
+ },
+ "Platinum / First Run / 8 Setup Can Wait": {
+  "Light": "89:3112",
+  "Dark": "89:3298"
+ },
+ "Platinum / Menu Bar / States": {
+  "Light": "87:1215",
+  "Dark": "87:1925"
+ },
+ "Platinum / Menu Bar / Right-click Menu": {
+  "Light": "87:1531",
+  "Dark": "87:1953"
+ },
+ "Platinum / Panel / Charging": {
+  "Light": "87:1675",
+  "Dark": "87:1973",
+  "Graphite": "87:2023",
+  "Graphite Dark": "87:2048"
+ },
+ "Platinum / Panel / On Battery": {
+  "Light": "87:1767",
+  "Dark": "87:1998"
+ },
+ "Platinum / Settings / Menu Bar": {
+  "Light": "90:3562",
+  "Dark": "90:4180",
+  "Graphite": "90:4328",
+  "Graphite Dark": "90:4365"
+ },
+ "Platinum / Settings / Readings": {
+  "Light": "90:3697",
+  "Dark": "90:4217"
+ },
+ "Platinum / Settings / Helper": {
+  "Light": "90:3797",
+  "Dark": "90:4240"
+ },
+ "Platinum / Settings / Notifications": {
+  "Light": "90:3886",
+  "Dark": "90:4259"
+ },
+ "Platinum / Settings / General": {
+  "Light": "90:4011",
+  "Dark": "90:4293"
+ },
+ "Platinum / Whats New": {
+  "Light": "92:4645",
+  "Dark": "92:5619"
+ },
+ "Platinum / Update / 1 Checking": {
+  "Light": "92:4735",
+  "Dark": "92:5632"
+ },
+ "Platinum / Update / 2 Available": {
+  "Light": "92:4822",
+  "Dark": "92:5644"
+ },
+ "Platinum / Update / 3 Downloading": {
+  "Light": "92:4921",
+  "Dark": "92:5661"
+ },
+ "Platinum / Update / 4 Ready to Install": {
+  "Light": "92:5009",
+  "Dark": "92:5674"
+ },
+ "Platinum / Update / 5 Up to Date": {
+  "Light": "92:5094",
+  "Dark": "92:5685"
+ },
+ "Platinum / Update / 6 Couldn\u2019t Check": {
+  "Light": "92:5177",
+  "Dark": "92:5695"
+ },
+ "Platinum / Update / 7 Helper Changed": {
+  "Light": "92:5262",
+  "Dark": "92:5706"
+ },
+ "Platinum / Dialog / Remove the Helper": {
+  "Light": "92:5347",
+  "Dark": "92:5717"
+ },
+ "Platinum / Dialog / Uninstall": {
+  "Light": "92:5403",
+  "Dark": "92:5721"
+ },
+ "Platinum / Dialog / Helper From Last Install": {
+  "Light": "92:5453",
+  "Dark": "92:5725"
+ },
+ "Platinum / Dialog / Helper Setup Failed": {
+  "Light": "92:5503",
+  "Dark": "92:5729"
+ },
+ "Platinum / Panel / Full on Adapter": {
+  "Light": "137:6601",
+  "Dark": "137:6700"
+ },
+ "Platinum / Panel / Charging Paused": {
+  "Light": "137:6799",
+  "Dark": "137:6898"
+ },
+ "Platinum / Panel / Charger Cannot Keep Up": {
+  "Light": "137:6997",
+  "Dark": "137:7099"
+ },
+ "Platinum / Panel / No Reading": {
+  "Light": "137:7201",
+  "Dark": "137:7312"
+ },
+ "Platinum / Panel / Desktop Mac": {
+  "Light": "137:7423",
+  "Dark": "137:7522"
+ },
+ "Platinum / Panel / Finish Setup": {
+  "Light": "138:6679",
+  "Dark": "138:6784"
+ },
+ "Platinum / Panel / Finish Setup Save Failed": {
+  "Light": "138:6889",
+  "Dark": "138:6995"
+ },
+ "Platinum / Panel / Components Off": {
+  "Light": "138:7101",
+  "Dark": "138:7193"
+ },
+ "Platinum / Panel / Helper Is Off": {
+  "Light": "138:7285",
+  "Dark": "138:7392"
+ },
+ "Platinum / Panel / Install Helper": {
+  "Light": "138:7499",
+  "Dark": "138:7601"
+ },
+ "Platinum / Panel / Components Estimate": {
+  "Light": "138:7703",
+  "Dark": "138:7800"
+ },
+ "Platinum / Menu Bar / Right-click Menu / Finish Setup": {
+  "Light": "138:7897",
+  "Dark": "138:8037"
+ },
+ "Platinum / Menu Bar / Right-click Menu / Components Unavailable": {
+  "Light": "138:8174",
+  "Dark": "138:8339"
+ },
+ "Platinum / Menu Bar / Low Power Mode": {
+  "Light": "139:7813",
+  "Dark": "139:8164"
+ },
+ "Platinum / Menu Bar / No Battery": {
+  "Light": "139:8518",
+  "Dark": "139:8837"
+ },
+ "Platinum / First Run / 1b Welcome Desktop": {
+  "Light": "140:9563",
+  "Dark": "140:9647"
+ },
+ "Platinum / First Run / 2c Helper Install Offer": {
+  "Light": "140:9731",
+  "Dark": "140:9817"
+ },
+ "Platinum / First Run / 2d Helper Installing": {
+  "Light": "140:9903",
+  "Dark": "140:9991"
+ },
+ "Platinum / First Run / 3b Allow the Helper with Cancel": {
+  "Light": "140:10079",
+  "Dark": "140:10167"
+ },
+ "Platinum / First Run / 5b Pick the Number No Battery": {
+  "Light": "140:10255",
+  "Dark": "140:10377"
+ },
+ "Platinum / First Run / 6b That\u2019s It Save Failed": {
+  "Light": "140:10499",
+  "Dark": "140:10591"
+ },
+ "Platinum / First Run / 0 Setup Unavailable": {
+  "Light": "140:10683",
+  "Dark": "140:10773"
+ },
+ "Platinum / First Run / 8b Setup Can Wait Save Failed": {
+  "Light": "140:10863",
+  "Dark": "140:10911"
+ },
+ "Platinum / Settings / Helper Not Installed": {
+  "Light": "142:9081",
+  "Dark": "142:9189"
+ },
+ "Platinum / Settings / Helper Not Finished": {
+  "Light": "142:9297",
+  "Dark": "142:9405"
+ },
+ "Platinum / Settings / Helper Off": {
+  "Light": "142:9513",
+  "Dark": "142:9621"
+ },
+ "Platinum / Settings / Helper Waiting for Approval": {
+  "Light": "142:9729",
+  "Dark": "142:9836"
+ },
+ "Platinum / Settings / Helper Denied": {
+  "Light": "142:9943",
+  "Dark": "142:10060"
+ },
+ "Platinum / Settings / Helper On with Diagnostic": {
+  "Light": "142:10177",
+  "Dark": "142:10291"
+ },
+ "Platinum / Settings / Helper Removed": {
+  "Light": "142:10405",
+  "Dark": "142:10511"
+ },
+ "Platinum / Settings / General Update Unavailable": {
+  "Light": "143:10110",
+  "Dark": "143:10230"
+ },
+ "Platinum / Settings / General Messages": {
+  "Light": "143:10350",
+  "Dark": "143:10472"
+ },
+ "Platinum / Settings / Notifications Unavailable": {
+  "Light": "143:10594",
+  "Dark": "143:10726"
+ },
+ "Platinum / Update / 2b Available Save Failed": {
+  "Light": "144:15625",
+  "Dark": "144:15727"
+ },
+ "Platinum / Update / 2c Available No Notes": {
+  "Light": "144:15829",
+  "Dark": "144:15931"
+ },
+ "Platinum / Update / 3b Preparing Download": {
+  "Light": "144:16033",
+  "Dark": "144:16121"
+ },
+ "Platinum / Update / 3c Download Stopped": {
+  "Light": "144:16209",
+  "Dark": "144:16297"
+ },
+ "Platinum / Update / 4b Ready to Install with Progress": {
+  "Light": "144:16385",
+  "Dark": "144:16476"
+ },
+ "Platinum / Update / 8 Admin Required": {
+  "Light": "144:16567",
+  "Dark": "144:16652"
+ },
+ "Platinum / Update / 9 Closing": {
+  "Light": "144:16737",
+  "Dark": "144:16821"
+ },
+ "Platinum / Update / 10 Recovery": {
+  "Light": "144:16905",
+  "Dark": "144:16989"
+ },
+ "Platinum / Update / 11 Helper Update Waiting": {
+  "Light": "144:17073",
+  "Dark": "144:17159"
+ },
+ "Platinum / Update / 12 Helper Update Failed": {
+  "Light": "144:17245",
+  "Dark": "144:17331"
+ },
+ "Platinum / Update / 13 Helper Update Verifying": {
+  "Light": "144:17417",
+  "Dark": "144:17503"
+ },
+ "Platinum / Whats New / With Heading": {
+  "Light": "144:17589",
+  "Dark": "144:17682"
+ },
+ "Platinum / Whats New / Notes Unavailable": {
+  "Light": "144:17775",
+  "Dark": "144:17870"
+ },
+ "Platinum / Dialog / Helper Not Approved": {
+  "Light": "144:17965",
+  "Dark": "144:18016"
+ },
+ "Platinum / Dialog / Helper Diagnostic Not Saved": {
+  "Light": "144:18067",
+  "Dark": "144:18118"
+ },
+ "Platinum / About / About Watt": {
+  "Light": "144:18169",
+  "Dark": "144:18256"
+ },
+ "Platinum / Proposed / Panel / Charger Identity USB-C": {
+  "Light": "144:18356",
+  "Dark": "144:18453"
+ },
+ "Platinum / Proposed / Panel / Charger Identity MagSafe": {
+  "Light": "144:18550",
+  "Dark": "144:18647"
+ },
+ "Platinum / Proposed / Panel / Low Power Mode Confirmed": {
+  "Light": "144:18744",
+  "Dark": "144:18841"
+ },
+ "Platinum / Proposed / Panel / Low Power Mode Helper Setup": {
+  "Light": "144:18938",
+  "Dark": "144:19039"
+ },
+ "Platinum / Proposed / Panel / Low Power Mode Change Failed": {
+  "Light": "144:19140",
+  "Dark": "144:19241"
+ },
+ "Platinum / Proposed / Right-click Menu / Low Power Mode On": {
+  "Light": "144:19342",
+  "Dark": "144:19479"
+ },
+ "Platinum / Proposed / Right-click Menu / Low Power Mode Helper Required": {
+  "Light": "144:19614",
+  "Dark": "144:19769"
+ },
+ "Platinum / Proposed / Right-click Menu / Low Power Mode Applying": {
+  "Light": "144:19921",
+  "Dark": "144:20056"
+ }
+}

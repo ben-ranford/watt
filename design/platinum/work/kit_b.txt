@@ -1,0 +1,106 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+C:Pop-up Menu 649x68 @0,132 fill[window/content(#FFFFFF)] r5 clip
+  C:State=Enabled 179x20 @24,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    T:Title 33x16 @0,2 sz:HH fill[text/primary(#000000)] "Show:" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Menu Box 140x20 @39,0 AL:H gap8 pad8,0,0,0 alMIN/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      T:Value 104x16 @9,2 sz:FH fill[text/primary(#000000)] "All Items" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      F:Arrow Box 18x18 @121,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF stroke[control/border(#000000) wT0R0B0L1 INSIDE]
+        I:Arrows 7x10 @6,4 sz:FF <Glyph/Pop-up Arrows> props{}
+          V:control/mark 7x10 @0,0 fill[control/mark(#000000)]
+  C:State=Pressed 179x20 @235,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    T:Title 33x16 @0,2 sz:HH fill[text/primary(#000000)] "Show:" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Menu Box 140x20 @39,0 AL:H gap8 pad8,0,0,0 alMIN/CENTER sz:FF fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+      T:Value 104x16 @9,2 sz:FH fill[text/inverse(#FFFFFF)] "All Items" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      F:Arrow Box 18x18 @121,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF stroke[control/border(#000000) wT0R0B0L1 INSIDE]
+        I:Arrows 7x10 @6,4 sz:FF <Glyph/Pop-up Arrows> props{}
+          V:control/mark 7x10 @0,0 fill[text/inverse(#FFFFFF)]
+  C:State=Disabled 179x20 @446,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    T:Title 33x16 @0,2 sz:HH fill[text/disabled(#999999)] "Show:" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Menu Box 140x20 @39,0 AL:H gap8 pad8,0,0,0 alMIN/CENTER sz:FF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r4
+      T:Value 104x16 @9,2 sz:FH fill[text/disabled(#999999)] "All Items" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      F:Arrow Box 18x18 @121,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF stroke[control/border-disabled(#999999) wT0R0B0L1 INSIDE]
+        I:Arrows 7x10 @6,4 op0.4000000059604645 sz:FF <Glyph/Pop-up Arrows> props{}
+          V:control/mark 7x10 @0,0 fill[control/mark(#000000)]
+C:Edit Text 592x70 @0,240 fill[window/content(#FFFFFF)] r5 clip
+  C:State=Enabled 160x22 @24,24 AL:H gap2 pad4,0,4,0 alMIN/CENTER fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] clip
+    T:Value 41x13 @5,4.5 sz:HH fill[text/primary(#000000)] "Untitled" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+  C:State=Focused 160x22 @216,24 AL:H gap2 pad4,0,4,0 alMIN/CENTER fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] clip fx[Focus/Ring:D#9999FF 0,0 r0 s2]
+    T:Value 41x13 @5,4.5 sz:HH fill[text/primary(#000000)] "Untitled" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+    R:Caret 1x12 @48,5 sz:FF fill[control/mark(#000000)]
+  C:State=Disabled 160x22 @408,24 AL:H gap2 pad4,0,4,0 alMIN/CENTER fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] clip
+    T:Value 41x13 @5,4.5 sz:HH fill[text/disabled(#999999)] "Untitled" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+C:Scroll Bar 496x208 @0,132 fill[window/content(#FFFFFF)] r5 clip
+  C:Orientation=Vertical, State=Active 16x160 @24,24 AL:V gap0 pad0,0,0,0 alMIN/CENTER stroke[control/border(#000000) w1 INSIDE] clip
+    F:Arrow Up 16x16 @0,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Up 7x4 @4.5,6 sz:FF <Glyph/Arrow Up> props{}
+        V:control/mark 7x4 @0,0 fill[control/mark(#000000)]
+    F:Track 14x126 @1,17 sz:FF fill[scroll/track(#AAAAAA)] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+      F:Thumb 14x24 @0,24 AL:H gap0 pad0,0,0,0 alCENTER/CENTER fill[scroll/thumb(#CCCCFF)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+        F:Grip 8x7 @3,8.5 sz:FF clip
+          R:Rectangle 8x1 @0,0 fill[bevel/shadow(#888888)]
+          R:Rectangle 8x1 @0,2 fill[bevel/highlight(#FFFFFF)]
+          R:Rectangle 8x1 @0,4 fill[bevel/shadow(#888888)]
+          R:Rectangle 8x1 @0,6 fill[bevel/shadow(#888888)]
+    F:Arrow Down 16x16 @0,143 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Down 7x4 @4.5,6 sz:FF <Glyph/Arrow Down> props{}
+        V:control/mark 7x4 @0,0 fill[control/mark(#000000)]
+  C:Orientation=Vertical, State=Inactive 16x160 @72,24 AL:V gap0 pad0,0,0,0 alMIN/CENTER stroke[control/border(#000000) w1 INSIDE] clip
+    F:Arrow Up 16x16 @0,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+      I:Glyph/Arrow Up 7x4 @4.5,6 op0.3499999940395355 sz:FF <Glyph/Arrow Up> props{}
+        V:control/mark 7x4 @0,0 fill[control/mark(#000000)]
+    F:Track 14x126 @1,17 sz:FF fill[window/bg(#DDDDDD)] clip
+    F:Arrow Down 16x16 @0,143 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+      I:Glyph/Arrow Down 7x4 @4.5,6 op0.3499999940395355 sz:FF <Glyph/Arrow Down> props{}
+        V:control/mark 7x4 @0,0 fill[control/mark(#000000)]
+  C:Orientation=Horizontal, State=Active 160x16 @120,24 AL:H gap0 pad0,0,0,0 alMIN/CENTER stroke[control/border(#000000) w1 INSIDE] clip
+    F:Arrow Left 16x16 @1,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Left 4x7 @6,4.5 sz:FF <Glyph/Arrow Left> props{}
+        V:control/mark 4x7 @0,0 fill[control/mark(#000000)]
+    F:Track 126x14 @17,1 sz:FF fill[scroll/track(#AAAAAA)] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+      F:Thumb 24x14 @36,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER fill[scroll/thumb(#CCCCFF)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+        F:Grip 7x8 @8.5,3 sz:FF clip
+          R:Rectangle 1x8 @0,0 fill[bevel/shadow(#888888)]
+          R:Rectangle 1x8 @2,0 fill[bevel/highlight(#FFFFFF)]
+          R:Rectangle 1x8 @4,0 fill[bevel/shadow(#888888)]
+          R:Rectangle 1x8 @6,0 fill[bevel/shadow(#888888)]
+    F:Arrow Right 16x16 @143,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Right 4x7 @6,4.5 sz:FF <Glyph/Arrow Right> props{}
+        V:control/mark 4x7 @0,0 fill[control/mark(#000000)]
+  C:Orientation=Horizontal, State=Inactive 160x16 @312,24 AL:H gap0 pad0,0,0,0 alMIN/CENTER stroke[control/border(#000000) w1 INSIDE] clip
+    F:Arrow Left 16x16 @1,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+      I:Glyph/Arrow Left 4x7 @6,4.5 op0.3499999940395355 sz:FF <Glyph/Arrow Left> props{}
+        V:control/mark 4x7 @0,0 fill[control/mark(#000000)]
+    F:Track 126x14 @17,1 sz:FF fill[window/bg(#DDDDDD)] clip
+    F:Arrow Right 16x16 @143,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+      I:Glyph/Arrow Right 4x7 @6,4.5 op0.3499999940395355 sz:FF <Glyph/Arrow Right> props{}
+        V:control/mark 4x7 @0,0 fill[control/mark(#000000)]
+C:Slider 532x72 @0,380 fill[window/content(#FFFFFF)] r5 clip
+  C:State=Enabled 140x24 @24,24
+    R:Track 140x5 @0,6 fill[scroll/track(#AAAAAA)] stroke[control/border(#000000) w1 INSIDE] r2
+    R:Fill 56x5 @0,6 fill[progress/fill(#6666CC)] stroke[control/border(#000000) w1 INSIDE] r2/0/0/2
+    V:Thumb 10x15.5 @50,0 fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 CENTER] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+  C:State=Pressed 140x24 @196,24
+    R:Track 140x5 @0,6 fill[scroll/track(#AAAAAA)] stroke[control/border(#000000) w1 INSIDE] r2
+    R:Fill 56x5 @0,6 fill[progress/fill(#6666CC)] stroke[control/border(#000000) w1 INSIDE] r2/0/0/2
+    V:Thumb 10x15.5 @50,0 fill[control/accent-light(#CCCCFF)] stroke[control/border(#000000) w1 CENTER]
+  C:State=Disabled 140x24 @368,24
+    R:Track 140x5 @0,6 fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r2
+    R:Fill 56x5 @0,6 fill[control/border-disabled(#999999)] stroke[control/border-disabled(#999999) w1 INSIDE] r2/0/0/2
+    V:Thumb 10x15.5 @50,0 fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 CENTER]
+C:Progress Bar 400x96 @0,492 fill[window/content(#FFFFFF)] r5 clip
+  C:Type=Determinate, State=Active 160x12 @24,24 fill[progress/track(#CCCCCC)] stroke[control/border(#000000) w1 INSIDE] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+    R:Fill 96x12 @0,0 fill[progress/fill(#6666CC)] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    R:Frame 160x12 @0,0 stroke[control/border(#000000) w1 INSIDE]
+  C:Type=Determinate, State=Inactive 160x12 @216,24 fill[progress/track(#CCCCCC)] stroke[control/border(#000000) w1 INSIDE] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+    R:Fill 96x12 @0,0 fill[control/border-disabled(#999999)] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    R:Frame 160x12 @0,0 stroke[control/border(#000000) w1 INSIDE]
+  C:Type=Indeterminate, State=Active 160x12 @24,60 fill[progress/track(#CCCCCC)] stroke[control/border(#000000) w1 INSIDE] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+    V:Stripes 192x12 @-12,0 fill[progress/fill(#6666CC)]
+    R:Frame 160x12 @0,0 stroke[control/border(#000000) w1 INSIDE]
+  C:Type=Indeterminate, State=Inactive 160x12 @216,60 fill[progress/track(#CCCCCC)] stroke[control/border(#000000) w1 INSIDE] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+    V:Stripes 192x12 @-12,0 fill[control/border-disabled(#999999)]
+    R:Frame 160x12 @0,0 stroke[control/border(#000000) w1 INSIDE]
+"$file:/workspace/watt-platinum-spec/work/call_b.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_b.js (4104 bytes) before the call.
+
+</cursor_untrusted_data_1337>

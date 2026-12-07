@@ -1,0 +1,72 @@
+C:Tab 276x70 @0,132 f[window/content(#FFFFFF)] r5 clip
+  C:State=Front 60x22 @24,24 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) wT1R1B0L1 INSIDE] r4/4/0/0 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    T:Label 21x16 @19.5,3.5 f[text/primary(#000000)] "Tab" PS/Bold 12 lh16 style[System/Emphasized]
+  C:State=Back 60x22 @108,24 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4/4/0/0 fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    T:Label 21x16 @19.5,3 f[text/primary(#000000)] "Tab" PS/Regular 12 lh16 style[System/Regular]
+  C:State=Disabled 60x22 @192,24 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r4/4/0/0
+    T:Label 21x16 @19.5,3 f[text/disabled(#999999)] "Tab" PS/Regular 12 lh16 style[System/Regular]
+C:Tab Pane 360x161 @0,242 AL:V gap-1 pad0,0,0,0 alMIN/MIN
+  F:Tabs 194x22 @0,0 AL:H gap-1 pad8,0,8,0 alMIN/MAX sz:HH
+    I:Tab 60x22 @8,0 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) wT1R1B0L1 INSIDE] r4/4/0/0 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Tab/State=Front> props{Label=General, State=Front}
+      T:Label 47x16 @6.5,3.5 f[text/primary(#000000)] "General" PS/Bold 12 lh16 style[System/Emphasized]
+    I:Tab 60x22 @67,0 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4/4/0/0 fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0] <Tab/State=Back> props{Label=Sharing, State=Back}
+      T:Label 46x16 @7,3 f[text/primary(#000000)] "Sharing" PS/Regular 12 lh16 style[System/Regular]
+    I:Tab 60x22 @126,0 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4/4/0/0 fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0] <Tab/State=Back> props{Label=Memory, State=Back}
+      T:Label 47x16 @6.5,3 f[text/primary(#000000)] "Memory" PS/Regular 12 lh16 style[System/Regular]
+  F:Pane 360x140 @0,21 AL:V gap8 pad16,16,16,16 alMIN/MIN f[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    T:Placeholder 275x13 @17,17 f[text/secondary(#555555)] "Pane content goes here. Replace this slot with controls." PS/Regular 10 lh13 style[Application/Regular]
+C:Group Box 560x168 @0,443 f[window/content(#FFFFFF)] r5 clip
+  C:Type=Primary 240x120 @24,24
+    R:Border 240x114 @0,6 stroke[bevel/shadow(#888888) w1 INSIDE]
+    R:Etch 238x112 @1,7 stroke[bevel/highlight(#FFFFFF) w1 INSIDE]
+    F:Title 72x16 @8,0 AL:H gap0 pad4,0,4,0 alMIN/CENTER f[window/bg(#DDDDDD)]
+      T:Label 64x16 @4,0 f[text/primary(#000000)] "Group Title" PS/Regular 12 lh16 style[System/Regular]
+  C:Type=Secondary 240x120 @296,24
+    R:Border 240x114 @0,6 stroke[control/border-disabled(#999999) w1 INSIDE]
+    F:Title 61x13 @8,0 AL:H gap0 pad4,0,4,0 alMIN/CENTER f[window/bg(#DDDDDD)]
+      T:Label 53x13 @4,0 f[text/primary(#000000)] "Group Title" PS/Regular 10 lh13 style[Application/Regular]
+C:Separator 282x108 @0,651 f[window/content(#FFFFFF)] r5 clip
+  C:Orientation=Horizontal 200x2 @24,24
+    R:Shadow 200x1 @0,0 f[bevel/shadow(#888888)]
+    R:Highlight 200x1 @0,1 f[bevel/highlight(#FFFFFF)]
+  C:Orientation=Vertical 2x60 @256,24
+    R:Shadow 1x60 @0,0 f[bevel/shadow(#888888)]
+    R:Highlight 1x60 @1,0 f[bevel/highlight(#FFFFFF)]
+C:Little Arrows 172x70 @0,799 f[window/content(#FFFFFF)] r5 clip
+  C:State=Enabled 13x22 @24,24 AL:V gap0 pad0,0,0,0 alCENTER/CENTER stroke[control/border(#000000) w1 INSIDE] r3 clip
+    F:Up 7x9.5 @3,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face(#DDDDDD)] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Up 7x4 @0,2.75 <Glyph/Arrow Up>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+    F:Down 7x10.5 @3,10.5 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) wT1R0B0L0 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Down 7x4 @0,3.75 <Glyph/Arrow Down>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+  C:State=Up Pressed 13x22 @61,24 AL:V gap0 pad0,0,0,0 alCENTER/CENTER stroke[control/border(#000000) w1 INSIDE] r3 clip
+    F:Up 7x9.5 @3,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face-pressed(#666666)] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Up 7x4 @0,2.75 <Glyph/Arrow Up>
+        V:control/mark 7x4 @0,0 f[text/inverse(#FFFFFF)]
+    F:Down 7x10.5 @3,10.5 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) wT1R0B0L0 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Down 7x4 @0,3.75 <Glyph/Arrow Down>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+  C:State=Down Pressed 13x22 @98,24 AL:V gap0 pad0,0,0,0 alCENTER/CENTER stroke[control/border(#000000) w1 INSIDE] r3 clip
+    F:Up 7x9.5 @3,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face(#DDDDDD)] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Up 7x4 @0,2.75 <Glyph/Arrow Up>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+    F:Down 7x10.5 @3,10.5 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face-pressed(#666666)] stroke[control/border(#000000) wT1R0B0L0 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Down 7x4 @0,3.75 <Glyph/Arrow Down>
+        V:control/mark 7x4 @0,0 f[text/inverse(#FFFFFF)]
+  C:State=Disabled 13x22 @135,24 AL:V gap0 pad0,0,0,0 alCENTER/CENTER stroke[control/border-disabled(#999999) w1 INSIDE] r3 clip
+    F:Up 7x9.5 @3,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face-disabled(#DDDDDD)]
+      I:Glyph/Arrow Up 7x4 @0,2.75 op0.4000000059604645 <Glyph/Arrow Up>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+    F:Down 7x10.5 @3,10.5 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face-disabled(#DDDDDD)] stroke[control/border(#000000) wT1R0B0L0 INSIDE]
+      I:Glyph/Arrow Down 7x4 @0,3.75 op0.4000000059604645 <Glyph/Arrow Down>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+C:Disclosure Triangle 190x64 @0,909 f[window/content(#FFFFFF)] r5 clip
+  C:Value=Collapsed 55x16 @24,24 AL:H gap4 pad0,0,0,0 alMIN/CENTER
+    I:Triangle 9x9 @0,3.5 <Glyph/Disclosure Right>
+      V:control/mark 5x9 @2,0 f[control/mark(#000000)]
+    T:Label 42x16 @13,0 f[text/primary(#000000)] "Details" PS/Regular 12 lh16 style[System/Regular]
+  C:Value=Expanded 55x16 @111,24 AL:H gap4 pad0,0,0,0 alMIN/CENTER
+    I:Triangle 9x9 @0,3.5 <Glyph/Disclosure Down>
+      V:control/mark 9x5 @0,2 f[control/mark(#000000)]
+    T:Label 42x16 @13,0 f[text/primary(#000000)] "Details" PS/Regular 12 lh16 style[System/Regular]

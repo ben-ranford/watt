@@ -1,0 +1,11 @@
+const page = await figma.getNodeByIdAsync('85:3146');
+await figma.setCurrentPageAsync(page);
+const out=[];
+for (const n of page.children) out.push(`${n.id} ${n.type} ${n.name} @${Math.round(n.x)},${Math.round(n.y)} ${Math.round(n.width)}x${Math.round(n.height)} kids=${n.children?n.children.length:0}`);
+const b = await figma.getNodeByIdAsync('87:1973');
+out.push('dark explicit '+JSON.stringify(b.explicitVariableModes));
+const l = await figma.getNodeByIdAsync('87:1675');
+out.push('light explicit '+JSON.stringify(l.explicitVariableModes));
+const s = await figma.getNodeByIdAsync('89:3193');
+out.push('section kids: '+s.children.slice(0,4).map(c=>`${c.name}@${c.x},${c.y}`).join(' | '));
+return out.join('\n');

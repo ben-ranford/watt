@@ -1,0 +1,1070 @@
+[
+ {
+  "node": "89:2441",
+  "name": "Platinum / First Run / 1 Welcome / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-1-welcome-light__89-2441.png"
+ },
+ {
+  "node": "89:2526",
+  "name": "Platinum / First Run / 2 Helper Offer / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-2-helper-offer-light__89-2526.png"
+ },
+ {
+  "node": "89:2611",
+  "name": "Platinum / First Run / 2b Helper Unavailable / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-2b-helper-unavailable-light__89-2611.png"
+ },
+ {
+  "node": "89:2694",
+  "name": "Platinum / First Run / 3 Allow the Helper / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-3-allow-the-helper-light__89-2694.png"
+ },
+ {
+  "node": "89:2777",
+  "name": "Platinum / First Run / 4 Helper Is On / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-4-helper-is-on-light__89-2777.png"
+ },
+ {
+  "node": "89:2873",
+  "name": "Platinum / First Run / 5 Pick the Number / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-5-pick-the-number-light__89-2873.png"
+ },
+ {
+  "node": "89:2982",
+  "name": "Platinum / First Run / 6 That\u2019s It / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-6-thats-it-light__89-2982.png"
+ },
+ {
+  "node": "89:3069",
+  "name": "Platinum / First Run / 7 Coach Mark / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-7-coach-mark-light__89-3069.png"
+ },
+ {
+  "node": "89:3112",
+  "name": "Platinum / First Run / 8 Setup Can Wait / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/first-run-8-setup-can-wait-light__89-3112.png"
+ },
+ {
+  "node": "89:3194",
+  "name": "Platinum / First Run / 1 Welcome / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-1-welcome-dark__89-3194.png"
+ },
+ {
+  "node": "89:3204",
+  "name": "Platinum / First Run / 2 Helper Offer / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-2-helper-offer-dark__89-3204.png"
+ },
+ {
+  "node": "89:3215",
+  "name": "Platinum / First Run / 2b Helper Unavailable / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-2b-helper-unavailable-dark__89-3215.png"
+ },
+ {
+  "node": "89:3225",
+  "name": "Platinum / First Run / 3 Allow the Helper / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-3-allow-the-helper-dark__89-3225.png"
+ },
+ {
+  "node": "89:3235",
+  "name": "Platinum / First Run / 4 Helper Is On / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-4-helper-is-on-dark__89-3235.png"
+ },
+ {
+  "node": "89:3249",
+  "name": "Platinum / First Run / 5 Pick the Number / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-5-pick-the-number-dark__89-3249.png"
+ },
+ {
+  "node": "89:3276",
+  "name": "Platinum / First Run / 6 That\u2019s It / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-6-thats-it-dark__89-3276.png"
+ },
+ {
+  "node": "89:3288",
+  "name": "Platinum / First Run / 7 Coach Mark / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-7-coach-mark-dark__89-3288.png"
+ },
+ {
+  "node": "89:3298",
+  "name": "Platinum / First Run / 8 Setup Can Wait / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/first-run-8-setup-can-wait-dark__89-3298.png"
+ },
+ {
+  "node": "87:1215",
+  "name": "Platinum / Menu Bar / States / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/menu-bar-states-light__87-1215.png"
+ },
+ {
+  "node": "87:1531",
+  "name": "Platinum / Menu Bar / Right-click Menu / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/menu-bar-right-click-menu-light__87-1531.png"
+ },
+ {
+  "node": "87:1675",
+  "name": "Platinum / Panel / Charging / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/panel-charging-light__87-1675.png"
+ },
+ {
+  "node": "87:1767",
+  "name": "Platinum / Panel / On Battery / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/panel-on-battery-light__87-1767.png"
+ },
+ {
+  "node": "87:1925",
+  "name": "Platinum / Menu Bar / States / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/menu-bar-states-dark__87-1925.png"
+ },
+ {
+  "node": "87:1953",
+  "name": "Platinum / Menu Bar / Right-click Menu / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/menu-bar-right-click-menu-dark__87-1953.png"
+ },
+ {
+  "node": "87:1973",
+  "name": "Platinum / Panel / Charging / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/panel-charging-dark__87-1973.png"
+ },
+ {
+  "node": "87:1998",
+  "name": "Platinum / Panel / On Battery / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/panel-on-battery-dark__87-1998.png"
+ },
+ {
+  "node": "87:2023",
+  "name": "Platinum / Panel / Charging / Graphite",
+  "mode": "Color=Graphite",
+  "file": "assets/boards/original/panel-charging-graphite__87-2023.png"
+ },
+ {
+  "node": "87:2048",
+  "name": "Platinum / Panel / Charging / Graphite Dark",
+  "mode": "Color=Graphite Dark",
+  "file": "assets/boards/original/panel-charging-graphite-dark__87-2048.png"
+ },
+ {
+  "node": "90:3562",
+  "name": "Platinum / Settings / Menu Bar / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/settings-menu-bar-light__90-3562.png"
+ },
+ {
+  "node": "90:3697",
+  "name": "Platinum / Settings / Readings / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/settings-readings-light__90-3697.png"
+ },
+ {
+  "node": "90:3797",
+  "name": "Platinum / Settings / Helper / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/settings-helper-light__90-3797.png"
+ },
+ {
+  "node": "90:3886",
+  "name": "Platinum / Settings / Notifications / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/settings-notifications-light__90-3886.png"
+ },
+ {
+  "node": "90:4011",
+  "name": "Platinum / Settings / General / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/settings-general-light__90-4011.png"
+ },
+ {
+  "node": "90:4180",
+  "name": "Platinum / Settings / Menu Bar / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/settings-menu-bar-dark__90-4180.png"
+ },
+ {
+  "node": "90:4217",
+  "name": "Platinum / Settings / Readings / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/settings-readings-dark__90-4217.png"
+ },
+ {
+  "node": "90:4240",
+  "name": "Platinum / Settings / Helper / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/settings-helper-dark__90-4240.png"
+ },
+ {
+  "node": "90:4259",
+  "name": "Platinum / Settings / Notifications / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/settings-notifications-dark__90-4259.png"
+ },
+ {
+  "node": "90:4293",
+  "name": "Platinum / Settings / General / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/settings-general-dark__90-4293.png"
+ },
+ {
+  "node": "90:4328",
+  "name": "Platinum / Settings / Menu Bar / Graphite",
+  "mode": "Color=Graphite",
+  "file": "assets/boards/original/settings-menu-bar-graphite__90-4328.png"
+ },
+ {
+  "node": "90:4365",
+  "name": "Platinum / Settings / Menu Bar / Graphite Dark",
+  "mode": "Color=Graphite Dark",
+  "file": "assets/boards/original/settings-menu-bar-graphite-dark__90-4365.png"
+ },
+ {
+  "node": "92:4645",
+  "name": "Platinum / Whats New / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/whats-new-light__92-4645.png"
+ },
+ {
+  "node": "92:4735",
+  "name": "Platinum / Update / 1 Checking / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-1-checking-light__92-4735.png"
+ },
+ {
+  "node": "92:4822",
+  "name": "Platinum / Update / 2 Available / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-2-available-light__92-4822.png"
+ },
+ {
+  "node": "92:4921",
+  "name": "Platinum / Update / 3 Downloading / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-3-downloading-light__92-4921.png"
+ },
+ {
+  "node": "92:5009",
+  "name": "Platinum / Update / 4 Ready to Install / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-4-ready-to-install-light__92-5009.png"
+ },
+ {
+  "node": "92:5094",
+  "name": "Platinum / Update / 5 Up to Date / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-5-up-to-date-light__92-5094.png"
+ },
+ {
+  "node": "92:5177",
+  "name": "Platinum / Update / 6 Couldn\u2019t Check / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-6-couldnt-check-light__92-5177.png"
+ },
+ {
+  "node": "92:5262",
+  "name": "Platinum / Update / 7 Helper Changed / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/update-7-helper-changed-light__92-5262.png"
+ },
+ {
+  "node": "92:5347",
+  "name": "Platinum / Dialog / Remove the Helper / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/dialog-remove-the-helper-light__92-5347.png"
+ },
+ {
+  "node": "92:5403",
+  "name": "Platinum / Dialog / Uninstall / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/dialog-uninstall-light__92-5403.png"
+ },
+ {
+  "node": "92:5453",
+  "name": "Platinum / Dialog / Helper From Last Install / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/dialog-helper-from-last-install-light__92-5453.png"
+ },
+ {
+  "node": "92:5503",
+  "name": "Platinum / Dialog / Helper Setup Failed / Light",
+  "mode": "Color=Blue",
+  "file": "assets/boards/original/dialog-helper-setup-failed-light__92-5503.png"
+ },
+ {
+  "node": "92:5619",
+  "name": "Platinum / Whats New / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/whats-new-dark__92-5619.png"
+ },
+ {
+  "node": "92:5632",
+  "name": "Platinum / Update / 1 Checking / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-1-checking-dark__92-5632.png"
+ },
+ {
+  "node": "92:5644",
+  "name": "Platinum / Update / 2 Available / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-2-available-dark__92-5644.png"
+ },
+ {
+  "node": "92:5661",
+  "name": "Platinum / Update / 3 Downloading / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-3-downloading-dark__92-5661.png"
+ },
+ {
+  "node": "92:5674",
+  "name": "Platinum / Update / 4 Ready to Install / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-4-ready-to-install-dark__92-5674.png"
+ },
+ {
+  "node": "92:5685",
+  "name": "Platinum / Update / 5 Up to Date / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-5-up-to-date-dark__92-5685.png"
+ },
+ {
+  "node": "92:5695",
+  "name": "Platinum / Update / 6 Couldn\u2019t Check / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-6-couldnt-check-dark__92-5695.png"
+ },
+ {
+  "node": "92:5706",
+  "name": "Platinum / Update / 7 Helper Changed / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/update-7-helper-changed-dark__92-5706.png"
+ },
+ {
+  "node": "92:5717",
+  "name": "Platinum / Dialog / Remove the Helper / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/dialog-remove-the-helper-dark__92-5717.png"
+ },
+ {
+  "node": "92:5721",
+  "name": "Platinum / Dialog / Uninstall / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/dialog-uninstall-dark__92-5721.png"
+ },
+ {
+  "node": "92:5725",
+  "name": "Platinum / Dialog / Helper From Last Install / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/dialog-helper-from-last-install-dark__92-5725.png"
+ },
+ {
+  "node": "92:5729",
+  "name": "Platinum / Dialog / Helper Setup Failed / Dark",
+  "mode": "Color=Blue Dark",
+  "file": "assets/boards/original/dialog-helper-setup-failed-dark__92-5729.png"
+ },
+ {
+  "node": "137:6601",
+  "name": "Platinum / Panel / Full on Adapter / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-full-on-adapter-light__137-6601.png"
+ },
+ {
+  "node": "137:6700",
+  "name": "Platinum / Panel / Full on Adapter / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-full-on-adapter-dark__137-6700.png"
+ },
+ {
+  "node": "137:6799",
+  "name": "Platinum / Panel / Charging Paused / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-charging-paused-light__137-6799.png"
+ },
+ {
+  "node": "137:6898",
+  "name": "Platinum / Panel / Charging Paused / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-charging-paused-dark__137-6898.png"
+ },
+ {
+  "node": "137:6997",
+  "name": "Platinum / Panel / Charger Cannot Keep Up / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-charger-cannot-keep-up-light__137-6997.png"
+ },
+ {
+  "node": "137:7099",
+  "name": "Platinum / Panel / Charger Cannot Keep Up / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-charger-cannot-keep-up-dark__137-7099.png"
+ },
+ {
+  "node": "137:7201",
+  "name": "Platinum / Panel / No Reading / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-no-reading-light__137-7201.png"
+ },
+ {
+  "node": "137:7312",
+  "name": "Platinum / Panel / No Reading / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-no-reading-dark__137-7312.png"
+ },
+ {
+  "node": "137:7423",
+  "name": "Platinum / Panel / Desktop Mac / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-desktop-mac-light__137-7423.png"
+ },
+ {
+  "node": "137:7522",
+  "name": "Platinum / Panel / Desktop Mac / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-desktop-mac-dark__137-7522.png"
+ },
+ {
+  "node": "138:6679",
+  "name": "Platinum / Panel / Finish Setup / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-finish-setup-light__138-6679.png"
+ },
+ {
+  "node": "138:6784",
+  "name": "Platinum / Panel / Finish Setup / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-finish-setup-dark__138-6784.png"
+ },
+ {
+  "node": "138:6889",
+  "name": "Platinum / Panel / Finish Setup Save Failed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-finish-setup-save-failed-light__138-6889.png"
+ },
+ {
+  "node": "138:6995",
+  "name": "Platinum / Panel / Finish Setup Save Failed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-finish-setup-save-failed-dark__138-6995.png"
+ },
+ {
+  "node": "138:7101",
+  "name": "Platinum / Panel / Components Off / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-components-off-light__138-7101.png"
+ },
+ {
+  "node": "138:7193",
+  "name": "Platinum / Panel / Components Off / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-components-off-dark__138-7193.png"
+ },
+ {
+  "node": "138:7285",
+  "name": "Platinum / Panel / Helper Is Off / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-helper-is-off-light__138-7285.png"
+ },
+ {
+  "node": "138:7392",
+  "name": "Platinum / Panel / Helper Is Off / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-helper-is-off-dark__138-7392.png"
+ },
+ {
+  "node": "138:7499",
+  "name": "Platinum / Panel / Install Helper / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-install-helper-light__138-7499.png"
+ },
+ {
+  "node": "138:7601",
+  "name": "Platinum / Panel / Install Helper / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-install-helper-dark__138-7601.png"
+ },
+ {
+  "node": "138:7703",
+  "name": "Platinum / Panel / Components Estimate / Light",
+  "mode": "added",
+  "file": "assets/boards/added/panel-components-estimate-light__138-7703.png"
+ },
+ {
+  "node": "138:7800",
+  "name": "Platinum / Panel / Components Estimate / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/panel-components-estimate-dark__138-7800.png"
+ },
+ {
+  "node": "138:7897",
+  "name": "Platinum / Menu Bar / Right-click Menu / Finish Setup / Light",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-right-click-menu-finish-setup-light__138-7897.png"
+ },
+ {
+  "node": "138:8037",
+  "name": "Platinum / Menu Bar / Right-click Menu / Finish Setup / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-right-click-menu-finish-setup-dark__138-8037.png"
+ },
+ {
+  "node": "138:8174",
+  "name": "Platinum / Menu Bar / Right-click Menu / Components Unavailable / Light",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-right-click-menu-components-unavailable-light__138-8174.png"
+ },
+ {
+  "node": "138:8339",
+  "name": "Platinum / Menu Bar / Right-click Menu / Components Unavailable / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-right-click-menu-components-unavailable-dark__138-8339.png"
+ },
+ {
+  "node": "139:7813",
+  "name": "Platinum / Menu Bar / Low Power Mode / Light",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-low-power-mode-light__139-7813.png"
+ },
+ {
+  "node": "139:8164",
+  "name": "Platinum / Menu Bar / Low Power Mode / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-low-power-mode-dark__139-8164.png"
+ },
+ {
+  "node": "139:8518",
+  "name": "Platinum / Menu Bar / No Battery / Light",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-no-battery-light__139-8518.png"
+ },
+ {
+  "node": "139:8837",
+  "name": "Platinum / Menu Bar / No Battery / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/menu-bar-no-battery-dark__139-8837.png"
+ },
+ {
+  "node": "140:9563",
+  "name": "Platinum / First Run / 1b Welcome Desktop / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-1b-welcome-desktop-light__140-9563.png"
+ },
+ {
+  "node": "140:9647",
+  "name": "Platinum / First Run / 1b Welcome Desktop / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-1b-welcome-desktop-dark__140-9647.png"
+ },
+ {
+  "node": "140:9731",
+  "name": "Platinum / First Run / 2c Helper Install Offer / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-2c-helper-install-offer-light__140-9731.png"
+ },
+ {
+  "node": "140:9817",
+  "name": "Platinum / First Run / 2c Helper Install Offer / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-2c-helper-install-offer-dark__140-9817.png"
+ },
+ {
+  "node": "140:9903",
+  "name": "Platinum / First Run / 2d Helper Installing / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-2d-helper-installing-light__140-9903.png"
+ },
+ {
+  "node": "140:9991",
+  "name": "Platinum / First Run / 2d Helper Installing / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-2d-helper-installing-dark__140-9991.png"
+ },
+ {
+  "node": "140:10079",
+  "name": "Platinum / First Run / 3b Allow the Helper with Cancel / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-3b-allow-the-helper-with-cancel-light__140-10079.png"
+ },
+ {
+  "node": "140:10167",
+  "name": "Platinum / First Run / 3b Allow the Helper with Cancel / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-3b-allow-the-helper-with-cancel-dark__140-10167.png"
+ },
+ {
+  "node": "140:10255",
+  "name": "Platinum / First Run / 5b Pick the Number No Battery / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-5b-pick-the-number-no-battery-light__140-10255.png"
+ },
+ {
+  "node": "140:10377",
+  "name": "Platinum / First Run / 5b Pick the Number No Battery / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-5b-pick-the-number-no-battery-dark__140-10377.png"
+ },
+ {
+  "node": "140:10499",
+  "name": "Platinum / First Run / 6b That\u2019s It Save Failed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-6b-thats-it-save-failed-light__140-10499.png"
+ },
+ {
+  "node": "140:10591",
+  "name": "Platinum / First Run / 6b That\u2019s It Save Failed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-6b-thats-it-save-failed-dark__140-10591.png"
+ },
+ {
+  "node": "140:10683",
+  "name": "Platinum / First Run / 0 Setup Unavailable / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-0-setup-unavailable-light__140-10683.png"
+ },
+ {
+  "node": "140:10773",
+  "name": "Platinum / First Run / 0 Setup Unavailable / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-0-setup-unavailable-dark__140-10773.png"
+ },
+ {
+  "node": "140:10863",
+  "name": "Platinum / First Run / 8b Setup Can Wait Save Failed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-8b-setup-can-wait-save-failed-light__140-10863.png"
+ },
+ {
+  "node": "140:10911",
+  "name": "Platinum / First Run / 8b Setup Can Wait Save Failed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/first-run-8b-setup-can-wait-save-failed-dark__140-10911.png"
+ },
+ {
+  "node": "142:9081",
+  "name": "Platinum / Settings / Helper Not Installed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-not-installed-light__142-9081.png"
+ },
+ {
+  "node": "142:9189",
+  "name": "Platinum / Settings / Helper Not Installed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-not-installed-dark__142-9189.png"
+ },
+ {
+  "node": "142:9297",
+  "name": "Platinum / Settings / Helper Not Finished / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-not-finished-light__142-9297.png"
+ },
+ {
+  "node": "142:9405",
+  "name": "Platinum / Settings / Helper Not Finished / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-not-finished-dark__142-9405.png"
+ },
+ {
+  "node": "142:9513",
+  "name": "Platinum / Settings / Helper Off / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-off-light__142-9513.png"
+ },
+ {
+  "node": "142:9621",
+  "name": "Platinum / Settings / Helper Off / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-off-dark__142-9621.png"
+ },
+ {
+  "node": "142:9729",
+  "name": "Platinum / Settings / Helper Waiting for Approval / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-waiting-for-approval-light__142-9729.png"
+ },
+ {
+  "node": "142:9836",
+  "name": "Platinum / Settings / Helper Waiting for Approval / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-waiting-for-approval-dark__142-9836.png"
+ },
+ {
+  "node": "142:9943",
+  "name": "Platinum / Settings / Helper Denied / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-denied-light__142-9943.png"
+ },
+ {
+  "node": "142:10060",
+  "name": "Platinum / Settings / Helper Denied / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-denied-dark__142-10060.png"
+ },
+ {
+  "node": "142:10177",
+  "name": "Platinum / Settings / Helper On with Diagnostic / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-on-with-diagnostic-light__142-10177.png"
+ },
+ {
+  "node": "142:10291",
+  "name": "Platinum / Settings / Helper On with Diagnostic / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-on-with-diagnostic-dark__142-10291.png"
+ },
+ {
+  "node": "142:10405",
+  "name": "Platinum / Settings / Helper Removed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-removed-light__142-10405.png"
+ },
+ {
+  "node": "142:10511",
+  "name": "Platinum / Settings / Helper Removed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-helper-removed-dark__142-10511.png"
+ },
+ {
+  "node": "143:10110",
+  "name": "Platinum / Settings / General Update Unavailable / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-general-update-unavailable-light__143-10110.png"
+ },
+ {
+  "node": "143:10230",
+  "name": "Platinum / Settings / General Update Unavailable / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-general-update-unavailable-dark__143-10230.png"
+ },
+ {
+  "node": "143:10350",
+  "name": "Platinum / Settings / General Messages / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-general-messages-light__143-10350.png"
+ },
+ {
+  "node": "143:10472",
+  "name": "Platinum / Settings / General Messages / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-general-messages-dark__143-10472.png"
+ },
+ {
+  "node": "143:10594",
+  "name": "Platinum / Settings / Notifications Unavailable / Light",
+  "mode": "added",
+  "file": "assets/boards/added/settings-notifications-unavailable-light__143-10594.png"
+ },
+ {
+  "node": "143:10726",
+  "name": "Platinum / Settings / Notifications Unavailable / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/settings-notifications-unavailable-dark__143-10726.png"
+ },
+ {
+  "node": "144:15625",
+  "name": "Platinum / Update / 2b Available Save Failed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-2b-available-save-failed-light__144-15625.png"
+ },
+ {
+  "node": "144:15727",
+  "name": "Platinum / Update / 2b Available Save Failed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-2b-available-save-failed-dark__144-15727.png"
+ },
+ {
+  "node": "144:15829",
+  "name": "Platinum / Update / 2c Available No Notes / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-2c-available-no-notes-light__144-15829.png"
+ },
+ {
+  "node": "144:15931",
+  "name": "Platinum / Update / 2c Available No Notes / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-2c-available-no-notes-dark__144-15931.png"
+ },
+ {
+  "node": "144:16033",
+  "name": "Platinum / Update / 3b Preparing Download / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-3b-preparing-download-light__144-16033.png"
+ },
+ {
+  "node": "144:16121",
+  "name": "Platinum / Update / 3b Preparing Download / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-3b-preparing-download-dark__144-16121.png"
+ },
+ {
+  "node": "144:16209",
+  "name": "Platinum / Update / 3c Download Stopped / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-3c-download-stopped-light__144-16209.png"
+ },
+ {
+  "node": "144:16297",
+  "name": "Platinum / Update / 3c Download Stopped / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-3c-download-stopped-dark__144-16297.png"
+ },
+ {
+  "node": "144:16385",
+  "name": "Platinum / Update / 4b Ready to Install with Progress / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-4b-ready-to-install-with-progress-light__144-16385.png"
+ },
+ {
+  "node": "144:16476",
+  "name": "Platinum / Update / 4b Ready to Install with Progress / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-4b-ready-to-install-with-progress-dark__144-16476.png"
+ },
+ {
+  "node": "144:16567",
+  "name": "Platinum / Update / 8 Admin Required / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-8-admin-required-light__144-16567.png"
+ },
+ {
+  "node": "144:16652",
+  "name": "Platinum / Update / 8 Admin Required / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-8-admin-required-dark__144-16652.png"
+ },
+ {
+  "node": "144:16737",
+  "name": "Platinum / Update / 9 Closing / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-9-closing-light__144-16737.png"
+ },
+ {
+  "node": "144:16821",
+  "name": "Platinum / Update / 9 Closing / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-9-closing-dark__144-16821.png"
+ },
+ {
+  "node": "144:16905",
+  "name": "Platinum / Update / 10 Recovery / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-10-recovery-light__144-16905.png"
+ },
+ {
+  "node": "144:16989",
+  "name": "Platinum / Update / 10 Recovery / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-10-recovery-dark__144-16989.png"
+ },
+ {
+  "node": "144:17073",
+  "name": "Platinum / Update / 11 Helper Update Waiting / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-11-helper-update-waiting-light__144-17073.png"
+ },
+ {
+  "node": "144:17159",
+  "name": "Platinum / Update / 11 Helper Update Waiting / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-11-helper-update-waiting-dark__144-17159.png"
+ },
+ {
+  "node": "144:17245",
+  "name": "Platinum / Update / 12 Helper Update Failed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-12-helper-update-failed-light__144-17245.png"
+ },
+ {
+  "node": "144:17331",
+  "name": "Platinum / Update / 12 Helper Update Failed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-12-helper-update-failed-dark__144-17331.png"
+ },
+ {
+  "node": "144:17417",
+  "name": "Platinum / Update / 13 Helper Update Verifying / Light",
+  "mode": "added",
+  "file": "assets/boards/added/update-13-helper-update-verifying-light__144-17417.png"
+ },
+ {
+  "node": "144:17503",
+  "name": "Platinum / Update / 13 Helper Update Verifying / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/update-13-helper-update-verifying-dark__144-17503.png"
+ },
+ {
+  "node": "144:17589",
+  "name": "Platinum / Whats New / With Heading / Light",
+  "mode": "added",
+  "file": "assets/boards/added/whats-new-with-heading-light__144-17589.png"
+ },
+ {
+  "node": "144:17682",
+  "name": "Platinum / Whats New / With Heading / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/whats-new-with-heading-dark__144-17682.png"
+ },
+ {
+  "node": "144:17775",
+  "name": "Platinum / Whats New / Notes Unavailable / Light",
+  "mode": "added",
+  "file": "assets/boards/added/whats-new-notes-unavailable-light__144-17775.png"
+ },
+ {
+  "node": "144:17870",
+  "name": "Platinum / Whats New / Notes Unavailable / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/whats-new-notes-unavailable-dark__144-17870.png"
+ },
+ {
+  "node": "144:17965",
+  "name": "Platinum / Dialog / Helper Not Approved / Light",
+  "mode": "added",
+  "file": "assets/boards/added/dialog-helper-not-approved-light__144-17965.png"
+ },
+ {
+  "node": "144:18016",
+  "name": "Platinum / Dialog / Helper Not Approved / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/dialog-helper-not-approved-dark__144-18016.png"
+ },
+ {
+  "node": "144:18067",
+  "name": "Platinum / Dialog / Helper Diagnostic Not Saved / Light",
+  "mode": "added",
+  "file": "assets/boards/added/dialog-helper-diagnostic-not-saved-light__144-18067.png"
+ },
+ {
+  "node": "144:18118",
+  "name": "Platinum / Dialog / Helper Diagnostic Not Saved / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/dialog-helper-diagnostic-not-saved-dark__144-18118.png"
+ },
+ {
+  "node": "144:18169",
+  "name": "Platinum / About / About Watt / Light",
+  "mode": "added",
+  "file": "assets/boards/added/about-about-watt-light__144-18169.png"
+ },
+ {
+  "node": "144:18256",
+  "name": "Platinum / About / About Watt / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/about-about-watt-dark__144-18256.png"
+ },
+ {
+  "node": "144:18356",
+  "name": "Platinum / Proposed / Panel / Charger Identity USB-C / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-charger-identity-usb-c-light__144-18356.png"
+ },
+ {
+  "node": "144:18453",
+  "name": "Platinum / Proposed / Panel / Charger Identity USB-C / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-charger-identity-usb-c-dark__144-18453.png"
+ },
+ {
+  "node": "144:18550",
+  "name": "Platinum / Proposed / Panel / Charger Identity MagSafe / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-charger-identity-magsafe-light__144-18550.png"
+ },
+ {
+  "node": "144:18647",
+  "name": "Platinum / Proposed / Panel / Charger Identity MagSafe / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-charger-identity-magsafe-dark__144-18647.png"
+ },
+ {
+  "node": "144:18744",
+  "name": "Platinum / Proposed / Panel / Low Power Mode Confirmed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-low-power-mode-confirmed-light__144-18744.png"
+ },
+ {
+  "node": "144:18841",
+  "name": "Platinum / Proposed / Panel / Low Power Mode Confirmed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-low-power-mode-confirmed-dark__144-18841.png"
+ },
+ {
+  "node": "144:18938",
+  "name": "Platinum / Proposed / Panel / Low Power Mode Helper Setup / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-low-power-mode-helper-setup-light__144-18938.png"
+ },
+ {
+  "node": "144:19039",
+  "name": "Platinum / Proposed / Panel / Low Power Mode Helper Setup / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-low-power-mode-helper-setup-dark__144-19039.png"
+ },
+ {
+  "node": "144:19140",
+  "name": "Platinum / Proposed / Panel / Low Power Mode Change Failed / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-low-power-mode-change-failed-light__144-19140.png"
+ },
+ {
+  "node": "144:19241",
+  "name": "Platinum / Proposed / Panel / Low Power Mode Change Failed / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-panel-low-power-mode-change-failed-dark__144-19241.png"
+ },
+ {
+  "node": "144:19342",
+  "name": "Platinum / Proposed / Right-click Menu / Low Power Mode On / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-right-click-menu-low-power-mode-on-light__144-19342.png"
+ },
+ {
+  "node": "144:19479",
+  "name": "Platinum / Proposed / Right-click Menu / Low Power Mode On / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-right-click-menu-low-power-mode-on-dark__144-19479.png"
+ },
+ {
+  "node": "144:19614",
+  "name": "Platinum / Proposed / Right-click Menu / Low Power Mode Helper Required / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-right-click-menu-low-power-mode-helper-required-light__144-19614.png"
+ },
+ {
+  "node": "144:19769",
+  "name": "Platinum / Proposed / Right-click Menu / Low Power Mode Helper Required / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-right-click-menu-low-power-mode-helper-required-dark__144-19769.png"
+ },
+ {
+  "node": "144:19921",
+  "name": "Platinum / Proposed / Right-click Menu / Low Power Mode Applying / Light",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-right-click-menu-low-power-mode-applying-light__144-19921.png"
+ },
+ {
+  "node": "144:20056",
+  "name": "Platinum / Proposed / Right-click Menu / Low Power Mode Applying / Dark",
+  "mode": "added",
+  "file": "assets/boards/added/proposed-right-click-menu-low-power-mode-applying-dark__144-20056.png"
+ }
+]

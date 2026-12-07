@@ -1,0 +1,88 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+BOARD 92:5177 Platinum / Update / 6 Couldn’t Check / Light modes:Color=Blue
+92:5177 F:Platinum / Update / 6 Couldn’t Check / Light 720x246@4860,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5178 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5178;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5211 F:Desktop 720x186@0,20 ALV g0 p0/40/0/0
+    92:5212 F:Window 440x146@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:5213 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Software Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:5244 F:Content 438x122@1,23 ALV g14 p16/16/16/16
+        92:5245 I:Watt / Step Header 406x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=No connection right now. Watt? checks again later ; Title=Couldn’t check for updates}
+        92:5256 F:Buttons 406x38@16,68 ALH g8 p0/4/0/0
+          92:5258 I:Push Button 68x20@237,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=OK} f[control/face] s[control/border w1] r4
+          92:5260 I:Push Button 93x34@313,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Try Again} f[window/bg] s[control/border w3] r8
+BOARD 92:5262 Platinum / Update / 7 Helper Changed / Light modes:Color=Blue
+92:5262 F:Platinum / Update / 7 Helper Changed / Light 720x262@5660,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5263 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5263;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5296 F:Desktop 720x202@0,20 ALV g0 p0/40/0/0
+    92:5297 F:Window 440x162@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:5298 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:5329 F:Content 438x138@1,23 ALV g14 p16/16/16/16
+        92:5330 I:Watt / Step Header 406x54@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Watt? 1.2 comes with a new helper. macOS asks you ; Title=The helper changed}
+        92:5341 F:Buttons 406x38@16,84 ALH g8 p0/4/0/0
+          92:5343 I:Push Button 68x20@207,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Later} f[control/face] s[control/border w1] r4
+          92:5345 I:Push Button 123x34@283,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Update Helper} f[window/bg] s[control/border w3] r8
+BOARD 92:5347 Platinum / Dialog / Remove the Helper / Light modes:Color=Blue
+92:5347 F:Platinum / Dialog / Remove the Helper / Light 720x240@6460,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5348 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5348;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5381 F:Desktop 720x180@0,20 ALV g0 p0/40/0/0
+    92:5382 I:Alert 380x140@170,40 ALV g16 p20/20/20/20 <Alert/Type=Caution> {Show Detail=true} f[window/bg] s[window/frame w1]
+      I92:5382;15:20 F:Body 338x48@21,21 ALH g16 p0/0/0/0
+        I92:5382;15:21 I:Alert Icon 32x32@0,0 <Icon/32/Alert Caution> {}
+        I92:5382;15:25 F:Text 290x48@48,0 ALV g6 p0/0/0/0
+          I92:5382;15:26 T:Message 290x16@0,0 "Remove the helper?" PS/Bold 12 text/primary
+          I92:5382;15:27 T:Detail 290x26@0,22 "Components stop and the menu bar switches to Delta. Turn it back on any time." PS/Regular 10 text/primary
+      I92:5382;15:28 F:Buttons 338x34@21,85 ALH g12 p0/0/0/0
+        I92:5382;15:29 I:Button 70x20@174,7 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Remove} f[control/face] s[control/border w1] r4
+        I92:5382;15:31 I:Default Button 82x34@256,0 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Cancel} f[window/bg] s[control/border w3] r8
+      I92:5382;15:455 R:Modal Border 374x134@3,3 s[control/border w2]
+BOARD 92:5403 Platinum / Dialog / Uninstall / Light modes:Color=Blue
+92:5403 F:Platinum / Dialog / Uninstall / Light 720x240@7260,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5404 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5404;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5437 F:Desktop 720x180@0,20 ALV g0 p0/40/0/0
+    92:5438 I:Alert 380x140@170,40 ALV g16 p20/20/20/20 <Alert/Type=Caution> {Show Detail=true} f[window/bg] s[window/frame w1]
+      I92:5438;15:20 F:Body 338x48@21,21 ALH g16 p0/0/0/0
+        I92:5438;15:21 I:Alert Icon 32x32@0,0 <Icon/32/Alert Caution> {}
+        I92:5438;15:25 F:Text 290x48@48,0 ALV g6 p0/0/0/0
+          I92:5438;15:26 T:Message 290x16@0,0 "Uninstall Watt?" PS/Bold 12 text/primary
+          I92:5438;15:27 T:Detail 290x26@0,22 "Removes the helper, your settings and the login item, then moves Watt? to the Trash. Nothi" PS/Regular 10 text/primary
+      I92:5438;15:28 F:Buttons 338x34@21,85 ALH g12 p0/0/0/0
+        I92:5438;15:29 I:Button 78x20@166,7 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Uninstall} f[control/face] s[control/border w1] r4
+        I92:5438;15:31 I:Default Button 82x34@256,0 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Cancel} f[window/bg] s[control/border w3] r8
+      I92:5438;15:455 R:Modal Border 374x134@3,3 s[control/border w2]
+BOARD 92:5453 Platinum / Dialog / Helper From Last Install / Light modes:Color=Blue
+92:5453 F:Platinum / Dialog / Helper From Last Install / Light 720x240@8060,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5454 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5454;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5487 F:Desktop 720x180@0,20 ALV g0 p0/40/0/0
+    92:5488 I:Alert 380x140@170,40 ALV g16 p20/20/20/20 <Alert/Type=Caution> {Show Detail=true} f[window/bg] s[window/frame w1]
+      I92:5488;15:20 F:Body 338x48@21,21 ALH g16 p0/0/0/0
+        I92:5488;15:21 I:Alert Icon 32x32@0,0 <Icon/32/Alert Note> {}
+        I92:5488;15:25 F:Text 290x48@48,0 ALV g6 p0/0/0/0
+          I92:5488;15:26 T:Message 290x16@0,0 "A helper from your last install" PS/Bold 12 text/primary
+          I92:5488;15:27 T:Detail 290x26@0,22 "Reconnect it and Components pick up where they left off. Or remove it." PS/Regular 10 text/primary
+      I92:5488;15:28 F:Buttons 338x34@21,85 ALH g12 p0/0/0/0
+        I92:5488;15:29 I:Button 110x20@112,7 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Remove Helper} f[control/face] s[control/border w1] r4
+        I92:5488;15:31 I:Default Button 104x34@234,0 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Reconnect} f[window/bg] s[control/border w3] r8
+      I92:5488;15:455 R:Modal Border 374x134@3,3 s[control/border w2]
+BOARD 92:5503 Platinum / Dialog / Helper Setup Failed / Light modes:Color=Blue
+92:5503 F:Platinum / Dialog / Helper Setup Failed / Light 720x227@8860,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5504 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5504;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5537 F:Desktop 720x167@0,20 ALV g0 p0/40/0/0
+    92:5538 I:Alert 380x127@170,40 ALV g16 p20/20/20/20 <Alert/Type=Stop> {Show Detail=true} f[window/bg] s[window/frame w1]
+      I92:5538;15:6 F:Body 338x35@21,21 ALH g16 p0/0/0/0
+        I92:5538;15:7 I:Alert Icon 32x32@0,0 <Icon/32/Alert Stop> {}
+        I92:5538;15:12 F:Text 290x35@48,0 ALV g6 p0/0/0/0
+          I92:5538;15:13 T:Message 290x16@0,0 "Watt? couldn’t set up the helper." PS/Bold 12 text/primary
+          I92:5538;15:14 T:Detail 290x13@0,22 "Quit and open it again. Everything else still works." PS/Regular 10 text/primary
+      I92:5538;15:15 F:Buttons 338x34@21,72 ALH g12 p0/0/0/0
+        I92:5538;15:16 I:Default Button 82x34@256,0 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=OK} f[window/bg] s[control/border w3] r8
+      I92:5538;15:454 R:Modal Border 374x121@3,3 s[control/border w2]
+"$file:/workspace/watt-platinum-spec/work/call_L_w2.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_L_w2.js (3356 bytes) before the call.
+
+</cursor_untrusted_data_1337>

@@ -1,0 +1,78 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+BOARD 89:2873 Platinum / First Run / 5 Pick the Number / Light modes:Color=Blue
+89:2873 F:Platinum / First Run / 5 Pick the Number / Light 720x422@4060,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2874 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2874;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:2907 F:Desktop 720x362@0,20 ALV g0 p0/40/0/0
+    89:2908 F:Window 420x322@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:2909 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:2940 F:Content 418x298@1,23 ALV g14 p16/16/16/16
+        89:2941 I:Watt / Step Header 386x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Change it any time. Right-click Watt? or open Sett; Title=Pick one number for the menu bar}
+        89:2952 F:Option · Delta 386x30@16,68 ALV g2 p44/0/0/0
+          89:2953 I:Radio Button 51x16@44,0 ALH g6 p0/0/0/0 <Radio Button/Value=On, State=Enabled> {Show Label=true; Label=Delta; Value=On}
+          89:2956 F:Description 342x12@44,18 ALH g0 p18/0/0/0
+            89:2957 T:How fast the battery fills or drains. +42.1 W 324x12@18,0 "How fast the battery fills or drains. +42.1 W" PS/Regular 9 text/secondary
+        89:2958 F:Option · Charger 386x30@16,112 ALV g2 p44/0/0/0
+          89:2959 I:Radio Button 68x16@44,0 ALH g6 p0/0/0/0 <Radio Button/Value=Off, State=Enabled> {Show Label=true; Label=Charger; Value=Off}
+          89:2962 F:Description 342x12@44,18 ALH g0 p18/0/0/0
+            89:2963 T:What the charger is giving. 65 W 324x12@18,0 "What the charger is giving. 65 W" PS/Regular 9 text/secondary
+        89:2964 F:Option · Draw 386x30@16,156 ALV g2 p44/0/0/0
+          89:2965 I:Radio Button 49x16@44,0 ALH g6 p0/0/0/0 <Radio Button/Value=Off, State=Enabled> {Show Label=true; Label=Draw; Value=Off}
+          89:2968 F:Description 342x12@44,18 ALH g0 p18/0/0/0
+            89:2969 T:What your Mac uses right now. 22.9 W 324x12@18,0 "What your Mac uses right now. 22.9 W" PS/Regular 9 text/secondary
+        89:2970 F:Option · Components 386x30@16,200 ALV g2 p44/0/0/0
+          89:2971 I:Radio Button 91x16@44,0 ALH g6 p0/0/0/0 <Radio Button/Value=Off, State=Enabled> {Show Label=true; Label=Components; Value=Off}
+          89:2974 F:Description 342x12@44,18 ALH g0 p18/0/0/0
+            89:2975 T:Optional CPU and GPU readings. 324x12@18,0 "Optional CPU and GPU readings." PS/Regular 9 text/secondary
+        89:2976 F:Row 386x38@16,244 ALH g8 p0/4/0/0
+          89:2977 I:Push Button 68x20@0,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Back} f[control/face] s[control/border w1] r4
+          89:2980 I:Push Button 92x34@294,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Continue} f[window/bg] s[control/border w3] r8
+BOARD 89:2982 Platinum / First Run / 6 That’s It / Light modes:Color=Blue
+89:2982 F:Platinum / First Run / 6 That’s It / Light 720x292@4860,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2983 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2983;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:3016 F:Desktop 720x232@0,20 ALV g0 p0/40/0/0
+    89:3017 F:Window 420x192@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:3018 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:3049 F:Content 418x168@1,23 ALV g14 p16/16/16/16
+        89:3050 I:Watt / Step Header 386x54@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Watt? is in your menu bar. Click it to see more, o; Title=That’s it}
+        89:3061 F:Login 386x16@16,84 ALH g0 p44/0/0/0
+          89:3062 I:Checkbox 92x16@44,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Open at login; Value=On}
+        89:3065 F:Buttons 386x38@16,114 ALH g8 p0/4/0/0
+          89:3067 I:Push Button 82x34@304,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Done} f[window/bg] s[control/border w3] r8
+BOARD 89:3069 Platinum / First Run / 7 Coach Mark / Light modes:Color=Blue
+89:3069 F:Platinum / First Run / 7 Coach Mark / Light 720x182@5660,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:3070 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:3070;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  89:3103 F:Row 720x122@0,20 ALH g8 p0/6/120/0
+    89:3105 F:Coach Mark 250x116@350,6 ALV g6 p12/12/12/12 f[menu/bg] s[window/frame w1]
+      89:3106 T:Watt? is up here 224x16@13,13 "Watt? is up here" PS/Bold 12 text/primary
+      89:3107 T:Click it to see more, or right-click to change the number. 224x24@13,35 "Click it to see more, or right-click to change the number." PS/Regular 9 text/primary
+      89:3108 F:Buttons 224x38@13,65 ALH g8 p0/4/0/0
+        89:3110 I:Push Button 82x34@142,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Got It} f[window/bg] s[control/border w3] r8
+BOARD 89:3112 Platinum / First Run / 8 Setup Can Wait / Light modes:Color=Blue
+89:3112 F:Platinum / First Run / 8 Setup Can Wait / Light 720x182@6460,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:3113 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:3113;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=22.9 W} f[menu/highlight-bg]
+  89:3146 F:Row 720x122@0,20 ALH g8 p0/6/120/0
+    89:3148 F:Coach Mark 250x116@350,6 ALV g6 p12/12/12/12 f[menu/bg] s[window/frame w1]
+      89:3149 T:Watt? is on, showing System Draw. 224x16@13,13 "Watt? is on, showing System Draw." PS/Bold 12 text/primary
+      89:3150 T:Setup can wait. It’s two steps whenever you’re ready. 224x24@13,35 "Setup can wait. It’s two steps whenever you’re ready." PS/Regular 9 text/primary
+      89:3151 F:Buttons 224x38@13,65 ALH g8 p0/4/0/0
+        89:3153 I:Push Button 74x20@30,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Not Now} f[control/face] s[control/border w1] r4
+        89:3155 I:Push Button 112x34@112,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Finish Setup} f[window/bg] s[control/border w3] r8
+BOARD 89:3194 Platinum / First Run / 1 Welcome / Dark modes:Color=Blue Dark
+89:3194 F:Platinum / First Run / 1 Welcome / Dark 720x262@60,622 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:3195 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:3195;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:3196 F:Desktop 720x202@0,20 ALV g0 p0/40/0/0
+    89:3197 F:Window 420x162@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:3198 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:3199 F:Content 418x138@1,23 ALV g14 p16/16/16/16
+        89:3200 I:Watt / Step Header 386x54@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Watt? sits in your menu bar and shows what your Ma; Title=Welcome to Watt?}
+        89:3201 F:Buttons 386x38@16,84 ALH g8 p0/4/0/0
+          89:3203 I:Push Button 92x34@294,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Continue} f[window/bg] s[control/border w3] r8
+"$file:/workspace/watt-platinum-spec/work/call_L_f2.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_L_f2.js (3348 bytes) before the call.
+
+</cursor_untrusted_data_1337>

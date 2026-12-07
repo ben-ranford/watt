@@ -1,0 +1,109 @@
+
+n collections 4
+COLLECTION VariableCollectionId:1:2 Primitives modes=1:0:Value
+white | COLOR | Value=#FFFFFF
+gray/50 | COLOR | Value=#EEEEEE
+gray/100 | COLOR | Value=#DDDDDD
+gray/200 | COLOR | Value=#CCCCCC
+gray/300 | COLOR | Value=#BBBBBB
+gray/400 | COLOR | Value=#AAAAAA
+gray/500 | COLOR | Value=#999999
+gray/600 | COLOR | Value=#888888
+gray/700 | COLOR | Value=#777777
+gray/800 | COLOR | Value=#666666
+gray/850 | COLOR | Value=#555555
+gray/900 | COLOR | Value=#444444
+gray/950 | COLOR | Value=#222222
+black | COLOR | Value=#000000
+lavender/100 | COLOR | Value=#CCCCFF
+lavender/200 | COLOR | Value=#9999FF
+lavender/300 | COLOR | Value=#6666CC
+lavender/400 | COLOR | Value=#333399
+lavender/500 | COLOR | Value=#000066
+red/500 | COLOR | Value=#DD0000
+yellow/300 | COLOR | Value=#FFFF99
+yellow/500 | COLOR | Value=#FFCC00
+green/500 | COLOR | Value=#00BB00
+orange/500 | COLOR | Value=#FF6600
+teal/500 | COLOR | Value=#009999
+desktop/blue | COLOR | Value=#5B5BA8
+desktop/teal | COLOR | Value=#397A87
+gray/925 | COLOR | Value=#333333
+gray/975 | COLOR | Value=#1A1A1A
+gray/990 | COLOR | Value=#111111
+desktop/night | COLOR | Value=#26264D
+COLLECTION VariableCollectionId:1:30 Color modes=1:1:Blue,1:2:Graphite,22:0:Blue Dark,22:1:Graphite Dark
+window/bg | COLOR | Blue=#DDDDDD >gray/100 | Graphite=#DDDDDD | Blue Dark=#333333 | Graphite Dark=#333333
+window/content | COLOR | Blue=#FFFFFF >white | Graphite=#FFFFFF | Blue Dark=#1A1A1A | Graphite Dark=#1A1A1A
+window/frame | COLOR | Blue=#000000 >black | Graphite=#000000 | Blue Dark=#000000 | Graphite Dark=#000000
+window/frame-inactive | COLOR | Blue=#888888 >gray/600 | Graphite=#888888 | Blue Dark=#555555 | Graphite Dark=#555555
+titlebar/bg | COLOR | Blue=#DDDDDD >gray/100 | Graphite=#DDDDDD | Blue Dark=#333333 | Graphite Dark=#333333
+titlebar/stripe-light | COLOR | Blue=#FFFFFF >white | Graphite=#FFFFFF | Blue Dark=#555555 | Graphite Dark=#555555
+titlebar/stripe-dark | COLOR | Blue=#AAAAAA >gray/400 | Graphite=#AAAAAA | Blue Dark=#111111 | Graphite Dark=#111111
+bevel/highlight | COLOR | Blue=#FFFFFF >white | Graphite=#FFFFFF | Blue Dark=#666666 | Graphite Dark=#666666
+bevel/shadow | COLOR | Blue=#888888 >gray/600 | Graphite=#888888 | Blue Dark=#222222 | Graphite Dark=#222222
+bevel/dark-shadow | COLOR | Blue=#555555 >gray/850 | Graphite=#555555 | Blue Dark=#000000 | Graphite Dark=#000000
+control/face | COLOR | Blue=#DDDDDD >gray/100 | Graphite=#DDDDDD | Blue Dark=#444444 | Graphite Dark=#444444
+control/face-pressed | COLOR | Blue=#666666 >gray/800 | Graphite=#666666 | Blue Dark=#888888 | Graphite Dark=#888888
+control/face-disabled | COLOR | Blue=#DDDDDD >gray/100 | Graphite=#DDDDDD | Blue Dark=#333333 | Graphite Dark=#333333
+control/border | COLOR | Blue=#000000 >black | Graphite=#000000 | Blue Dark=#000000 | Graphite Dark=#000000
+control/border-disabled | COLOR | Blue=#999999 >gray/500 | Graphite=#999999 | Blue Dark=#555555 | Graphite Dark=#555555
+control/mark | COLOR | Blue=#000000 >black | Graphite=#000000 | Blue Dark=#EEEEEE | Graphite Dark=#EEEEEE
+control/accent | COLOR | Blue=#6666CC >lavender/300 | Graphite=#666666 | Blue Dark=#9999FF | Graphite Dark=#999999
+control/accent-light | COLOR | Blue=#CCCCFF >lavender/100 | Graphite=#BBBBBB | Blue Dark=#6666CC | Graphite Dark=#777777
+control/accent-dark | COLOR | Blue=#333399 >lavender/400 | Graphite=#444444 | Blue Dark=#CCCCFF | Graphite Dark=#BBBBBB
+field/bg | COLOR | Blue=#FFFFFF >white | Graphite=#FFFFFF | Blue Dark=#1A1A1A | Graphite Dark=#1A1A1A
+focus/ring | COLOR | Blue=#9999FF >lavender/200 | Graphite=#999999 | Blue Dark=#9999FF | Graphite Dark=#888888
+text/primary | COLOR | Blue=#000000 >black | Graphite=#000000 | Blue Dark=#EEEEEE | Graphite Dark=#EEEEEE
+text/secondary | COLOR | Blue=#555555 >gray/850 | Graphite=#555555 | Blue Dark=#BBBBBB | Graphite Dark=#BBBBBB
+text/disabled | COLOR | Blue=#999999 >gray/500 | Graphite=#999999 | Blue Dark=#777777 | Graphite Dark=#777777
+text/inverse | COLOR | Blue=#FFFFFF >white | Graphite=#FFFFFF | Blue Dark=#000000 | Graphite Dark=#000000
+selection/text-bg | COLOR | Blue=#CCCCFF >lavender/100 | Graphite=#BBBBBB | Blue Dark=#333399 | Graphite Dark=#555555
+selection/item-bg | COLOR | Blue=#000000 >black | Graphite=#000000 | Blue Dark=#EEEEEE | Graphite Dark=#EEEEEE
+menu/bg | COLOR | Blue=#DDDDDD >gray/100 | Graphite=#DDDDDD | Blue Dark=#333333 | Graphite Dark=#333333
+menu/highlight-bg | COLOR | Blue=#333399 >lavender/400 | Graphite=#555555 | Blue Dark=#9999FF | Graphite Dark=#BBBBBB
+scroll/track | COLOR | Blue=#AAAAAA >gray/400 | Graphite=#AAAAAA | Blue Dark=#222222 | Graphite Dark=#222222
+scroll/thumb | COLOR | Blue=#CCCCFF >lavender/100 | Graphite=#CCCCCC | Blue Dark=#6666CC | Graphite Dark=#777777
+progress/track | COLOR | Blue=#CCCCCC >gray/200 | Graphite=#CCCCCC | Blue Dark=#222222 | Graphite Dark=#222222
+progress/fill | COLOR | Blue=#6666CC >lavender/300 | Graphite=#777777 | Blue Dark=#9999FF | Graphite Dark=#999999
+desktop/bg | COLOR | Blue=#5B5BA8 >desktop/blue | Graphite=#777777 | Blue Dark=#26264D | Graphite Dark=#222222
+alert/stop | COLOR | Blue=#DD0000 >red/500 | Graphite=#DD0000 | Blue Dark=#DD0000 | Graphite Dark=#DD0000
+alert/caution | COLOR | Blue=#FFCC00 >yellow/500 | Graphite=#FFCC00 | Blue Dark=#FFCC00 | Graphite Dark=#FFCC00
+control/face-tracking | COLOR | Blue=#999999 >gray/500 | Graphite=#999999 | Blue Dark=#222222 | Graphite Dark=#222222
+COLLECTION VariableCollectionId:1:67 Metrics modes=1:3:Value
+space/xxs | FLOAT | Value=2
+space/xs | FLOAT | Value=4
+space/sm | FLOAT | Value=6
+space/md | FLOAT | Value=8
+space/lg | FLOAT | Value=12
+space/xl | FLOAT | Value=16
+space/2xl | FLOAT | Value=20
+radius/none | FLOAT | Value=0
+radius/button | FLOAT | Value=4
+radius/field | FLOAT | Value=0
+size/menu-bar | FLOAT | Value=20
+size/menu-item | FLOAT | Value=18
+size/title-bar | FLOAT | Value=22
+size/utility-title-bar | FLOAT | Value=13
+size/scroll-bar | FLOAT | Value=16
+size/push-button | FLOAT | Value=20
+size/push-button-min-width | FLOAT | Value=68
+size/pop-up | FLOAT | Value=20
+size/edit-text | FLOAT | Value=22
+size/checkbox | FLOAT | Value=12
+size/radio | FLOAT | Value=12
+size/icon-large | FLOAT | Value=32
+size/icon-small | FLOAT | Value=16
+size/tab | FLOAT | Value=22
+stroke/frame | FLOAT | Value=1
+stroke/default-ring | FLOAT | Value=3
+stroke/focus | FLOAT | Value=2
+COLLECTION VariableCollectionId:1:95 Type modes=1:4:Value
+font/system | STRING | Value=Pixelify Sans
+font/application | STRING | Value=Pixelify Sans
+font/mono | STRING | Value=VT323
+size/system | FLOAT | Value=12
+size/application | FLOAT | Value=10
+size/small | FLOAT | Value=9
+size/large | FLOAT | Value=14
+

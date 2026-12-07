@@ -1,0 +1,129 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+C:Push Button 345x126 @0,132 fill[window/content(#FFFFFF)] r5 clip
+  C:Type=Normal, State=Enabled 69x20 @24,24 AL:H gap0 pad12,0,12,0 alCENTER/CENTER fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    T:Label 43x16 @13,2 sz:HH fill[text/primary(#000000)] "Button" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Type=Normal, State=Pressed 69x20 @117,24 AL:H gap0 pad12,0,12,0 alCENTER/CENTER fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    T:Label 43x16 @13,2 sz:HH fill[text/inverse(#FFFFFF)] "Button" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Type=Normal, State=Disabled 69x20 @210,24 AL:H gap0 pad12,0,12,0 alCENTER/CENTER fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r4
+    T:Label 43x16 @13,2 sz:HH fill[text/disabled(#999999)] "Button" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Type=Default, State=Enabled 83x34 @24,68 AL:H gap0 pad4,4,4,4 alCENTER/CENTER fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    F:Button 69x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER sz:HF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      T:Label 43x16 @13,2 sz:HH fill[text/primary(#000000)] "Button" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Type=Default, State=Pressed 83x34 @131,68 AL:H gap0 pad4,4,4,4 alCENTER/CENTER fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    F:Button 69x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER sz:HF fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+      T:Label 43x16 @13,2 sz:HH fill[text/inverse(#FFFFFF)] "Button" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Type=Default, State=Disabled 83x34 @238,68 AL:H gap0 pad4,4,4,4 alCENTER/CENTER fill[window/bg(#DDDDDD)] stroke[control/border-disabled(#999999) w3 INSIDE] r8
+    F:Button 69x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER sz:HF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r4
+      T:Label 43x16 @13,2 sz:HH fill[text/disabled(#999999)] "Button" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+C:Bevel Button 240x166 @0,298 fill[window/content(#FFFFFF)] r5 clip
+  C:Value=Off, State=Enabled 48x47 @24,24 AL:V gap4 pad8,6,8,6 alCENTER/CENTER fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised Deep:I#FFFFFF 1,1 r0;I#888888 -2,-2 r0;I#555555 -1,-1 r0]
+    I:Icon 16x16 @16,7 sz:FF <Icon/16/Folder> props{}
+      V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 fill[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 fill[black(#000000)]
+    T:Label 25x13 @11.5,27 sz:HH fill[text/primary(#000000)] "Bevel" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+  C:Value=Off, State=Pressed 48x47 @96,24 AL:V gap4 pad8,6,8,6 alCENTER/CENTER fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    I:Icon 16x16 @16,7 sz:FF <Icon/16/Folder> props{}
+      V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 fill[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 fill[black(#000000)]
+    T:Label 25x13 @11.5,27 sz:HH fill[text/inverse(#FFFFFF)] "Bevel" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+  C:Value=Off, State=Disabled 48x47 @168,24 AL:V gap4 pad8,6,8,6 alCENTER/CENTER fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE]
+    I:Icon 16x16 @16,7 op0.4000000059604645 sz:FF <Icon/16/Folder> props{}
+      V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 fill[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 fill[black(#000000)]
+    T:Label 25x13 @11.5,27 sz:HH fill[text/disabled(#999999)] "Bevel" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+  C:Value=On, State=Enabled 48x47 @24,95 AL:V gap4 pad8,6,8,6 alCENTER/CENTER fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    I:Icon 16x16 @16,7 sz:FF <Icon/16/Folder> props{}
+      V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 fill[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 fill[black(#000000)]
+    T:Label 25x13 @11.5,27 sz:HH fill[text/inverse(#FFFFFF)] "Bevel" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+  C:Value=On, State=Pressed 48x47 @96,95 AL:V gap4 pad8,6,8,6 alCENTER/CENTER fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    I:Icon 16x16 @16,7 sz:FF <Icon/16/Folder> props{}
+      V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 fill[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 fill[black(#000000)]
+    T:Label 25x13 @11.5,27 sz:HH fill[text/inverse(#FFFFFF)] "Bevel" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+  C:Value=On, State=Disabled 48x47 @168,95 AL:V gap4 pad8,6,8,6 alCENTER/CENTER fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE]
+    I:Icon 16x16 @16,7 op0.4000000059604645 sz:FF <Icon/16/Folder> props{}
+      V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 fill[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 fill[black(#000000)]
+    T:Label 25x13 @11.5,27 sz:HH fill[text/disabled(#999999)] "Bevel" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+C:Checkbox 421x136 @0,132 fill[window/content(#FFFFFF)] r5 clip
+  C:Value=Off, State=Enabled 103x16 @24,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE]
+    T:Label 85x16 @18,0 sz:HH fill[text/primary(#000000)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Off, State=Pressed 103x16 @159,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE]
+    T:Label 85x16 @18,0 sz:HH fill[text/primary(#000000)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Off, State=Disabled 103x16 @294,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE]
+    T:Label 85x16 @18,0 sz:HH fill[text/disabled(#999999)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=On, State=Enabled 103x16 @24,60 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE]
+      I:Mark 10x10 @1,1 <Glyph/Checkmark> props{}
+        V:control/mark 9x8 @1,1 fill[control/mark(#000000)]
+    T:Label 85x16 @18,0 sz:HH fill[text/primary(#000000)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=On, State=Pressed 103x16 @159,60 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE]
+      I:Mark 10x10 @1,1 <Glyph/Checkmark> props{}
+        V:control/mark 9x8 @1,1 fill[control/mark(#000000)]
+    T:Label 85x16 @18,0 sz:HH fill[text/primary(#000000)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=On, State=Disabled 103x16 @294,60 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE]
+      I:Mark 10x10 @1,1 op0.4000000059604645 <Glyph/Checkmark> props{}
+        V:control/mark 9x8 @1,1 fill[control/mark(#000000)]
+    T:Label 85x16 @18,0 sz:HH fill[text/disabled(#999999)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Mixed, State=Enabled 103x16 @24,96 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE]
+      I:Mark 10x10 @1,1 <Glyph/Mixed> props{}
+        V:control/mark 6x2 @2,4 fill[control/mark(#000000)]
+    T:Label 85x16 @18,0 sz:HH fill[text/primary(#000000)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Mixed, State=Pressed 103x16 @159,96 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE]
+      I:Mark 10x10 @1,1 <Glyph/Mixed> props{}
+        V:control/mark 6x2 @2,4 fill[control/mark(#000000)]
+    T:Label 85x16 @18,0 sz:HH fill[text/primary(#000000)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Mixed, State=Disabled 103x16 @294,96 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE]
+      I:Mark 10x10 @1,1 op0.4000000059604645 <Glyph/Mixed> props{}
+        V:control/mark 6x2 @2,4 fill[control/mark(#000000)]
+    T:Label 85x16 @18,0 sz:HH fill[text/disabled(#999999)] "Checkbox label" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+C:Radio Button 385x100 @0,308 fill[window/content(#FFFFFF)] r5 clip
+  C:Value=Off, State=Enabled 91x16 @24,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] r6
+    T:Label 73x16 @18,0 sz:HH fill[text/primary(#000000)] "Radio option" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Off, State=Pressed 91x16 @147,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE] r6
+    T:Label 73x16 @18,0 sz:HH fill[text/primary(#000000)] "Radio option" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=Off, State=Disabled 91x16 @270,24 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r6
+    T:Label 73x16 @18,0 sz:HH fill[text/disabled(#999999)] "Radio option" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=On, State=Enabled 91x16 @24,60 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] r6
+      I:Mark 6x6 @3,3 <Glyph/Radio Dot> props{}
+        V:control/mark 6x6 @0,0 fill[control/mark(#000000)]
+    T:Label 73x16 @18,0 sz:HH fill[text/primary(#000000)] "Radio option" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=On, State=Pressed 91x16 @147,60 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE] r6
+      I:Mark 6x6 @3,3 <Glyph/Radio Dot> props{}
+        V:control/mark 6x6 @0,0 fill[control/mark(#000000)]
+    T:Label 73x16 @18,0 sz:HH fill[text/primary(#000000)] "Radio option" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  C:Value=On, State=Disabled 91x16 @270,60 AL:H gap6 pad0,0,0,0 alMIN/CENTER
+    F:Box 12x12 @0,2 sz:FF fill[control/face-disabled(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] r6
+      I:Mark 6x6 @3,3 op0.4000000059604645 <Glyph/Radio Dot> props{}
+        V:control/mark 6x6 @0,0 fill[control/mark(#000000)]
+    T:Label 73x16 @18,0 sz:HH fill[text/disabled(#999999)] "Radio option" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+"$file:/workspace/watt-platinum-spec/work/call_a.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_a.js (4099 bytes) before the call.
+
+</cursor_untrusted_data_1337>

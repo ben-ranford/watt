@@ -1,0 +1,84 @@
+
+C:Watt / Glyph / Bolt 12x12 @40,60 clip
+  V:Vector 8x12 @2,0 fill[text/primary(#000000)]
+C:Watt / Glyph / Battery 16x12 @92,60 clip
+  V:Vector 14x8 @0,2 fill[text/primary(#000000)]
+  V:Vector 2x4 @14,4 fill[text/primary(#000000)]
+C:Watt / Glyph / Plug 12x12 @148,60 clip
+  V:Vector 10x12 @1,0 fill[text/primary(#000000)]
+C:Watt / Glyph / Chip 12x12 @200,60 clip
+  V:Vector 8x8 @2,2 fill[text/primary(#000000)]
+  V:Vector 12x12 @0,0 fill[text/primary(#000000)]
+C:Watt / Status Item 168x100 @252,60 AL:H gap16 pad8,8,8,8 alMIN/MIN clip
+  C:State=Normal 68x20 @8,8 AL:H gap4 pad6,0,6,0 alMIN/CENTER sz:HF
+    I:Glyph 12x12 @6,4 sz:FF clip <Watt / Glyph / Bolt> props{}
+      V:Vector 8x12 @2,0 fill[text/primary(#000000)]
+    T:Reading 40x14 @22,3 sz:HH fill[text/primary(#000000)] "+42.1 W" VT323/Regular 14 lh14 ls0 taL style[Mono/Regular]
+  C:State=Highlighted 68x20 @92,8 AL:H gap4 pad6,0,6,0 alMIN/CENTER sz:HF fill[menu/highlight-bg(#333399)]
+    I:Glyph 12x12 @6,4 sz:FF clip <Watt / Glyph / Bolt> props{}
+      V:Vector 8x12 @2,0 fill[text/inverse(#FFFFFF)]
+    T:Reading 40x14 @22,3 sz:HH fill[text/inverse(#FFFFFF)] "+42.1 W" VT323/Regular 14 lh14 ls0 taL style[Mono/Regular]
+C:Watt / Reading Row 260x20 @460,60 AL:H gap8 pad0,2,0,2 alMIN/CENTER
+  T:Label 22x16 @0,2 sz:HH fill[text/primary(#000000)] "CPU" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  F:Spacer 193x1 @30,9.5 sz:FF clip
+  T:Value 29x14 @231,3 sz:HH fill[text/primary(#000000)] "9.8 W" VT323/Regular 14 lh14 ls0 taL style[Mono/Regular]
+C:Watt / Panel Header 260x67 @760,60 AL:V gap4 pad0,0,0,0 alMIN/MIN
+  F:State Row 72x16 @0,0 AL:H gap6 pad0,0,0,0 alMIN/CENTER sz:HH clip
+    I:Glyph 12x12 @0,2 sz:FF clip <Watt / Glyph / Bolt> props{}
+      V:Vector 8x12 @2,0 fill[text/primary(#000000)]
+    T:State 54x16 @18,0 sz:HH fill[text/primary(#000000)] "Charging" Pixelify Sans/Bold 12 lh16 ls0 taL style[System/Emphasized]
+  T:Reading 90x30 @0,20 sz:HH fill[text/primary(#000000)] "+42.1 W" VT323/Regular 32 lh30 ls0 taL style[Watt Platinum/Reading Large]
+  T:Detail 116x13 @0,54 sz:HH fill[text/secondary(#555555)] "64% · full in about 38 min" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+C:Watt / Section Label 63x13 @1060,60 AL:H gap0 pad0,0,0,0 alMIN/MIN
+  T:Title 63x13 @0,0 sz:HH fill[text/secondary(#555555)] "Components" Pixelify Sans/Bold 10 lh13 ls0 taL style[Application/Emphasized]
+C:Watt / Setting Label 220x30 @1163,60 AL:V gap2 pad0,0,0,0 alMIN/MIN
+  T:Label 220x16 @0,0 sz:FH fill[text/primary(#000000)] "Show" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  T:Description 220x12 @0,18 sz:FH fill[text/secondary(#555555)] "Description" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+C:Watt / Step Header 340x38 @40,200 AL:H gap12 pad0,0,0,0 alMIN/MIN
+  I:Icon 32x32 @0,0 sz:FF <Icon/Watt?/Size=32> props{Size=32}
+    V:gray/925 26x26 @3,3 fill[gray/925(#333333)]
+    V:gray/800 27x27 @2,2 fill[gray/800(#666666)]
+    V:gray/990 27x27 @3,3 fill[gray/990(#111111)]
+    V:black 30x30 @1,1 fill[black(#000000)]
+    V:white 13x16 @10,7 fill[white(#FFFFFF)]
+    V:green/500 3x3 @15,25 fill[green/500(#00BB00)]
+  F:Text 296x38 @44,0 AL:V gap4 pad0,0,0,0 alMIN/MIN sz:FH clip
+    T:Title 296x18 @0,0 sz:FH fill[text/primary(#000000)] "Welcome to Watt?" Pixelify Sans/Bold 14 lh18 ls0 taL style[Large/Emphasized]
+    T:Message 296x16 @0,22 sz:FH fill[text/primary(#000000)] "Message" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+C:Watt / Release Note 300x31 @420,200 AL:V gap2 pad0,0,0,0 alMIN/MIN
+  T:Title 300x16 @0,0 sz:FH fill[text/primary(#000000)] "Title" Pixelify Sans/Bold 12 lh16 ls0 taL style[System/Emphasized]
+  T:Detail 300x13 @0,18 sz:FH fill[text/secondary(#555555)] "Detail" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+C:Watt / Menu Bar 720x20 @760,200
+  I:Menu Bar 720x20 @0,0 AL:H gap0 pad8,0,8,0 alMIN/CENTER fill[menu/bg(#DDDDDD)] stroke[control/border(#000000) wT0R0B1L0 OUTSIDE] <Menu Bar> props{App Name=Finder, App Icon=swap, Show Clock=true, Time=9:41 AM}
+    F:System Menu 30x20 @8,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER sz:FF fill[menu/bg(#DDDDDD)]
+      I:Glyph/System Menu 14x14 @8,3 sz:FF <Glyph/System Menu> props{}
+        V:lavender/200 11x11 @2,2 fill[lavender/200(#9999FF)]
+        V:white 3x3 @5,4 fill[white(#FFFFFF)]
+        V:lavender/400 5x5 @5,6 fill[lavender/400(#333399)]
+        V:black 13x13 @1,1 fill[black(#000000)]
+    F:Titles 216x20 @38,0 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Menu Title 36x20 @0,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER sz:HF fill[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=File, State=Normal}
+        T:Label 20x16 @8,2 sz:HH fill[text/primary(#000000)] "File" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      I:Menu Title 41x20 @36,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER sz:HF fill[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Edit, State=Normal}
+        T:Label 25x16 @8,2 sz:HH fill[text/primary(#000000)] "Edit" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      I:Menu Title 42x20 @77,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER sz:HF fill[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=View, State=Normal}
+        T:Label 26x16 @8,2 sz:HH fill[text/primary(#000000)] "View" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      I:Menu Title 57x20 @119,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER sz:HF fill[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Special, State=Normal}
+        T:Label 41x16 @8,2 sz:HH fill[text/primary(#000000)] "Special" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      I:Menu Title 40x20 @176,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER sz:HF fill[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Help, State=Normal}
+        T:Label 24x16 @8,2 sz:HH fill[text/primary(#000000)] "Help" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Spacer 328x100 @254,-40 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+    F:Clock 56x16 @582,2 AL:H gap0 pad8,0,8,0 alMIN/CENTER sz:HH
+      T:Time 40x16 @8,0 sz:HH fill[text/primary(#000000)] "9:41 AM" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Application Menu 74x16 @638,2 AL:H gap4 pad8,0,8,0 alMIN/CENTER sz:HH
+      I:App Icon 16x16 @8,0 sz:FF <Icon/16/Folder> props{}
+        V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+        V:white 12x1 @2,6 fill[white(#FFFFFF)]
+        V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+        V:black 14x11 @1,3 fill[black(#000000)]
+      T:App Name 38x16 @28,0 sz:HH fill[text/primary(#000000)] "Finder" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+  I:Status Item 68x20 @505,0 AL:H gap4 pad6,0,6,0 alMIN/CENTER <Watt / Status Item/State=Normal> props{Glyph=swap, Reading=+42.1 W, State=Normal}
+    I:Glyph 12x12 @6,4 sz:FF clip <Watt / Glyph / Bolt> props{}
+      V:Vector 8x12 @2,0 fill[text/primary(#000000)]
+    T:Reading 40x14 @22,3 sz:HH fill[text/primary(#000000)] "+42.1 W" VT323/Regular 14 lh14 ls0 taL style[Mono/Regular]
+

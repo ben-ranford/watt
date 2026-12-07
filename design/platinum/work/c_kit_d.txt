@@ -1,0 +1,225 @@
+C:List Row 368x92 @0,132 f[window/content(#FFFFFF)] r5 clip
+  C:State=Normal 320x18 @24,24 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[field/bg(#FFFFFF)]
+    I:Disclosure 9x9 @6,4.5 HIDDEN <Glyph/Disclosure Right>
+    I:Icon 16x16 @6,1 <Icon/16/Folder>
+      V:lavender/100 12x9 @2,4 f[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 f[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 f[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 f[black(#000000)]
+    T:Name 213x13 @28,2.5 f[text/primary(#000000)] "Documents" PS/Regular 10 lh13 style[Application/Regular]
+    T:Detail 67x13 @247,2.5 f[text/secondary(#555555)] "Today, 9:41 AM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+  C:State=Selected 320x18 @24,50 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[selection/text-bg(#CCCCFF)]
+    I:Disclosure 9x9 @6,4.5 HIDDEN <Glyph/Disclosure Right>
+    I:Icon 16x16 @6,1 <Icon/16/Folder>
+      V:lavender/100 12x9 @2,4 f[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 f[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 f[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 f[black(#000000)]
+    T:Name 213x13 @28,2.5 f[text/primary(#000000)] "Documents" PS/Regular 10 lh13 style[Application/Regular]
+    T:Detail 67x13 @247,2.5 f[text/primary(#000000)] "Today, 9:41 AM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+C:Column Header 312x66 @0,264 f[window/content(#FFFFFF)] r5 clip
+  C:State=Normal 120x18 @24,24 AL:H gap0 pad6,0,6,0 alMIN/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    T:Label 106x13 @7,2.5 f[text/primary(#000000)] "Name" PS/Regular 10 lh13 style[Application/Regular]
+  C:State=Sorted 120x18 @168,24 AL:H gap0 pad6,0,6,0 alMIN/CENTER f[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    T:Label 106x13 @7,2.5 f[text/primary(#000000)] "Name" PS/Regular 10 lh13 style[Application/Regular]
+C:List Box 338x128 @0,370 AL:H gap0 pad0,0,0,0 alMIN/MIN f[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] clip
+  F:Content 320x126 @1,1 AL:V gap0 pad0,0,0,0 alMIN/MIN sz:HH
+    F:Headers 320x18 @0,0 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Column Header 212x18 @0,0 AL:H gap0 pad6,0,6,0 alMIN/CENTER f[control/face-tracking(#999999)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Column Header/State=Sorted> props{Label=Name, State=Sorted}
+        T:Label 198x13 @7,2.5 f[text/primary(#000000)] "Name" PS/Regular 10 lh13 style[Application/Regular]
+      I:Column Header 108x18 @212,0 AL:H gap0 pad6,0,6,0 alMIN/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Column Header/State=Normal> props{Label=Date Modified, State=Normal}
+        T:Label 94x13 @7,2.5 f[text/primary(#000000)] "Date Modified" PS/Regular 10 lh13 style[Application/Regular]
+    I:List Row 320x18 @0,18 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[field/bg(#FFFFFF)] <List Row/State=Normal> props{Show Detail=true, Show Disclosure=false, Icon=swap, Detail=Yesterday, 4:12 PM, Name=System Folder, State=Normal}
+      I:Icon/16/Folder 16x16 @6,1 <Icon/16/Folder>
+        V:lavender/100 12x9 @2,4 f[lavender/100(#CCCCFF)]
+        V:white 12x1 @2,6 f[white(#FFFFFF)]
+        V:lavender/300 13x7 @2,6 f[lavender/300(#6666CC)]
+        V:black 14x11 @1,3 f[black(#000000)]
+      T:Name 189x13 @28,2.5 f[text/primary(#000000)] "System Folder" PS/Regular 10 lh13 style[Application/Regular]
+      T:Detail 91x13 @223,2.5 f[text/secondary(#555555)] "Yesterday, 4:12 PM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+    I:List Row 320x18 @0,36 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[selection/text-bg(#CCCCFF)] <List Row/State=Selected> props{Show Detail=true, Show Disclosure=false, Icon=swap, Detail=Today, 8:02 AM, Name=Applications, State=Selected}
+      I:Icon/16/Folder 16x16 @6,1 <Icon/16/Folder>
+        V:lavender/100 12x9 @2,4 f[lavender/100(#CCCCFF)]
+        V:white 12x1 @2,6 f[white(#FFFFFF)]
+        V:lavender/300 13x7 @2,6 f[lavender/300(#6666CC)]
+        V:black 14x11 @1,3 f[black(#000000)]
+      T:Name 211x13 @28,2.5 f[text/primary(#000000)] "Applications" PS/Regular 10 lh13 style[Application/Regular]
+      T:Detail 69x13 @245,2.5 f[text/primary(#000000)] "Today, 8:02 AM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+    I:List Row 320x18 @0,54 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[field/bg(#FFFFFF)] <List Row/State=Normal> props{Show Detail=true, Show Disclosure=false, Icon=swap, Detail=6/3/99, 11:20 AM, Name=Read Me, State=Normal}
+      I:Icon 16x16 @6,1 <Icon/16/Document>
+        V:white 8x12 @4,2 f[white(#FFFFFF)]
+        V:gray/500 6x5 @5,6 f[gray/500(#999999)]
+        V:black 10x14 @3,1 f[black(#000000)]
+        V:black 3x4 @10,1 f[black(#000000)]
+      T:Name 203x13 @28,2.5 f[text/primary(#000000)] "Read Me" PS/Regular 10 lh13 style[Application/Regular]
+      T:Detail 77x13 @237,2.5 f[text/secondary(#555555)] "6/3/99, 11:20 AM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+    I:List Row 320x18 @0,72 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[field/bg(#FFFFFF)] <List Row/State=Normal> props{Show Detail=true, Show Disclosure=false, Icon=swap, Detail=4/12/99, 9:00 AM, Name=Text Editor, State=Normal}
+      I:Icon 16x16 @6,1 <Icon/16/Application>
+        V:lavender/200 13x13 @2,2 f[lavender/200(#9999FF)]
+        V:lavender/400 7x7 @5,5 f[lavender/400(#333399)]
+        V:black 15x15 @1,1 f[black(#000000)]
+      T:Name 201x13 @28,2.5 f[text/primary(#000000)] "Text Editor" PS/Regular 10 lh13 style[Application/Regular]
+      T:Detail 79x13 @235,2.5 f[text/secondary(#555555)] "4/12/99, 9:00 AM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+    I:List Row 320x18 @0,90 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[field/bg(#FFFFFF)] <List Row/State=Normal> props{Show Detail=true, Show Disclosure=false, Icon=swap, Detail=—, Name=Trash, State=Normal}
+      I:Icon 16x16 @6,1 <Icon/16/Trash>
+        V:gray/200 6x8 @5,6 f[gray/200(#CCCCCC)]
+        V:gray/500 4x6 @6,7 f[gray/500(#999999)]
+        V:black 8x10 @4,5 f[black(#000000)]
+        V:gray/100 10x2 @3,3 f[gray/100(#DDDDDD)]
+        V:black 10x2 @3,3 f[black(#000000)]
+        V:black 4x2 @6,1 f[black(#000000)]
+      T:Name 274x13 @28,2.5 f[text/primary(#000000)] "Trash" PS/Regular 10 lh13 style[Application/Regular]
+      T:Detail 6x13 @308,2.5 f[text/secondary(#555555)] "—" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+    I:List Row 320x18 @0,108 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[field/bg(#FFFFFF)] <List Row/State=Normal> props{Show Detail=true, Show Disclosure=false, Icon=swap, Detail=5/20/99, 2:45 PM, Name=Install CD, State=Normal}
+      I:Icon 16x16 @6,1 <Icon/16/CD-ROM>
+        V:gray/50 12x12 @2,2 f[gray/50(#EEEEEE)]
+        V:lavender/200 10x10 @3,3 f[lavender/200(#9999FF)]
+        V:white 4x4 @6,6 f[white(#FFFFFF)]
+        V:black 4x4 @6,6 f[black(#000000)]
+        V:black 14x14 @1,1 f[black(#000000)]
+      T:Name 200x13 @28,2.5 f[text/primary(#000000)] "Install CD" PS/Regular 10 lh13 style[Application/Regular]
+      T:Detail 80x13 @234,2.5 f[text/secondary(#555555)] "5/20/99, 2:45 PM" PS/Regular 10 lh13 ls0 taR style[Application/Regular]
+  I:Scroll Bar 16x126 @321,1 AL:V gap0 pad0,0,0,0 alMIN/CENTER stroke[control/border(#000000) w1 INSIDE] clip <Scroll Bar/Orientation=Vertical, State=Active> props{Orientation=Vertical, State=Active}
+    F:Arrow Up 16x16 @0,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Up 7x4 @4.5,6 <Glyph/Arrow Up>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+    F:Track 14x92 @1,17 f[scroll/track(#AAAAAA)] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+      F:Thumb 14x24 @0,24 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[scroll/thumb(#CCCCFF)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+        F:Grip 8x7 @3,8.5 clip
+          R:Rectangle 8x1 @0,0 f[bevel/shadow(#888888)]
+          R:Rectangle 8x1 @0,2 f[bevel/highlight(#FFFFFF)]
+          R:Rectangle 8x1 @0,4 f[bevel/shadow(#888888)]
+          R:Rectangle 8x1 @0,6 f[bevel/shadow(#888888)]
+    F:Arrow Down 16x16 @0,109 AL:H gap0 pad0,0,0,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+      I:Glyph/Arrow Down 7x4 @4.5,6 <Glyph/Arrow Down>
+        V:control/mark 7x4 @0,0 f[control/mark(#000000)]
+C:Menu Item 696x66 @0,132 f[window/content(#FFFFFF)] r5 clip
+  C:State=Normal 200x18 @24,24 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)]
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+      I:Check 10x10 @3,4 HIDDEN <Glyph/Checkmark>
+    T:Label 154x16 @16,1 f[text/primary(#000000)] "Menu Item" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 8x16 @10,0 f[text/primary(#000000)] "N" PS/Regular 12 lh16 style[System/Regular]
+    I:Submenu 4x7 @184,5.5 HIDDEN <Glyph/Arrow Right>
+      V:control/mark 4x7 @0,0 f[control/mark(#000000)]
+  C:State=Highlighted 200x18 @248,24 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/highlight-bg(#333399)]
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+      I:Check 10x10 @3,4 HIDDEN <Glyph/Checkmark>
+    T:Label 154x16 @16,1 f[text/inverse(#FFFFFF)] "Menu Item" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[text/inverse(#FFFFFF)]
+      T:Key 8x16 @10,0 f[text/inverse(#FFFFFF)] "N" PS/Regular 12 lh16 style[System/Regular]
+    I:Submenu 4x7 @184,5.5 HIDDEN <Glyph/Arrow Right>
+  C:State=Disabled 200x18 @472,24 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)]
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+      I:Check 10x10 @3,4 HIDDEN op0.4000000059604645 <Glyph/Checkmark>
+    T:Label 154x16 @16,1 f[text/disabled(#999999)] "Menu Item" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 op0.4000000059604645 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 8x16 @10,0 f[text/disabled(#999999)] "N" PS/Regular 12 lh16 style[System/Regular]
+    I:Submenu 4x7 @184,5.5 HIDDEN op0.4000000059604645 <Glyph/Arrow Right>
+C:Menu Separator 200x8 @0,238 AL:H gap0 pad1,0,1,0 alMIN/CENTER f[menu/bg(#DDDDDD)]
+  R:Line 198x1 @1,3.5 f[control/border-disabled(#999999)]
+C:Menu Title 152x68 @0,286 f[window/content(#FFFFFF)] r5 clip
+  C:State=Normal 36x20 @24,24 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)]
+    T:Label 20x16 @8,2 f[text/primary(#000000)] "File" PS/Regular 12 lh16 style[System/Regular]
+  C:State=Highlighted 36x20 @88,24 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/highlight-bg(#333399)]
+    T:Label 20x16 @8,2 f[text/inverse(#FFFFFF)] "File" PS/Regular 12 lh16 style[System/Regular]
+C:Menu 202x184 @0,394 AL:V gap0 pad0,2,0,2 alMIN/MIN f[menu/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Shadow/Menu:D#555555 2,2 r0]
+  I:Menu Item 200x18 @1,3 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=false, Show Shortcut=true, Show Check=false, Key=N, Label=New Folder, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 154x16 @16,1 f[text/primary(#000000)] "New Folder" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 8x16 @10,0 f[text/primary(#000000)] "N" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Item 200x18 @1,21 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/highlight-bg(#333399)] <Menu Item/State=Highlighted> props{Show Shortcut=true, Show Submenu=false, Key=O, Show Check=false, Label=Open, State=Highlighted}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 154x16 @16,1 f[text/inverse(#FFFFFF)] "Open" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[text/inverse(#FFFFFF)]
+      T:Key 8x16 @10,0 f[text/inverse(#FFFFFF)] "O" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Item 200x18 @1,39 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Disabled> props{Show Shortcut=true, Show Submenu=false, Show Check=false, Key=P, Label=Print…, State=Disabled}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 154x16 @16,1 f[text/disabled(#999999)] "Print…" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 op0.4000000059604645 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 8x16 @10,0 f[text/disabled(#999999)] "P" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Item 200x18 @1,57 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=false, Show Shortcut=true, Show Check=false, Key=W, Label=Close Window, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 152x16 @16,1 f[text/primary(#000000)] "Close Window" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 20x16 @168,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 10x16 @10,0 f[text/primary(#000000)] "W" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Separator 200x8 @1,75 AL:H gap0 pad1,0,1,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Separator>
+    R:Line 198x1 @1,3.5 f[control/border-disabled(#999999)]
+  I:Menu Item 200x18 @1,83 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=false, Show Shortcut=true, Show Check=false, Key=I, Label=Get Info, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 157x16 @16,1 f[text/primary(#000000)] "Get Info" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 15x16 @173,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 5x16 @10,0 f[text/primary(#000000)] "I" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Item 200x18 @1,101 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=true, Show Shortcut=false, Key=N, Show Check=false, Label=Label, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 168x16 @16,1 f[text/primary(#000000)] "Label" PS/Regular 12 lh16 style[System/Regular]
+    I:Submenu 4x7 @184,5.5 <Glyph/Arrow Right>
+      V:control/mark 4x7 @0,0 f[control/mark(#000000)]
+  I:Menu Item 200x18 @1,119 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=false, Show Shortcut=true, Show Check=false, Key=D, Label=Duplicate, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 154x16 @16,1 f[text/primary(#000000)] "Duplicate" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 8x16 @10,0 f[text/primary(#000000)] "D" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Item 200x18 @1,137 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=false, Show Shortcut=true, Show Check=false, Key=M, Label=Make Alias, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 152x16 @16,1 f[text/primary(#000000)] "Make Alias" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 20x16 @168,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 10x16 @10,0 f[text/primary(#000000)] "M" PS/Regular 12 lh16 style[System/Regular]
+  I:Menu Separator 200x8 @1,155 AL:H gap0 pad1,0,1,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Separator>
+    R:Line 198x1 @1,3.5 f[control/border-disabled(#999999)]
+  I:Menu Item 200x18 @1,163 AL:H gap0 pad0,0,12,0 alMIN/CENTER f[menu/bg(#DDDDDD)] <Menu Item/State=Normal> props{Show Submenu=false, Show Shortcut=true, Show Check=false, Key=F, Label=Find…, State=Normal}
+    F:Check Slot 16x18 @0,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF
+    T:Label 154x16 @16,1 f[text/primary(#000000)] "Find…" PS/Regular 12 lh16 style[System/Regular]
+    F:Shortcut 18x16 @170,1 AL:H gap1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Command 9x9 @0,3.5 <Glyph/Command>
+        V:control/mark 9x9 @0,0 f[control/mark(#000000)]
+      T:Key 8x16 @10,0 f[text/primary(#000000)] "F" PS/Regular 12 lh16 style[System/Regular]
+C:Menu Bar 800x20 @260,394 AL:H gap0 pad8,0,8,0 alMIN/CENTER f[menu/bg(#DDDDDD)] stroke[control/border(#000000) wT0R0B1L0 OUTSIDE]
+  F:System Menu 30x20 @8,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)]
+    I:Glyph/System Menu 14x14 @8,3 <Glyph/System Menu>
+      V:lavender/200 11x11 @2,2 f[lavender/200(#9999FF)]
+      V:white 3x3 @5,4 f[white(#FFFFFF)]
+      V:lavender/400 5x5 @5,6 f[lavender/400(#333399)]
+      V:black 13x13 @1,1 f[black(#000000)]
+  F:Titles 216x20 @38,0 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:HH
+    I:Menu Title 36x20 @0,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=File, State=Normal}
+      T:Label 20x16 @8,2 f[text/primary(#000000)] "File" PS/Regular 12 lh16 style[System/Regular]
+    I:Menu Title 41x20 @36,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Edit, State=Normal}
+      T:Label 25x16 @8,2 f[text/primary(#000000)] "Edit" PS/Regular 12 lh16 style[System/Regular]
+    I:Menu Title 42x20 @77,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=View, State=Normal}
+      T:Label 26x16 @8,2 f[text/primary(#000000)] "View" PS/Regular 12 lh16 style[System/Regular]
+    I:Menu Title 57x20 @119,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Special, State=Normal}
+      T:Label 41x16 @8,2 f[text/primary(#000000)] "Special" PS/Regular 12 lh16 style[System/Regular]
+    I:Menu Title 40x20 @176,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Help, State=Normal}
+      T:Label 24x16 @8,2 f[text/primary(#000000)] "Help" PS/Regular 12 lh16 style[System/Regular]
+  F:Spacer 419x100 @254,-40 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+  F:Clock 56x16 @673,2 AL:H gap0 pad8,0,8,0 alMIN/CENTER sz:HH
+    T:Time 40x16 @8,0 f[text/primary(#000000)] "9:41 AM" PS/Regular 12 lh16 style[System/Regular]
+  F:Application Menu 63x16 @729,2 AL:H gap4 pad8,0,8,0 alMIN/CENTER sz:HH
+    I:App Icon 16x16 @8,0 <Icon/16/Folder>
+      V:lavender/100 12x9 @2,4 f[lavender/100(#CCCCFF)]
+      V:white 12x1 @2,6 f[white(#FFFFFF)]
+      V:lavender/300 13x7 @2,6 f[lavender/300(#6666CC)]
+      V:black 14x11 @1,3 f[black(#000000)]
+    T:App Name 27x16 @28,0 f[text/primary(#000000)] "Files" PS/Regular 12 lh16 style[System/Regular]

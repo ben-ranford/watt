@@ -1,0 +1,81 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+PAGE 21:927 Core Screens children=5
+  21:928|FRAME|1 · Status Panel — Charging|900x640
+  22:130|FRAME|2 · Status Panel — On Battery (Light)|900x640
+  22:1095|FRAME|3 · Secondary-Click Menu (Dark)|900x460
+  24:389|SECTION|4 · Status Item — States & Modes|1260x680
+     24:390|FRAME|Delta · charging|560x44
+     24:639|FRAME|Delta · on battery|560x44
+     24:758|FRAME|Delta · charged, on adapter|560x44
+     24:877|FRAME|Charger Input|560x44
+     24:996|FRAME|Charger Input · unplugged (falls back to System Draw)|560x44
+     24:1115|FRAME|System Draw (desktop Macs)|560x44
+     24:1234|FRAME|Per Component (max 2)|560x44
+     24:1353|FRAME|Icon Only (notch / crowded menu bar)|560x44
+     24:1472|FRAME|No reading yet / sensor unavailable|560x44
+     24:1591|FRAME|Panel open (selected)|560x44
+     24:1711|FRAME|Light menu bar · charging|560x44
+     24:1960|FRAME|Light menu bar · on battery|560x44
+  25:787|FRAME|5 · Settings Window (Light)|1512x1150
+PAGE 27:985 Journeys children=12
+  27:986|SECTION|J1 · First launch — MacBook (happy path)|8720x900
+  29:1548|SECTION|J2 · Component readings — skipped, turned on later|5480x900
+  29:5252|SECTION|J3 · Component readings — not approved / helper problems|3320x900
+  30:2274|SECTION|J4 · First launch — desktop Mac, no battery (Dark)|3320x900
+  30:3674|SECTION|J5 · Setup closed early — defaults applied, resume later|3320x900
+  31:2744|SECTION|J6 · Everyday glance — power states (Dark)|5480x900
+  31:6172|SECTION|J7 · Customise what the menu bar shows|4400x900
+  32:3450|SECTION|J8 · Errors & recovery|3320x900
+  32:5396|SECTION|J9 · Remove the helper & quit|3320x900
+  34:3835|SECTION|J10 · Check for updates|8720x900
+  35:4359|SECTION|J12 · Uninstall & helper cleanup|5480x900
+  36:5056|SECTION|J11 · VoiceOver & keyboard walkthrough (see Dev Mode annotations)|3732x1162
+PAGE 60:1026 Release Artwork children=6
+  60:1027|SECTION|1 · App icon — master & small-size variant|6160x2898
+     60:1046|COMPONENT_SET|Watt? App Icon|2328x1184
+     61:1033|FRAME|Glyph components (transparent, shown on graphite)|2328x1184
+  62:1038|SECTION|2 · Small-size proof sheet|3536x3983
+  62:1224|SECTION|3 · Background checks|3376x878
+  66:1238|SECTION|4 · Menu-bar symbol sign-off|2942x2102
+  69:2516|SECTION|5 · Typography & product name|2272x902
+  69:2546|SECTION|6 · Provenance & shipping approval|2748x833
+PAGE 83:5122 Finish Setup — Lightning children=12
+  84:1496|COMPONENT|FX / Bolt — Strike|1000x720
+  84:1502|COMPONENT|FX / Bolt — Pre-leader|1000x720
+  84:1537|COMPONENT|FX / Top Crackle|1000x110
+  84:1629|COMPONENT|FX / Speed Lines|1000x720
+  84:1633|COMPONENT|FX / Impact Burst|260x210
+  84:1705|COMPONENT|FX / Sparks & Debris|420x300
+  84:1725|COMPONENT|FX / Lingering Arcs|125x84
+  84:1728|COMPONENT|FX / Cursor|22x30
+  84:1729|COMPONENT|FX / Shockwave Ring|200x110
+  84:1732|COMPONENT|FX / Hot Glow|240x160
+  84:1734|COMPONENT|FX / Status Item Pulse|96x24
+  93:3078|COMPONENT|FX / Menu-bar Arc|1000x720
+PAGE 85:3146 Platinum theme children=10
+PAGE 102:1455 Battery mode children=13
+  102:1456|SECTION|Battery mode / Components|2200x520
+     102:1063|COMPONENT_SET|Watt? / Battery Glyph / SF|460x356
+     102:1262|COMPONENT_SET|Watt? / Battery Glyph / Platinum|460x356
+     102:1425|COMPONENT_SET|Watt? / Bolt Glyph|128x80
+     102:1430|COMPONENT_SET|Watt? / Status Item / Battery mode|414x80
+  104:1065|FRAME|Battery mode / Menu Bar / Light|1384x499
+  104:1389|FRAME|Battery mode / Menu Bar / Dark|1384x481
+  104:1713|FRAME|Battery mode / Menu Bar / Low Power Mode|1424x569
+  108:2741|FRAME|Battery mode / Platinum / Settings / Menu Bar / Light|720x528
+  108:2776|FRAME|Battery mode / Platinum / Settings / Menu Bar / Dark|720x528
+  108:2811|FRAME|Battery mode / Platinum / Settings / Menu Bar / Graphite|720x528
+  108:2846|FRAME|Battery mode / Platinum / Settings / Menu Bar / Graphite Dark|720x528
+  108:2881|FRAME|Battery mode / Platinum / Settings / Menu Bar / On / Light|720x528
+  108:2916|FRAME|Battery mode / Platinum / Settings / Menu Bar / On / Dark|720x528
+  108:2951|FRAME|Battery mode / Platinum / Settings / No battery / Light|720x416
+  109:3618|FRAME|Battery mode / Platinum / Menu Bar / Light|1258x313
+  109:3917|FRAME|Battery mode / Platinum / Menu Bar / Dark|1258x313
+PAGE 123:1479 Review · Charger identity & Low Power Mode children=4
+  123:1496|COMPONENT|Review / Connector / USB-C|16x16
+  123:1503|COMPONENT|Review / Connector / MagSafe|16x16
+  123:1868|COMPONENT|Review / Charger identity row|258x66
+  126:1940|COMPONENT|Review / Inline power-mode guidance|278x83
+
+</cursor_untrusted_data_1337>

@@ -1,0 +1,390 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+BOARD 87:1215 Platinum / Menu Bar / States / Light modes:Color=Blue
+87:1215 F:Platinum / Menu Bar / States / Light 934x324@60,80 ALV g12 p24/24/24/24 f[window/bg]
+  87:1216 F:Row 886x20@24,24 ALH g16 p0/0/0/0
+    87:1217 T:Delta · charging 150x13@0,3.5 "Delta · charging" PS/Regular 10 text/secondary
+    87:1218 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1218;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1218;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1218;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1218;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1218;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1218;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1218;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1218;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1218;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1218;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1218;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1218;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1218;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1218;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1218;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1218;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+        I87:1218;86:3236;86:3119 I:Watt / Glyph / Bolt 12x12@6,4 <Watt / Glyph / Bolt> {}
+          I87:1218;86:3236;86:3119;86:3104 V:Vector 8x12@2,0 f[text/primary]
+        I87:1218;86:3236;86:3121 T:Reading 40x14@22,3 "+42.1 W" VT323/Regular 14 text/primary
+  87:1251 F:Row 886x20@24,56 ALH g16 p0/0/0/0
+    87:1252 T:Delta · on battery 150x13@0,3.5 "Delta · on battery" PS/Regular 10 text/secondary
+    87:1253 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1253;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1253;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1253;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1253;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1253;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1253;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1253;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1253;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1253;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1253;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1253;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1253;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1253;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1253;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1253;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1253;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=−18.4 W}
+        I87:1253;86:3236;86:3119 I:Glyph 12x12@6,4 <Watt / Glyph / Battery> {}
+          I87:1253;86:3236;86:3119;86:3107 V:Vector 10.5x8@0,2 f[text/primary]
+          I87:1253;86:3236;86:3119;86:3108 V:Vector 1.5x4@10.5,4 f[text/primary]
+        I87:1253;86:3236;86:3121 T:Reading 40x14@22,3 "−18.4 W" VT323/Regular 14 text/primary
+  87:1286 F:Row 886x20@24,88 ALH g16 p0/0/0/0
+    87:1287 T:Delta · full, plugged in 150x13@0,3.5 "Delta · full, plugged in" PS/Regular 10 text/secondary
+    87:1288 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1288;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1288;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1288;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1288;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1288;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1288;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1288;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1288;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1288;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1288;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1288;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1288;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1288;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1288;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1288;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1288;86:3236 I:Status Item 57x20@516,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=0.0 W}
+        I87:1288;86:3236;86:3119 I:Watt / Glyph / Bolt 12x12@6,4 <Watt / Glyph / Bolt> {}
+          I87:1288;86:3236;86:3119;86:3104 V:Vector 8x12@2,0 f[text/primary]
+        I87:1288;86:3236;86:3121 T:Reading 29x14@22,3 "0.0 W" VT323/Regular 14 text/primary
+  87:1321 F:Row 886x20@24,120 ALH g16 p0/0/0/0
+    87:1322 T:Charger 150x13@0,3.5 "Charger" PS/Regular 10 text/secondary
+    87:1323 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1323;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1323;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1323;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1323;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1323;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1323;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1323;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1323;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1323;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1323;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1323;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1323;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1323;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1323;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1323;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1323;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=65.0 W}
+        I87:1323;86:3236;86:3119 I:Glyph 12x12@6,4 <Watt / Glyph / Plug> {}
+          I87:1323;86:3236;86:3119;86:3111 V:Vector 10x12@1,0 f[text/primary]
+        I87:1323;86:3236;86:3121 T:Reading 34x14@22,3 "65.0 W" VT323/Regular 14 text/primary
+  87:1356 F:Row 886x20@24,152 ALH g16 p0/0/0/0
+    87:1357 T:Draw 150x13@0,3.5 "Draw" PS/Regular 10 text/secondary
+    87:1358 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1358;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1358;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1358;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1358;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1358;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1358;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1358;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1358;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1358;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1358;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1358;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1358;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1358;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1358;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1358;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1358;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=18.4 W}
+        I87:1358;86:3236;86:3119 I:Glyph 12x12@6,4 <Watt / Glyph / Battery> {}
+          I87:1358;86:3236;86:3119;86:3107 V:Vector 10.5x8@0,2 f[text/primary]
+          I87:1358;86:3236;86:3119;86:3108 V:Vector 1.5x4@10.5,4 f[text/primary]
+        I87:1358;86:3236;86:3121 T:Reading 34x14@22,3 "18.4 W" VT323/Regular 14 text/primary
+  87:1391 F:Row 886x20@24,184 ALH g16 p0/0/0/0
+    87:1392 T:Components 150x13@0,3.5 "Components" PS/Regular 10 text/secondary
+    87:1393 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1393;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1393;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1393;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1393;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1393;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1393;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1393;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1393;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1393;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1393;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1393;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1393;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1393;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1393;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1393;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1393;86:3236 I:Status Item 135x20@438,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=CPU 9.8 · GPU 4.1 W}
+        I87:1393;86:3236;86:3119 I:Glyph 12x12@6,4 <Watt / Glyph / Chip> {}
+          I87:1393;86:3236;86:3119;86:3114 V:Vector 8x8@2,2 f[text/primary]
+          I87:1393;86:3236;86:3119;86:3115 V:Vector 12x12@0,0 f[text/primary]
+        I87:1393;86:3236;86:3121 T:Reading 107x14@22,3 "CPU 9.8 · GPU 4.1 W" VT323/Regular 14 text/primary
+  87:1426 F:Row 886x20@24,216 ALH g16 p0/0/0/0
+    87:1427 T:Icon only 150x13@0,3.5 "Icon only" PS/Regular 10 text/secondary
+    87:1428 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1428;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1428;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1428;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1428;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1428;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1428;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1428;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1428;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1428;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1428;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1428;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1428;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1428;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1428;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1428;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1428;86:3236 I:Status Item 28x20@545,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=}
+        I87:1428;86:3236;86:3119 I:Watt / Glyph / Bolt 12x12@6,4 <Watt / Glyph / Bolt> {}
+          I87:1428;86:3236;86:3119;86:3104 V:Vector 8x12@2,0 f[text/primary]
+        I87:1428;86:3236;86:3121 T:Reading 0x14@22,3 "" VT323/Regular 14 text/primary
+  87:1461 F:Row 886x20@24,248 ALH g16 p0/0/0/0
+    87:1462 T:Waiting for a reading 150x13@0,3.5 "Waiting for a reading" PS/Regular 10 text/secondary
+    87:1463 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1463;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1463;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1463;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1463;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1463;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1463;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1463;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1463;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1463;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1463;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1463;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1463;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1463;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1463;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1463;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1463;86:3236 I:Status Item 57x20@516,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=– – W}
+        I87:1463;86:3236;86:3119 I:Glyph 12x12@6,4 <Watt / Glyph / Plug> {}
+          I87:1463;86:3236;86:3119;86:3111 V:Vector 10x12@1,0 f[text/primary]
+        I87:1463;86:3236;86:3121 T:Reading 29x14@22,3 "– – W" VT323/Regular 14 text/primary
+  87:1496 F:Row 886x20@24,280 ALH g16 p0/0/0/0
+    87:1497 T:Open 150x13@0,3.5 "Open" PS/Regular 10 text/secondary
+    87:1498 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1498;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+        I87:1498;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+          I87:1498;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+        I87:1498;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+          I87:1498;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+          I87:1498;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+          I87:1498;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+          I87:1498;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+          I87:1498;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+        I87:1498;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+        I87:1498;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+          I87:1498;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+        I87:1498;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+          I87:1498;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+          I87:1498;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+      I87:1498;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+        I87:1498;86:3236;86:3123 I:Watt / Glyph / Bolt 12x12@6,4 <Watt / Glyph / Bolt> {}
+          I87:1498;86:3236;86:3123;86:3104 V:Vector 8x12@2,0 f[text/primary]
+        I87:1498;86:3236;86:3125 T:Reading 40x14@22,3 "+42.1 W" VT323/Regular 14 text/inverse
+BOARD 87:1531 Platinum / Menu Bar / Right-click Menu / Light modes:Color=Blue
+87:1531 F:Platinum / Menu Bar / Right-click Menu / Light 720x198@1074,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1532 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1532;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+      I87:1532;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+        I87:1532;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+      I87:1532;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+        I87:1532;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+        I87:1532;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+        I87:1532;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+        I87:1532;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+        I87:1532;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+      I87:1532;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+      I87:1532;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+        I87:1532;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+      I87:1532;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+        I87:1532;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+        I87:1532;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+    I87:1532;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+      I87:1532;86:3236;86:3123 I:Glyph 12x12@6,4 <Watt / Glyph / Bolt> {}
+        I87:1532;86:3236;86:3123;86:3104 V:Vector 8x12@2,0 f[text/inverse]
+      I87:1532;86:3236;86:3125 T:Reading 40x14@22,3 "+42.1 W" VT323/Regular 14 text/inverse
+  87:1565 F:Row 720x138@0,20 ALH g0 p0/0/15/0
+    87:1566 F:Spacer 375x1@0,0
+    87:1567 F:Submenu 130x96@375,0 ALV g0 p0/2/0/2 f[menu/bg] s[window/frame w1]
+      87:1568 I:Menu Item 128x18@1,3 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=true; Label=Delta} f[menu/bg]
+      87:1578 I:Menu Item 128x18@1,21 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Charger} f[menu/bg]
+      87:1587 I:Menu Item 128x18@1,39 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Draw} f[menu/bg]
+      87:1596 I:Menu Item 128x18@1,57 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Components} f[menu/bg]
+      87:1605 I:Menu Item 128x18@1,75 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Icon} f[menu/bg]
+    87:1614 F:Menu 200x138@505,0 ALV g0 p0/2/0/2 f[menu/bg] s[window/frame w1]
+      87:1615 I:Menu Item 198x18@1,3 ALH g0 p0/0/12/0 <Menu Item/State=Highlighted> {Key=N; Show Submenu=true; Show Shortcut=false; Show Check=false; Label=Show in Menu Bar} f[menu/highlight-bg]
+      87:1624 I:Menu Separator 198x8@1,21 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1626 I:Menu Item 198x18@1,29 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Open Watt?} f[menu/bg]
+      87:1635 I:Menu Item 198x18@1,47 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=true; Show Check=false; Key=,; Label=Settings…} f[menu/bg]
+      87:1644 I:Menu Separator 198x8@1,65 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1646 I:Menu Item 198x18@1,73 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=About Watt?} f[menu/bg]
+      87:1655 I:Menu Item 198x18@1,91 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Check for Updates…} f[menu/bg]
+      87:1664 I:Menu Separator 198x8@1,109 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1666 I:Menu Item 198x18@1,117 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=true; Show Check=false; Key=Q; Label=Quit Watt?} f[menu/bg]
+BOARD 87:1675 Platinum / Panel / Charging / Light modes:Color=Blue
+87:1675 F:Platinum / Panel / Charging / Light 720x444@1874,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1676 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1676;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+      I87:1676;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+        I87:1676;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+      I87:1676;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+        I87:1676;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+        I87:1676;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+        I87:1676;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+        I87:1676;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+        I87:1676;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+      I87:1676;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+      I87:1676;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+        I87:1676;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+      I87:1676;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+        I87:1676;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+        I87:1676;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+    I87:1676;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+      I87:1676;86:3236;86:3123 I:Watt / Glyph / Bolt 12x12@6,4 <Watt / Glyph / Bolt> {}
+        I87:1676;86:3236;86:3123;86:3104 V:Vector 8x12@2,0 f[text/primary]
+      I87:1676;86:3236;86:3125 T:Reading 40x14@22,3 "+42.1 W" VT323/Regular 14 text/inverse
+  87:1709 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:1710 F:Spacer 418x1@0,0
+    87:1711 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:1712 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=+42.1 W; Detail=64% · full in about 38 min}
+        I87:1712;86:3131 F:State Row 72x16@0,0 ALH g6 p0/0/0/0
+          I87:1712;86:3132 I:Watt / Glyph / Bolt 12x12@0,2 <Watt / Glyph / Bolt> {}
+            I87:1712;86:3132;86:3104 V:Vector 8x12@2,0 f[text/primary]
+          I87:1712;86:3134 T:State 54x16@18,0 "Charging" PS/Bold 12 text/primary
+        I87:1712;86:3135 T:Reading 90x30@0,20 "+42.1 W" VT323/Regular 32 text/primary
+        I87:1712;86:3136 T:Detail 116x13@0,54 "64% · full in about 38 min" PS/Regular 10 text/secondary
+      87:1719 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1722 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=65.0 W; Label=Charger input}
+        I87:1722;86:3127 T:Label 84x16@0,2 "Charger input" PS/Regular 12 text/primary
+        I87:1722;86:3128 F:Spacer 126x1@92,9.5
+        I87:1722;86:3129 T:Value 34x14@226,3 "65.0 W" VT323/Regular 14 text/primary
+      87:1726 T:96 W USB‑C charger 260x12@15,126 "96 W USB‑C charger" PS/Regular 9 text/secondary
+      87:1727 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=22.9 W; Label=System draw}
+        I87:1727;86:3127 T:Label 78x16@0,2 "System draw" PS/Regular 12 text/primary
+        I87:1727;86:3128 F:Spacer 132x1@86,9.5
+        I87:1727;86:3129 T:Value 34x14@226,3 "22.9 W" VT323/Regular 14 text/primary
+      87:1731 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:1732 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:1733 F:Spacer 34x1@58,7.5
+        87:1734 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:1737 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1740 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+        I87:1740;86:3138 T:Title 63x13@0,0 "Components" PS/Bold 10 text/secondary
+      87:1742 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=9.8 W; Label=CPU}
+        I87:1742;86:3127 T:Label 22x16@0,2 "CPU" PS/Regular 12 text/primary
+        I87:1742;86:3128 F:Spacer 193x1@30,9.5
+        I87:1742;86:3129 T:Value 29x14@231,3 "9.8 W" VT323/Regular 14 text/primary
+      87:1746 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.1 W; Label=GPU}
+        I87:1746;86:3127 T:Label 22x16@0,2 "GPU" PS/Regular 12 text/primary
+        I87:1746;86:3128 F:Spacer 193x1@30,9.5
+        I87:1746;86:3129 T:Value 29x14@231,3 "4.1 W" VT323/Regular 14 text/primary
+      87:1750 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.2 W; Label=Display}
+        I87:1750;86:3127 T:Label 41x16@0,2 "Display" PS/Regular 12 text/primary
+        I87:1750;86:3128 F:Spacer 174x1@49,9.5
+        I87:1750;86:3129 T:Value 29x14@231,3 "5.2 W" VT323/Regular 14 text/primary
+      87:1754 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=3.8 W; Label=Other}
+        I87:1754;86:3127 T:Label 36x16@0,2 "Other" PS/Regular 12 text/primary
+        I87:1754;86:3128 F:Spacer 179x1@44,9.5
+        I87:1754;86:3129 T:Value 29x14@231,3 "3.8 W" VT323/Regular 14 text/primary
+      87:1758 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1761 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:1762 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:1764 F:Spacer 67x1@94,9.5
+        87:1765 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+BOARD 87:1767 Platinum / Panel / On Battery / Light modes:Color=Blue
+87:1767 F:Platinum / Panel / On Battery / Light 720x444@2674,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1768 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1768;86:3195 I:Menu Bar 720x20@0,0 ALH g0 p8/0/8/0 <Menu Bar> {App Name=Finder; Show Clock=true; Time=9:41 AM} f[menu/bg] s[control/border w0/0/1/0]
+      I87:1768;86:3195;12:157 F:System Menu 30x20@8,0 ALH g0 p8/0/8/0 f[menu/bg]
+        I87:1768;86:3195;12:158 I:Glyph/System Menu 14x14@8,3 <Glyph/System Menu> {}
+      I87:1768;86:3195;12:163 F:Titles 216x20@38,0 ALH g0 p0/0/0/0
+        I87:1768;86:3195;12:164 I:Menu Title 36x20@0,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=File} f[menu/bg]
+        I87:1768;86:3195;12:166 I:Menu Title 41x20@36,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Edit} f[menu/bg]
+        I87:1768;86:3195;12:168 I:Menu Title 42x20@77,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=View} f[menu/bg]
+        I87:1768;86:3195;12:170 I:Menu Title 57x20@119,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Special} f[menu/bg]
+        I87:1768;86:3195;12:172 I:Menu Title 40x20@176,0 ALH g0 p8/0/8/0 <Menu Title/State=Normal> {Label=Help} f[menu/bg]
+      I87:1768;86:3195;12:174 F:Spacer 328x100@254,-40 ALH g0 p0/0/0/0
+      I87:1768;86:3195;12:175 F:Clock 56x16@582,2 ALH g0 p8/0/8/0
+        I87:1768;86:3195;12:176 T:Time 40x16@8,0 "9:41 AM" PS/Regular 12 text/primary
+      I87:1768;86:3195;12:177 F:Application Menu 74x16@638,2 ALH g4 p8/0/8/0
+        I87:1768;86:3195;12:178 I:App Icon 16x16@8,0 <Icon/16/Folder> {}
+        I87:1768;86:3195;12:182 T:App Name 38x16@28,0 "Finder" PS/Regular 12 text/primary
+    I87:1768;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=−18.4 W} f[menu/highlight-bg]
+      I87:1768;86:3236;86:3123 I:Glyph 12x12@6,4 <Watt / Glyph / Battery> {}
+        I87:1768;86:3236;86:3123;86:3107 V:Vector 10.5x8@0,2 f[text/inverse]
+        I87:1768;86:3236;86:3123;86:3108 V:Vector 1.5x4@10.5,4 f[text/primary]
+      I87:1768;86:3236;86:3125 T:Reading 40x14@22,3 "−18.4 W" VT323/Regular 14 text/inverse
+  87:1801 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:1802 F:Spacer 418x1@0,0
+    87:1803 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:1804 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=−18.4 W; Detail=64% · about 4 h 10 min left}
+        I87:1804;86:3131 F:State Row 86x16@0,0 ALH g6 p0/0/0/0
+          I87:1804;86:3132 I:Glyph 12x12@0,2 <Watt / Glyph / Battery> {}
+            I87:1804;86:3132;86:3107 V:Vector 10.5x8@0,2 f[text/primary]
+            I87:1804;86:3132;86:3108 V:Vector 1.5x4@10.5,4 f[text/primary]
+          I87:1804;86:3134 T:State 68x16@18,0 "On battery" PS/Bold 12 text/primary
+        I87:1804;86:3135 T:Reading 90x30@0,20 "−18.4 W" VT323/Regular 32 text/primary
+        I87:1804;86:3136 T:Detail 124x13@0,54 "64% · about 4 h 10 min left" PS/Regular 10 text/secondary
+      87:1811 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1814 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=–; Label=Charger input}
+        I87:1814;86:3127 T:Label 84x16@0,2 "Charger input" PS/Regular 12 text/primary
+        I87:1814;86:3128 F:Spacer 154x1@92,9.5
+        I87:1814;86:3129 T:Value 6x14@254,3 "–" VT323/Regular 14 text/primary
+      87:1818 T:Unplugged 260x12@15,126 "Unplugged" PS/Regular 9 text/secondary
+      87:1819 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=18.4 W; Label=System draw}
+        I87:1819;86:3127 T:Label 78x16@0,2 "System draw" PS/Regular 12 text/primary
+        I87:1819;86:3128 F:Spacer 132x1@86,9.5
+        I87:1819;86:3129 T:Value 34x14@226,3 "18.4 W" VT323/Regular 14 text/primary
+      87:1823 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:1824 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:1825 F:Spacer 34x1@58,7.5
+        87:1826 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:1829 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1832 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+        I87:1832;86:3138 T:Title 63x13@0,0 "Components" PS/Bold 10 text/secondary
+      87:1834 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=6.2 W; Label=CPU}
+        I87:1834;86:3127 T:Label 22x16@0,2 "CPU" PS/Regular 12 text/primary
+        I87:1834;86:3128 F:Spacer 193x1@30,9.5
+        I87:1834;86:3129 T:Value 29x14@231,3 "6.2 W" VT323/Regular 14 text/primary
+      87:1838 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=1.9 W; Label=GPU}
+        I87:1838;86:3127 T:Label 22x16@0,2 "GPU" PS/Regular 12 text/primary
+        I87:1838;86:3128 F:Spacer 193x1@30,9.5
+        I87:1838;86:3129 T:Value 29x14@231,3 "1.9 W" VT323/Regular 14 text/primary
+      87:1842 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.8 W; Label=Display}
+        I87:1842;86:3127 T:Label 41x16@0,2 "Display" PS/Regular 12 text/primary
+        I87:1842;86:3128 F:Spacer 174x1@49,9.5
+        I87:1842;86:3129 T:Value 29x14@231,3 "4.8 W" VT323/Regular 14 text/primary
+      87:1846 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.5 W; Label=Other}
+        I87:1846;86:3127 T:Label 36x16@0,2 "Other" PS/Regular 12 text/primary
+        I87:1846;86:3128 F:Spacer 179x1@44,9.5
+        I87:1846;86:3129 T:Value 29x14@231,3 "5.5 W" VT323/Regular 14 text/primary
+      87:1850 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1853 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:1854 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:1856 F:Spacer 67x1@94,9.5
+        87:1857 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+"$file:/workspace/watt-platinum-spec/work/call_l1.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_l1.js (3186 bytes) before the call.
+
+</cursor_untrusted_data_1337>

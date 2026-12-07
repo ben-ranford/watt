@@ -1,0 +1,65 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+BOARD 89:2441 Platinum / First Run / 1 Welcome / Light modes:Color=Blue
+89:2441 F:Platinum / First Run / 1 Welcome / Light 720x262@60,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2442 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2442;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:2475 F:Desktop 720x202@0,20 ALV g0 p0/40/0/0
+    89:2476 F:Window 420x162@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:2477 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:2510 F:Content 418x138@1,23 ALV g14 p16/16/16/16
+        89:2511 I:Watt / Step Header 386x54@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Watt? sits in your menu bar and shows what your Ma; Title=Welcome to Watt?}
+        89:2522 F:Buttons 386x38@16,84 ALH g8 p0/4/0/0
+          89:2524 I:Push Button 92x34@294,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Continue} f[window/bg] s[control/border w3] r8
+BOARD 89:2526 Platinum / First Run / 2 Helper Offer / Light modes:Color=Blue
+89:2526 F:Platinum / First Run / 2 Helper Offer / Light 720x246@860,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2527 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2527;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:2560 F:Desktop 720x186@0,20 ALV g0 p0/40/0/0
+    89:2561 F:Window 420x146@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:2562 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:2593 F:Content 418x122@1,23 ALV g14 p16/16/16/16
+        89:2594 I:Watt / Step Header 386x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=The helper is optional. It adds CPU and GPU readin; Title=CPU and GPU readings}
+        89:2605 F:Buttons 386x38@16,68 ALH g8 p0/4/0/0
+          89:2607 I:Push Button 74x20@212,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Not Now} f[control/face] s[control/border w1] r4
+          89:2609 I:Push Button 92x34@294,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Turn On…} f[window/bg] s[control/border w3] r8
+BOARD 89:2611 Platinum / First Run / 2b Helper Unavailable / Light modes:Color=Blue
+89:2611 F:Platinum / First Run / 2b Helper Unavailable / Light 720x262@1660,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2612 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2612;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:2645 F:Desktop 720x202@0,20 ALV g0 p0/40/0/0
+    89:2646 F:Window 420x162@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:2647 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:2678 F:Content 418x138@1,23 ALV g14 p16/16/16/16
+        89:2679 I:Watt / Step Header 386x54@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=This copy of Watt? doesn’t include the helper. Eve; Title=CPU and GPU readings aren’t available}
+        89:2690 F:Buttons 386x38@16,84 ALH g8 p0/4/0/0
+          89:2692 I:Push Button 92x34@294,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Continue} f[window/bg] s[control/border w3] r8
+BOARD 89:2694 Platinum / First Run / 3 Allow the Helper / Light modes:Color=Blue
+89:2694 F:Platinum / First Run / 3 Allow the Helper / Light 720x246@2460,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2695 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2695;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:2728 F:Desktop 720x186@0,20 ALV g0 p0/40/0/0
+    89:2729 F:Window 420x146@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:2730 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:2761 F:Content 418x122@1,23 ALV g14 p16/16/16/16
+        89:2762 I:Watt / Step Header 386x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Turn on Watt? Helper in Login Items & Extensions.; Title=Allow the helper}
+        89:2773 F:Buttons 386x38@16,68 ALH g8 p0/4/0/0
+          89:2775 I:Push Button 171x34@215,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Open System Settings} f[window/bg] s[control/border w3] r8
+BOARD 89:2777 Platinum / First Run / 4 Helper Is On / Light modes:Color=Blue
+89:2777 F:Platinum / First Run / 4 Helper Is On / Light 720x324@3260,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  89:2778 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I89:2778;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  89:2811 F:Desktop 720x264@0,20 ALV g0 p0/40/0/0
+    89:2812 F:Window 420x224@150,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      89:2813 I:Title Bar 418x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=} f[titlebar/bg] s[window/frame w0/0/1/0]
+      89:2844 F:Content 418x200@1,23 ALV g14 p16/16/16/16
+        89:2845 I:Watt / Step Header 386x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=CPU and GPU show up together.; Title=The helper is on}
+        89:2856 F:Readings 386x64@16,68 ALV g2 p44/0/0/0
+          89:2857 I:Watt / Reading Row 342x20@44,0 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=9.8 W; Label=CPU}
+          89:2861 I:Watt / Reading Row 342x20@44,22 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.1 W; Label=GPU}
+          89:2865 I:Watt / Reading Row 342x20@44,44 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.2 W; Label=Display}
+        89:2869 F:Buttons 386x38@16,146 ALH g8 p0/4/0/0
+          89:2871 I:Push Button 92x34@294,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Continue} f[window/bg] s[control/border w3] r8
+"$file:/workspace/watt-platinum-spec/work/call_L_f1.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_L_f1.js (3348 bytes) before the call.
+
+</cursor_untrusted_data_1337>

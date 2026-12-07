@@ -1,0 +1,203 @@
+C:Alert 1252x175 @0,145 f[window/content(#FFFFFF)] r5 clip
+  C:Type=Stop 380x127 @24,24 AL:V gap16 pad20,20,20,20 alMIN/MIN f[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] fx[Shadow/Window:D#555555 1,1 r0]
+    F:Body 338x35 @21,21 AL:H gap16 pad0,0,0,0 alMIN/MIN sz:FH
+      I:Alert Icon 32x32 @0,0 <Icon/32/Alert Stop>
+        V:red/500 28x28 @2,2 f[red/500(#DD0000)]
+        V:white 14x18 @8,6 f[white(#FFFFFF)]
+        V:black 14x18 @8,6 f[black(#000000)]
+        V:black 30x30 @1,1 f[black(#000000)]
+      F:Text 290x35 @48,0 AL:V gap6 pad0,0,0,0 alMIN/MIN sz:FH
+        T:Message 290x16 @0,0 f[text/primary(#000000)] "The file “Report” couldn’t be saved." PS/Bold 12 lh16 style[System/Emphasized]
+        T:Detail 290x13 @0,22 f[text/primary(#000000)] "The disk is full. Delete some items and try again." PS/Regular 10 lh13 style[Application/Regular]
+    F:Buttons 338x34 @21,72 AL:H gap12 pad0,0,0,0 alMAX/CENTER sz:FH
+      I:Default Button 82x34 @256,0 AL:H gap0 pad4,4,4,4 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Default, State=Enabled> props{Label=OK, Type=Default, State=Enabled}
+        F:Button 68x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          T:Label 15x16 @26.5,2 f[text/primary(#000000)] "OK" PS/Regular 12 lh16 style[System/Regular]
+    R:Modal Border 374x121 @3,3 ABS stroke[control/border(#000000) w2 INSIDE]
+  C:Type=Caution 380x127 @436,24 AL:V gap16 pad20,20,20,20 alMIN/MIN f[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] fx[Shadow/Window:D#555555 1,1 r0]
+    F:Body 338x35 @21,21 AL:H gap16 pad0,0,0,0 alMIN/MIN sz:FH
+      I:Alert Icon 32x32 @0,0 <Icon/32/Alert Caution>
+        V:yellow/500 27x25 @3,4 f[yellow/500(#FFCC00)]
+        V:black 3x15 @15,11 f[black(#000000)]
+        V:black 29x28 @2,2 f[black(#000000)]
+      F:Text 290x35 @48,0 AL:V gap6 pad0,0,0,0 alMIN/MIN sz:FH
+        T:Message 290x16 @0,0 f[text/primary(#000000)] "Put the items in the Trash away for good?" PS/Bold 12 lh16 style[System/Emphasized]
+        T:Detail 290x13 @0,22 f[text/primary(#000000)] "You can’t undo this action." PS/Regular 10 lh13 style[Application/Regular]
+    F:Buttons 338x34 @21,72 AL:H gap12 pad0,0,0,0 alMAX/CENTER sz:FH
+      I:Button 68x20 @142,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Normal, State=Enabled> props{Label=Cancel, Type=Normal, State=Enabled}
+        T:Label 38x16 @15,2 f[text/primary(#000000)] "Cancel" PS/Regular 12 lh16 style[System/Regular]
+      I:Default Button 116x34 @222,0 AL:H gap0 pad4,4,4,4 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Default, State=Enabled> props{Label=Empty Trash, Type=Default, State=Enabled}
+        F:Button 102x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          T:Label 76x16 @13,2 f[text/primary(#000000)] "Empty Trash" PS/Regular 12 lh16 style[System/Regular]
+    R:Modal Border 374x121 @3,3 ABS stroke[control/border(#000000) w2 INSIDE]
+  C:Type=Note 380x127 @848,24 AL:V gap16 pad20,20,20,20 alMIN/MIN f[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] fx[Shadow/Window:D#555555 1,1 r0]
+    F:Body 338x35 @21,21 AL:H gap16 pad0,0,0,0 alMIN/MIN sz:FH
+      I:Alert Icon 32x32 @0,0 <Icon/32/Alert Note>
+        V:white 24x22 @4,4 f[white(#FFFFFF)]
+        V:lavender/400 7x13 @13,6 f[lavender/400(#333399)]
+        V:black 26x24 @3,3 f[black(#000000)]
+      F:Text 290x35 @48,0 AL:V gap6 pad0,0,0,0 alMIN/MIN sz:FH
+        T:Message 290x16 @0,0 f[text/primary(#000000)] "The copy is finished." PS/Bold 12 lh16 style[System/Emphasized]
+        T:Detail 290x13 @0,22 f[text/primary(#000000)] "12 items were copied to “Backup”." PS/Regular 10 lh13 style[Application/Regular]
+    F:Buttons 338x34 @21,72 AL:H gap12 pad0,0,0,0 alMAX/CENTER sz:FH
+      I:Default Button 82x34 @256,0 AL:H gap0 pad4,4,4,4 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Default, State=Enabled> props{Label=OK, Type=Default, State=Enabled}
+        F:Button 68x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          T:Label 15x16 @26.5,2 f[text/primary(#000000)] "OK" PS/Regular 12 lh16 style[System/Regular]
+    R:Modal Border 374x121 @3,3 ABS stroke[control/border(#000000) w2 INSIDE]
+C:Dialog 800x214 @0,360 f[window/content(#FFFFFF)] r5 clip
+  C:Type=Modal 360x166 @24,24 AL:V gap0 pad0,0,0,0 alMIN/MIN f[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] fx[Shadow/Window:D#555555 1,1 r0]
+    F:Body 358x164 @1,1 AL:V gap12 pad20,20,20,20 alMIN/MIN sz:FH
+      T:Heading 64x16 @20,20 f[text/primary(#000000)] "New Folder" PS/Bold 12 lh16 style[System/Emphasized]
+      F:Field Row 262x22 @20,48 AL:H gap8 pad0,0,0,0 alMIN/CENTER sz:HH
+        T:Field Label 34x16 @0,3 f[text/primary(#000000)] "Name:" PS/Regular 12 lh16 style[System/Regular]
+        I:Edit Text 220x22 @42,0 AL:H gap2 pad4,0,4,0 alMIN/CENTER f[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] clip fx[Focus/Ring:D#9999FF 0,0 r0 s2] <Edit Text/State=Focused> props{Value=untitled folder, State=Focused}
+          T:Value 73x13 @5,4.5 f[text/primary(#000000)] "untitled folder" PS/Regular 10 lh13 style[Application/Regular]
+          R:Caret 1x12 @80,5 f[control/mark(#000000)]
+      I:Checkbox 214x16 @20,82 AL:H gap6 pad0,0,0,0 alMIN/CENTER <Checkbox/Value=On, State=Enabled> props{Show Label=true, Label=Open the folder after creating it, Value=On, State=Enabled}
+        F:Box 12x12 @0,2 f[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE]
+          I:Mark 10x10 @1,1 <Glyph/Checkmark>
+        T:Label 196x16 @18,0 f[text/primary(#000000)] "Open the folder after creating it" PS/Regular 12 lh16 style[System/Regular]
+      F:Buttons 318x34 @20,110 AL:H gap12 pad0,0,0,0 alMAX/CENTER sz:FH
+        I:Button 68x20 @155,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Normal, State=Enabled> props{Label=Cancel, Type=Normal, State=Enabled}
+          T:Label 38x16 @15,2 f[text/primary(#000000)] "Cancel" PS/Regular 12 lh16 style[System/Regular]
+        I:Default Button 83x34 @235,0 AL:H gap0 pad4,4,4,4 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Default, State=Enabled> props{Label=Create, Type=Default, State=Enabled}
+          F:Button 69x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    R:Modal Border 354x160 @3,3 ABS stroke[control/border(#000000) w2 INSIDE]
+  C:Type=Movable 360x160 @416,24 AL:V gap0 pad0,0,0,0 alMIN/MIN f[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] fx[Shadow/Window:D#555555 1,1 r0]
+    I:Title Bar 358x22 @1,1 AL:H gap6 pad6,0,6,0 alMIN/CENTER f[titlebar/bg(#DDDDDD)] stroke[window/frame(#000000) wT0R0B1L0 INSIDE] <Title Bar/Type=Document, State=Active> props{Title=New Folder, Type=Document, State=Active}
+      F:Stripes Left 136x11 @6,5 clip
+        R:Rectangle 136x1 @0,0 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,1 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,2 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,3 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,4 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,5 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,6 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,7 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,8 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,9 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,10 f[titlebar/stripe-dark(#AAAAAA)]
+      T:Title 62x16 @148,2.5 f[text/primary(#000000)] "New Folder" PS/Regular 12 lh16 style[System/Regular]
+      F:Stripes Right 136x11 @216,5 clip
+        R:Rectangle 136x1 @0,0 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,1 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,2 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,3 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,4 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,5 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,6 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,7 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,8 f[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 136x1 @0,9 f[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 136x1 @0,10 f[titlebar/stripe-dark(#AAAAAA)]
+    F:Body 358x136 @1,23 AL:V gap12 pad20,20,20,20 alMIN/MIN sz:FH
+      F:Field Row 262x22 @20,20 AL:H gap8 pad0,0,0,0 alMIN/CENTER sz:HH
+        T:Field Label 34x16 @0,3 f[text/primary(#000000)] "Name:" PS/Regular 12 lh16 style[System/Regular]
+        I:Edit Text 220x22 @42,0 AL:H gap2 pad4,0,4,0 alMIN/CENTER f[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE] clip fx[Focus/Ring:D#9999FF 0,0 r0 s2] <Edit Text/State=Focused> props{Value=untitled folder, State=Focused}
+          T:Value 73x13 @5,4.5 f[text/primary(#000000)] "untitled folder" PS/Regular 10 lh13 style[Application/Regular]
+          R:Caret 1x12 @80,5 f[control/mark(#000000)]
+      I:Checkbox 214x16 @20,54 AL:H gap6 pad0,0,0,0 alMIN/CENTER <Checkbox/Value=On, State=Enabled> props{Show Label=true, Label=Open the folder after creating it, Value=On, State=Enabled}
+        F:Box 12x12 @0,2 f[field/bg(#FFFFFF)] stroke[control/border(#000000) w1 INSIDE]
+          I:Mark 10x10 @1,1 <Glyph/Checkmark>
+        T:Label 196x16 @18,0 f[text/primary(#000000)] "Open the folder after creating it" PS/Regular 12 lh16 style[System/Regular]
+      F:Buttons 318x34 @20,82 AL:H gap12 pad0,0,0,0 alMAX/CENTER sz:FH
+        I:Button 68x20 @155,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Normal, State=Enabled> props{Label=Cancel, Type=Normal, State=Enabled}
+          T:Label 38x16 @15,2 f[text/primary(#000000)] "Cancel" PS/Regular 12 lh16 style[System/Regular]
+        I:Default Button 83x34 @235,0 AL:H gap0 pad4,4,4,4 alCENTER/CENTER f[window/bg(#DDDDDD)] stroke[control/border(#000000) w3 INSIDE] r8 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Push Button/Type=Default, State=Enabled> props{Label=Create, Type=Default, State=Enabled}
+          F:Button 69x20 @7,7 AL:H gap0 pad12,0,12,0 alCENTER/CENTER f[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] r4 fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+C:Desktop Icon 224x96 @0,132 f[window/content(#FFFFFF)] r5 clip
+  C:State=Normal 72x48 @24,24 AL:V gap3 pad0,0,0,0 alMIN/CENTER
+    I:Icon 32x32 @20,0 <Icon/32/Hard Disk>
+      V:gray/50 24x3 @5,11 f[gray/50(#EEEEEE)]
+      V:gray/100 26x9 @3,16 f[gray/100(#DDDDDD)]
+      V:white 26x1 @3,16 f[white(#FFFFFF)]
+      V:gray/600 16x1 @10,21 f[gray/600(#888888)]
+      V:green/500 3x2 @5,21 f[green/500(#00BB00)]
+      V:black 28x16 @2,10 f[black(#000000)]
+      V:black 28x1 @2,15 f[black(#000000)]
+    F:Label Box 50x13 @11,35 AL:H gap0 pad2,0,2,0 alMIN/CENTER f[window/content(#FFFFFF)]
+      T:Label 46x13 @2,0 f[text/primary(#000000)] "Hard Disk" PS/Regular 10 lh13 style[Application/Regular]
+  C:State=Selected 72x48 @128,24 AL:V gap3 pad0,0,0,0 alMIN/CENTER
+    I:Icon 32x32 @20,0 op0.699999988079071 <Icon/32/Hard Disk>
+      V:gray/50 24x3 @5,11 f[gray/50(#EEEEEE)]
+      V:gray/100 26x9 @3,16 f[gray/100(#DDDDDD)]
+      V:white 26x1 @3,16 f[white(#FFFFFF)]
+      V:gray/600 16x1 @10,21 f[gray/600(#888888)]
+      V:green/500 3x2 @5,21 f[green/500(#00BB00)]
+      V:black 28x16 @2,10 f[black(#000000)]
+      V:black 28x1 @2,15 f[black(#000000)]
+    F:Label Box 50x13 @11,35 AL:H gap0 pad2,0,2,0 alMIN/CENTER f[selection/item-bg(#000000)]
+      T:Label 46x13 @2,0 f[text/inverse(#FFFFFF)] "Hard Disk" PS/Regular 10 lh13 style[Application/Regular]
+C:Desktop 800x600 @0,272 f[desktop/bg(#5B5BA8)] clip
+  I:Menu Bar 800x20 @0,0 AL:H gap0 pad8,0,8,0 alMIN/CENTER f[menu/bg(#DDDDDD)] stroke[control/border(#000000) wT0R0B1L0 OUTSIDE] <Menu Bar> props{App Name=Files, App Icon=swap, Show Clock=true, Time=9:41 AM}
+    F:System Menu 30x20 @8,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)]
+      I:Glyph/System Menu 14x14 @8,3 <Glyph/System Menu>
+        V:lavender/200 11x11 @2,2 f[lavender/200(#9999FF)]
+        V:white 3x3 @5,4 f[white(#FFFFFF)]
+        V:lavender/400 5x5 @5,6 f[lavender/400(#333399)]
+        V:black 13x13 @1,1 f[black(#000000)]
+    F:Titles 216x20 @38,0 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Menu Title 36x20 @0,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=File, State=Normal}
+        T:Label 20x16 @8,2 f[text/primary(#000000)] "File" PS/Regular 12 lh16 style[System/Regular]
+      I:Menu Title 41x20 @36,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Edit, State=Normal}
+        T:Label 25x16 @8,2 f[text/primary(#000000)] "Edit" PS/Regular 12 lh16 style[System/Regular]
+      I:Menu Title 42x20 @77,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=View, State=Normal}
+        T:Label 26x16 @8,2 f[text/primary(#000000)] "View" PS/Regular 12 lh16 style[System/Regular]
+      I:Menu Title 57x20 @119,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Special, State=Normal}
+        T:Label 41x16 @8,2 f[text/primary(#000000)] "Special" PS/Regular 12 lh16 style[System/Regular]
+      I:Menu Title 40x20 @176,0 AL:H gap0 pad8,0,8,0 alCENTER/CENTER f[menu/bg(#DDDDDD)] <Menu Title/State=Normal> props{Label=Help, State=Normal}
+        T:Label 24x16 @8,2 f[text/primary(#000000)] "Help" PS/Regular 12 lh16 style[System/Regular]
+    F:Spacer 419x100 @254,-40 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+    F:Clock 56x16 @673,2 AL:H gap0 pad8,0,8,0 alMIN/CENTER sz:HH
+      T:Time 40x16 @8,0 f[text/primary(#000000)] "9:41 AM" PS/Regular 12 lh16 style[System/Regular]
+    F:Application Menu 63x16 @729,2 AL:H gap4 pad8,0,8,0 alMIN/CENTER sz:HH
+      I:App Icon 16x16 @8,0 <Icon/16/Folder>
+        V:lavender/100 12x9 @2,4 f[lavender/100(#CCCCFF)]
+        V:white 12x1 @2,6 f[white(#FFFFFF)]
+        V:lavender/300 13x7 @2,6 f[lavender/300(#6666CC)]
+        V:black 14x11 @1,3 f[black(#000000)]
+      T:App Name 27x16 @28,0 f[text/primary(#000000)] "Files" PS/Regular 12 lh16 style[System/Regular]
+  I:Desktop Icon 72x48 @716,40 AL:V gap3 pad0,0,0,0 alMIN/CENTER <Desktop Icon/State=Normal> props{Icon=swap, State=Normal}
+    I:Icon/32/Hard Disk 32x32 @20,0 <Icon/32/Hard Disk>
+      V:gray/50 24x3 @5,11 f[gray/50(#EEEEEE)]
+      V:gray/100 26x9 @3,16 f[gray/100(#DDDDDD)]
+      V:white 26x1 @3,16 f[white(#FFFFFF)]
+      V:gray/600 16x1 @10,21 f[gray/600(#888888)]
+      V:green/500 3x2 @5,21 f[green/500(#00BB00)]
+      V:black 28x16 @2,10 f[black(#000000)]
+      V:black 28x1 @2,15 f[black(#000000)]
+    F:Label Box 50x13 @11,35 AL:H gap0 pad2,0,2,0 alMIN/CENTER f[window/content(#FFFFFF)]
+      T:Label 46x13 @2,0 f[text/primary(#000000)] "Hard Disk" PS/Regular 10 lh13 style[Application/Regular]
+  I:Desktop Icon 72x48 @716,120 AL:V gap3 pad0,0,0,0 alMIN/CENTER <Desktop Icon/State=Normal> props{Icon=swap, State=Normal}
+    I:Icon 32x32 @20,0 <Icon/32/CD-ROM>
+      V:gray/50 26x26 @3,3 f[gray/50(#EEEEEE)]
+      V:teal/500 24x24 @4,4 f[teal/500(#009999)]
+      V:lavender/200 20x20 @6,6 f[lavender/200(#9999FF)]
+      V:yellow/300 16x16 @8,8 f[yellow/300(#FFFF99)]
+      V:white 8x8 @12,12 f[white(#FFFFFF)]
+      V:black 8x8 @12,12 f[black(#000000)]
+      V:black 28x28 @2,2 f[black(#000000)]
+    F:Label Box 51x13 @10.5,35 AL:H gap0 pad2,0,2,0 alMIN/CENTER f[window/content(#FFFFFF)]
+      T:Label 47x13 @2,0 f[text/primary(#000000)] "Install CD" PS/Regular 10 lh13 style[Application/Regular]
+  I:Desktop Icon 72x48 @716,200 AL:V gap3 pad0,0,0,0 alMIN/CENTER <Desktop Icon/State=Normal> props{Icon=swap, State=Normal}
+    I:Icon 32x32 @20,0 <Icon/32/Floppy Disk>
+      V:gray/850 22x24 @5,4 f[gray/850(#555555)]
+      V:gray/300 10x7 @11,4 f[gray/300(#BBBBBB)]
+      V:black 12x9 @10,3 f[black(#000000)]
+      V:black 3x5 @17,5 f[black(#000000)]
+      V:white 14x10 @9,17 f[white(#FFFFFF)]
+      V:gray/400 12x7 @10,19 f[gray/400(#AAAAAA)]
+      V:black 16x12 @8,16 f[black(#000000)]
+      V:black 24x26 @4,3 f[black(#000000)]
+    F:Label Box 35x13 @18.5,35 AL:H gap0 pad2,0,2,0 alMIN/CENTER f[window/content(#FFFFFF)]
+      T:Label 31x13 @2,0 f[text/primary(#000000)] "Floppy" PS/Regular 10 lh13 style[Application/Regular]
+  I:Desktop Icon 72x48 @716,516 AL:V gap3 pad0,0,0,0 alMIN/CENTER <Desktop Icon/State=Normal> props{Icon=swap, State=Normal}
+    I:Icon 32x32 @20,0 <Icon/32/Trash Empty>
+      V:gray/200 14x18 @9,11 f[gray/200(#CCCCCC)]
+      V:gray/500 10x15 @12,12 f[gray/500(#999999)]
+      V:black 16x20 @8,10 f[black(#000000)]
+      V:gray/100 18x1 @7,8 f[gray/100(#DDDDDD)]
+      V:black 20x3 @6,7 f[black(#000000)]
+      V:black 8x4 @12,4 f[black(#000000)]
+    F:Label Box 33x13 @19.5,35 AL:H gap0 pad2,0,2,0 alMIN/CENTER f[window/content(#FFFFFF)]
+      T:Label 29x13 @2,0 f[text/primary(#000000)] "Trash" PS/Regular 10 lh13 style[Application/Regular]

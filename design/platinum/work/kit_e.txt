@@ -1,0 +1,205 @@
+<cursor_untrusted_data_1337 source="CallDynamicTool">
+
+C:Window Control 214x59 @0,132 fill[window/content(#FFFFFF)] r5 clip
+  C:Type=Close, State=Normal 11x11 @24,24 fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+  C:Type=Close, State=Pressed 11x11 @55,24 fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+  C:Type=Zoom, State=Normal 11x11 @86,24 fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    R:Inner 6x6 @0,0 stroke[control/border(#000000) w1 INSIDE]
+  C:Type=Zoom, State=Pressed 11x11 @117,24 fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    R:Inner 6x6 @0,0 stroke[control/border(#000000) w1 INSIDE]
+  C:Type=Collapse, State=Normal 11x11 @148,24 fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+    R:Bar 9x2 @1,4 fill[control/border(#000000)]
+  C:Type=Collapse, State=Pressed 11x11 @179,24 fill[control/face-pressed(#666666)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Pressed:I#555555 1,1 r0;I#888888 -1,-1 r0]
+    R:Bar 9x2 @1,4 fill[control/border(#000000)]
+C:Title Bar 872x107 @0,231 fill[window/content(#FFFFFF)] r5 clip
+  C:Type=Document, State=Active 400x22 @24,24 AL:H gap6 pad6,0,6,0 alMIN/CENTER fill[titlebar/bg(#DDDDDD)] stroke[window/frame(#000000) wT0R0B1L0 INSIDE]
+    I:Close Box 11x11 @6,5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Close, State=Normal> props{Type=Close, State=Normal}
+    F:Stripes Left 138x11 @23,5 sz:FF clip
+      R:Rectangle 138x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,7 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,8 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,9 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,10 fill[titlebar/stripe-dark(#AAAAAA)]
+    T:Title 49x16 @167,2.5 sz:HH fill[text/primary(#000000)] "Untitled" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Stripes Right 138x11 @222,5 sz:FF clip
+      R:Rectangle 138x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,7 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,8 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 138x1 @0,9 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 138x1 @0,10 fill[titlebar/stripe-dark(#AAAAAA)]
+    I:Zoom Box 11x11 @366,5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Zoom, State=Normal> props{Type=Zoom, State=Normal}
+      R:Inner 6x6 @0,0 stroke[control/border(#000000) w1 INSIDE]
+    I:Collapse Box 11x11 @383,5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Collapse, State=Normal> props{Type=Collapse, State=Normal}
+      R:Bar 9x2 @1,4 fill[control/border(#000000)]
+  C:Type=Document, State=Inactive 400x22 @448,24 AL:H gap6 pad6,0,6,0 alMIN/CENTER fill[window/bg(#DDDDDD)] stroke[control/border-disabled(#999999) wT0R0B1L0 INSIDE]
+    F:Spacer Left 163.5x100 @6,-39.5 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+    T:Title 49x16 @175.5,2.5 sz:HH fill[text/disabled(#999999)] "Untitled" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+    F:Spacer Right 163.5x100 @230.5,-39.5 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+  C:Type=Utility, State=Active 200x13 @24,70 AL:H gap3 pad3,0,3,0 alMIN/CENTER fill[titlebar/bg(#DDDDDD)] stroke[window/frame(#000000) wT0R0B1L0 INSIDE]
+    I:Close Box 9x9 @3,1.5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Close, State=Normal> props{Type=Close, State=Normal}
+    F:Stripes Left 63.5x7 @15,2.5 sz:FF clip
+      R:Rectangle 64x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 64x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 64x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 64x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 64x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 64x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 64x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+    T:Title 37x12 @81.5,0 sz:HH fill[text/primary(#000000)] "Untitled" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+    F:Stripes Right 63.5x7 @121.5,2.5 sz:FF clip
+      R:Rectangle 64x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 64x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 64x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 64x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 64x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 64x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 64x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+    I:Collapse Box 9x9 @188,1.5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Collapse, State=Normal> props{Type=Collapse, State=Normal}
+      R:Bar 7x2 @1,3 fill[control/border(#000000)]
+  C:Type=Utility, State=Inactive 200x13 @248,70 AL:H gap3 pad3,0,3,0 alMIN/CENTER fill[window/bg(#DDDDDD)] stroke[control/border-disabled(#999999) wT0R0B1L0 INSIDE]
+    F:Spacer Left 75.5x100 @3,-44 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+    T:Title 37x12 @81.5,0 sz:HH fill[text/disabled(#999999)] "Untitled" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+    F:Spacer Right 75.5x100 @121.5,-44 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+C:Grow Box 16x16 @0,378 AL:H gap0 pad0,0,0,0 alCENTER/CENTER fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+  I:Glyph/Grow 11x11 @2.5,2.5 sz:FF <Glyph/Grow> props{}
+    V:control/mark 11x11 @0,0 fill[control/mark(#000000)]
+C:Document Window 920x348 @0,434 fill[window/content(#FFFFFF)] r5 clip
+  C:State=Active 420x300 @24,24 AL:V gap0 pad0,0,0,0 alMIN/MIN fill[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] clip fx[Shadow/Window:D#555555 1,1 r0]
+    I:Title Bar 418x22 @1,1 AL:H gap6 pad6,0,6,0 alMIN/CENTER sz:FF fill[titlebar/bg(#DDDDDD)] stroke[window/frame(#000000) wT0R0B1L0 INSIDE] <Title Bar/Type=Document, State=Active> props{Title=Documents, Type=Document, State=Active}
+      I:Close Box 11x11 @6,5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Close, State=Normal> props{Type=Close, State=Normal}
+      F:Stripes Left 138.5x11 @23,5 sz:FF clip
+        R:Rectangle 139x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,7 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,8 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,9 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,10 fill[titlebar/stripe-dark(#AAAAAA)]
+      T:Title 66x16 @167.5,2.5 sz:HH fill[text/primary(#000000)] "Documents" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      F:Stripes Right 138.5x11 @239.5,5 sz:FF clip
+        R:Rectangle 139x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,7 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,8 fill[titlebar/stripe-dark(#AAAAAA)]
+        R:Rectangle 139x1 @0,9 fill[titlebar/stripe-light(#FFFFFF)]
+        R:Rectangle 139x1 @0,10 fill[titlebar/stripe-dark(#AAAAAA)]
+      I:Zoom Box 11x11 @384,5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Zoom, State=Normal> props{Type=Zoom, State=Normal}
+        R:Inner 6x6 @0,0 stroke[control/border(#000000) w1 INSIDE]
+      I:Collapse Box 11x11 @401,5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Collapse, State=Normal> props{Type=Collapse, State=Normal}
+        R:Bar 9x2 @1,4 fill[control/border(#000000)]
+    F:Info Bar 418x18 @1,23 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) wT0R0B1L0 INSIDE]
+      T:Info 111x12 @153.5,2.5 sz:HH fill[text/primary(#000000)] "6 items, 812.4 MB available" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+    F:Body 418x242 @1,41 AL:H gap0 pad0,0,0,0 alMIN/MIN sz:FF
+      F:Content 402x242 @0,0 AL:H gap16 pad16,12,16,12 alMIN/MIN sz:FF fill[window/content(#FFFFFF)] clip
+      I:Scroll Bar 16x242 @402,0 AL:V gap0 pad0,0,0,0 alMIN/CENTER sz:FF stroke[control/border(#000000) w1 INSIDE] clip <Scroll Bar/Orientation=Vertical, State=Active> props{Orientation=Vertical, State=Active}
+        F:Arrow Up 16x16 @0,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          I:Glyph/Arrow Up 7x4 @4.5,6 sz:FF <Glyph/Arrow Up> props{}
+        F:Track 14x208 @1,17 sz:FF fill[scroll/track(#AAAAAA)] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+          F:Thumb 14x24 @0,24 AL:H gap0 pad0,0,0,0 alCENTER/CENTER fill[scroll/thumb(#CCCCFF)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+        F:Arrow Down 16x16 @0,225 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          I:Glyph/Arrow Down 7x4 @4.5,6 sz:FF <Glyph/Arrow Down> props{}
+    F:Bottom 418x16 @1,283 AL:H gap0 pad0,0,0,0 alMIN/MIN sz:FF
+      I:Scroll Bar 402x16 @0,0 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FF stroke[control/border(#000000) w1 INSIDE] clip <Scroll Bar/Orientation=Horizontal, State=Active> props{Orientation=Horizontal, State=Active}
+        F:Arrow Left 16x16 @1,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          I:Glyph/Arrow Left 4x7 @6,4.5 sz:FF <Glyph/Arrow Left> props{}
+        F:Track 368x14 @17,1 sz:FF fill[scroll/track(#AAAAAA)] clip fx[Bevel/Inset:I#888888 1,1 r0;I#FFFFFF -1,-1 r0]
+          F:Thumb 24x14 @36,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER fill[scroll/thumb(#CCCCFF)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+        F:Arrow Right 16x16 @385,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0]
+          I:Glyph/Arrow Right 4x7 @6,4.5 sz:FF <Glyph/Arrow Right> props{}
+      I:Grow Box 16x16 @402,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Grow Box> props{}
+        I:Glyph/Grow 11x11 @2.5,2.5 sz:FF <Glyph/Grow> props{}
+          V:control/mark 11x11 @0,0 fill[control/mark(#000000)]
+  C:State=Inactive 420x300 @476,24 AL:V gap0 pad0,0,0,0 alMIN/MIN fill[window/bg(#DDDDDD)] stroke[control/border-disabled(#999999) w1 INSIDE] clip
+    I:Title Bar 418x22 @1,1 AL:H gap6 pad6,0,6,0 alMIN/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border-disabled(#999999) wT0R0B1L0 INSIDE] <Title Bar/Type=Document, State=Inactive> props{Title=Documents, Type=Document, State=Inactive}
+      F:Spacer Left 164x100 @6,-39.5 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+      T:Title 66x16 @176,2.5 sz:HH fill[text/disabled(#999999)] "Documents" Pixelify Sans/Regular 12 lh16 ls0 taL style[System/Regular]
+      F:Spacer Right 164x100 @248,-39.5 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FH
+    F:Info Bar 418x18 @1,23 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border-disabled(#999999) wT0R0B1L0 INSIDE]
+      T:Info 111x12 @153.5,2.5 sz:HH fill[text/disabled(#999999)] "6 items, 812.4 MB available" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+    F:Body 418x242 @1,41 AL:H gap0 pad0,0,0,0 alMIN/MIN sz:FF
+      F:Content 402x242 @0,0 AL:H gap16 pad16,12,16,12 alMIN/MIN sz:FF fill[window/content(#FFFFFF)] clip
+      I:Scroll Bar 16x242 @402,0 AL:V gap0 pad0,0,0,0 alMIN/CENTER sz:FF stroke[control/border(#000000) w1 INSIDE] clip <Scroll Bar/Orientation=Vertical, State=Inactive> props{Orientation=Vertical, State=Inactive}
+        F:Arrow Up 16x16 @0,1 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+          I:Glyph/Arrow Up 7x4 @4.5,6 op0.3499999940395355 sz:FF <Glyph/Arrow Up> props{}
+        F:Track 14x208 @1,17 sz:FF fill[window/bg(#DDDDDD)] clip
+        F:Arrow Down 16x16 @0,225 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+          I:Glyph/Arrow Down 7x4 @4.5,6 op0.3499999940395355 sz:FF <Glyph/Arrow Down> props{}
+    F:Bottom 418x16 @1,283 AL:H gap0 pad0,0,0,0 alMIN/MIN sz:FF
+      I:Scroll Bar 402x16 @0,0 AL:H gap0 pad0,0,0,0 alMIN/CENTER sz:FF stroke[control/border(#000000) w1 INSIDE] clip <Scroll Bar/Orientation=Horizontal, State=Inactive> props{Orientation=Horizontal, State=Inactive}
+        F:Arrow Left 16x16 @1,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+          I:Glyph/Arrow Left 4x7 @6,4.5 op0.3499999940395355 sz:FF <Glyph/Arrow Left> props{}
+        F:Track 368x14 @17,1 sz:FF fill[window/bg(#DDDDDD)] clip
+        F:Arrow Right 16x16 @385,0 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[window/bg(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE]
+          I:Glyph/Arrow Right 4x7 @6,4.5 op0.3499999940395355 sz:FF <Glyph/Arrow Right> props{}
+      I:Grow Box 16x16 @402,0 op0.5 AL:H gap0 pad0,0,0,0 alCENTER/CENTER sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Grow Box> props{}
+        I:Glyph/Grow 11x11 @2.5,2.5 sz:FF <Glyph/Grow> props{}
+          V:control/mark 11x11 @0,0 fill[control/mark(#000000)]
+C:Utility Window 200x96 @0,822 AL:V gap0 pad0,0,0,0 alMIN/MIN fill[window/bg(#DDDDDD)] stroke[window/frame(#000000) w1 INSIDE] fx[Shadow/Window:D#555555 1,1 r0]
+  I:Title Bar 198x13 @1,1 AL:H gap3 pad3,0,3,0 alMIN/CENTER sz:FF fill[titlebar/bg(#DDDDDD)] stroke[window/frame(#000000) wT0R0B1L0 INSIDE] <Title Bar/Type=Utility, State=Active> props{Title=Tools, Type=Utility, State=Active}
+    I:Close Box 9x9 @3,1.5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Close, State=Normal> props{Type=Close, State=Normal}
+    F:Stripes Left 69.5x7 @15,2.5 sz:FF clip
+      R:Rectangle 70x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 70x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 70x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 70x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 70x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 70x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 70x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+    T:Title 23x12 @87.5,0 sz:HH fill[text/primary(#000000)] "Tools" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+    F:Stripes Right 69.5x7 @113.5,2.5 sz:FF clip
+      R:Rectangle 70x1 @0,0 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 70x1 @0,1 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 70x1 @0,2 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 70x1 @0,3 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 70x1 @0,4 fill[titlebar/stripe-dark(#AAAAAA)]
+      R:Rectangle 70x1 @0,5 fill[titlebar/stripe-light(#FFFFFF)]
+      R:Rectangle 70x1 @0,6 fill[titlebar/stripe-dark(#AAAAAA)]
+    I:Collapse Box 9x9 @186,1.5 sz:FF fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised:I#FFFFFF 1,1 r0;I#888888 -1,-1 r0] <Window Control/Type=Collapse, State=Normal> props{Type=Collapse, State=Normal}
+      R:Bar 7x2 @1,3 fill[control/border(#000000)]
+  F:Content 198x81 @1,14 AL:V gap6 pad8,8,8,8 alMIN/MIN sz:FH
+    T:Placeholder 74x12 @8,8 sz:HH fill[text/secondary(#555555)] "Palette content" Pixelify Sans/Regular 9 lh12 ls0 taL style[Small/Regular]
+    F:Tools 142x47 @8,26 AL:H gap-1 pad0,0,0,0 alMIN/CENTER sz:HH
+      I:Bevel Button 48x47 @0,0 AL:V gap4 pad8,6,8,6 alCENTER/CENTER sz:HH fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised Deep:I#FFFFFF 1,1 r0;I#888888 -2,-2 r0;I#555555 -1,-1 r0] <Bevel Button/Value=Off, State=Enabled> props{Icon=swap, Show Icon=true, Label=Files, Value=Off, State=Enabled}
+        I:Icon/16/Folder 16x16 @16,7 sz:FF <Icon/16/Folder> props{}
+          V:lavender/100 12x9 @2,4 fill[lavender/100(#CCCCFF)]
+          V:white 12x1 @2,6 fill[white(#FFFFFF)]
+          V:lavender/300 13x7 @2,6 fill[lavender/300(#6666CC)]
+          V:black 14x11 @1,3 fill[black(#000000)]
+        T:Label 22x13 @13,27 sz:HH fill[text/primary(#000000)] "Files" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+      I:Bevel Button 48x47 @47,0 AL:V gap4 pad8,6,8,6 alCENTER/CENTER sz:HH fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised Deep:I#FFFFFF 1,1 r0;I#888888 -2,-2 r0;I#555555 -1,-1 r0] <Bevel Button/Value=Off, State=Enabled> props{Icon=swap, Show Icon=true, Label=Text, Value=Off, State=Enabled}
+        I:Icon 16x16 @16,7 sz:FF <Icon/16/Document> props{}
+          V:white 8x12 @4,2 fill[white(#FFFFFF)]
+          V:gray/500 6x5 @5,6 fill[gray/500(#999999)]
+          V:black 10x14 @3,1 fill[black(#000000)]
+          V:black 3x4 @10,1 fill[black(#000000)]
+        T:Label 24x13 @12,27 sz:HH fill[text/primary(#000000)] "Text" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+      I:Bevel Button 48x47 @94,0 AL:V gap4 pad8,6,8,6 alCENTER/CENTER sz:HH fill[control/face(#DDDDDD)] stroke[control/border(#000000) w1 INSIDE] fx[Bevel/Raised Deep:I#FFFFFF 1,1 r0;I#888888 -2,-2 r0;I#555555 -1,-1 r0] <Bevel Button/Value=Off, State=Enabled> props{Icon=swap, Show Icon=true, Label=Apps, Value=Off, State=Enabled}
+        I:Icon 16x16 @16,7 sz:FF <Icon/16/Application> props{}
+          V:lavender/200 13x13 @2,2 fill[lavender/200(#9999FF)]
+          V:lavender/400 7x7 @5,5 fill[lavender/400(#333399)]
+          V:black 15x15 @1,1 fill[black(#000000)]
+        T:Label 24x13 @12,27 sz:HH fill[text/primary(#000000)] "Apps" Pixelify Sans/Regular 10 lh13 ls0 taL style[Application/Regular]
+"$file:/workspace/watt-platinum-spec/work/call_e.js" was replaced with the contents of /workspace/watt-platinum-spec/work/call_e.js (4110 bytes) before the call.
+
+</cursor_untrusted_data_1337>

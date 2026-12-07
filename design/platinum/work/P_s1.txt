@@ -1,0 +1,138 @@
+BOARD 90:3562 Platinum / Settings / Menu Bar / Light modes:Color=Blue
+90:3562 F:Platinum / Settings / Menu Bar / Light 720x416@60,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  90:3563 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I90:3563;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  90:3596 F:Desktop 720x356@0,20 ALV g0 p0/32/0/0
+    90:3597 F:Window 520x324@100,32 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      90:3598 I:Title Bar 518x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Settings} f[titlebar/bg] s[window/frame w0/0/1/0]
+      90:3629 F:Body 518x300@1,23 ALV g0 p14/12/14/16
+        90:3630 F:Tabs 414x22@14,12 ALH g2 p8/0/0/0
+          90:3631 I:Tab 82x22@8,0 ALH g0 p12/0/12/0 <Tab/State=Front> {Label=Menu Bar} f[window/bg] s[control/border w1/1/0/1] rmix
+          90:3633 I:Tab 78x22@92,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Readings} f[control/face] s[control/border w1] rmix
+          90:3635 I:Tab 64x22@172,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Helper} f[control/face] s[control/border w1] rmix
+          90:3637 I:Tab 103x22@238,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Notifications} f[control/face] s[control/border w1] rmix
+          90:3639 I:Tab 71x22@343,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=General} f[control/face] s[control/border w1] rmix
+        90:3641 F:Pane 490x250@14,34 ALV g14 p16/16/16/16 f[window/bg] s[window/frame w1]
+          90:3642 F:Setting · Show 456x20@17,17 ALH g8 p0/0/0/0
+            90:3643 I:Watt / Setting Label 220x16@0,0 ALV g2 p0/0/0/0 <Watt / Setting Label> {Show Description=false; Description=Description; Label=Show}
+            90:3647 I:Pop-up Menu 140x20@316,0 ALH g6 p0/0/0/0 <Pop-up Menu/State=Enabled> {Value=Delta; Show Title=false; Title=Show:}
+          90:3655 F:Setting · Show symbol 456x16@17,51 ALH g8 p0/0/0/0
+            90:3656 F:Check 300x16@0,0 ALV g2 p0/0/0/0
+              90:3657 I:Checkbox 90x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Show symbol; Value=On}
+          90:3663 F:Setting · Precision 456x20@17,81 ALH g8 p0/0/0/0
+            90:3664 I:Watt / Setting Label 220x16@0,0 ALV g2 p0/0/0/0 <Watt / Setting Label> {Show Description=false; Description=Description; Label=Precision}
+            90:3668 I:Pop-up Menu 140x20@316,0 ALH g6 p0/0/0/0 <Pop-up Menu/State=Enabled> {Value=42.1 W; Show Title=false; Title=Show:}
+          90:3675 I:Separator 456x2@17,115 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+          90:3678 F:Setting · Components 456x76@17,131 ALH g8 p0/0/0/0
+            90:3679 I:Watt / Setting Label 220x30@0,0 ALV g2 p0/0/0/0 <Watt / Setting Label> {Show Description=true; Description=Two fit. More crowd the menu bar.; Label=Components}
+            90:3683 F:Picks 59x76@397,0 ALV g4 p0/0/0/0
+              90:3684 I:Checkbox 40x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=CPU; Value=On}
+              90:3687 I:Checkbox 40x16@0,20 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=GPU; Value=On}
+              90:3690 I:Checkbox 59x16@0,40 ALH g6 p0/0/0/0 <Checkbox/Value=Off, State=Enabled> {Show Label=true; Label=Display; Value=Off}
+              90:3693 I:Checkbox 54x16@0,60 ALH g6 p0/0/0/0 <Checkbox/Value=Off, State=Enabled> {Show Label=true; Label=Other; Value=Off}
+          90:3696 T:Menu bar full? Choose Icon and Watt? stays put. 456x12@17,221 "Menu bar full? Choose Icon and Watt? stays put." PS/Regular 9 text/secondary
+BOARD 90:3697 Platinum / Settings / Readings / Light modes:Color=Blue
+90:3697 F:Platinum / Settings / Readings / Light 720x274@860,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  90:3698 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I90:3698;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  90:3731 F:Desktop 720x214@0,20 ALV g0 p0/32/0/0
+    90:3732 F:Window 520x182@100,32 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      90:3733 I:Title Bar 518x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Settings} f[titlebar/bg] s[window/frame w0/0/1/0]
+      90:3764 F:Body 518x158@1,23 ALV g0 p14/12/14/16
+        90:3765 F:Tabs 415x22@14,12 ALH g2 p8/0/0/0
+          90:3766 I:Tab 81x22@8,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Menu Bar} f[control/face] s[control/border w1] rmix
+          90:3768 I:Tab 80x22@91,0 ALH g0 p12/0/12/0 <Tab/State=Front> {Label=Readings} f[window/bg] s[control/border w1/1/0/1] rmix
+          90:3770 I:Tab 64x22@173,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Helper} f[control/face] s[control/border w1] rmix
+          90:3772 I:Tab 103x22@239,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Notifications} f[control/face] s[control/border w1] rmix
+          90:3774 I:Tab 71x22@344,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=General} f[control/face] s[control/border w1] rmix
+        90:3776 F:Pane 490x108@14,34 ALV g14 p16/16/16/16 f[window/bg] s[window/frame w1]
+          90:3777 F:Setting · Update 456x30@17,17 ALH g8 p0/0/0/0
+            90:3778 I:Watt / Setting Label 220x30@0,0 ALV g2 p0/0/0/0 <Watt / Setting Label> {Show Description=true; Description=Faster uses a little more energy.; Label=Update}
+            90:3782 I:Pop-up Menu 140x20@316,0 ALH g6 p0/0/0/0 <Pop-up Menu/State=Enabled> {Value=Every 2 seconds; Show Title=false; Title=Show:}
+          90:3789 F:Setting · Smooth readings 456x30@17,61 ALH g8 p0/0/0/0
+            90:3790 F:Check 300x30@0,0 ALV g2 p0/0/0/0
+              90:3791 I:Checkbox 117x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Smooth readings; Value=On}
+              90:3794 F:Desc 300x12@0,18 ALH g0 p18/0/0/0
+                90:3795 T:Averages the last 5 seconds, so the number doesn’t jump. 282x12@18,0 "Averages the last 5 seconds, so the number doesn’t jump." PS/Regular 9 text/secondary
+BOARD 90:3797 Platinum / Settings / Helper / Light modes:Color=Blue
+90:3797 F:Platinum / Settings / Helper / Light 720x256@1660,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  90:3798 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I90:3798;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  90:3831 F:Desktop 720x196@0,20 ALV g0 p0/32/0/0
+    90:3832 F:Window 520x164@100,32 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      90:3833 I:Title Bar 518x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Settings} f[titlebar/bg] s[window/frame w0/0/1/0]
+      90:3864 F:Body 518x140@1,23 ALV g0 p14/12/14/16
+        90:3865 F:Tabs 414x22@14,12 ALH g2 p8/0/0/0
+          90:3866 I:Tab 81x22@8,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Menu Bar} f[control/face] s[control/border w1] rmix
+          90:3868 I:Tab 78x22@91,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Readings} f[control/face] s[control/border w1] rmix
+          90:3870 I:Tab 65x22@171,0 ALH g0 p12/0/12/0 <Tab/State=Front> {Label=Helper} f[window/bg] s[control/border w1/1/0/1] rmix
+          90:3872 I:Tab 103x22@238,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Notifications} f[control/face] s[control/border w1] rmix
+          90:3874 I:Tab 71x22@343,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=General} f[control/face] s[control/border w1] rmix
+        90:3876 F:Pane 490x90@14,34 ALV g14 p16/16/16/16 f[window/bg] s[window/frame w1]
+          90:3877 F:Setting · Status 456x30@17,17 ALH g8 p0/0/0/0
+            90:3878 I:Watt / Setting Label 220x30@0,0 ALV g2 p0/0/0/0 <Watt / Setting Label> {Show Description=true; Description=Reading CPU, GPU, display and the rest.; Label=Status}
+            90:3882 T:On 15x16@355,0 "On" PS/Bold 12 text/primary
+            90:3883 I:Push Button 78x20@378,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Remove…} f[control/face] s[control/border w1] r4
+          90:3885 T:Reads power sensors only. Nothing leaves this Mac. 456x12@17,61 "Reads power sensors only. Nothing leaves this Mac." PS/Regular 9 text/secondary
+BOARD 90:3886 Platinum / Settings / Notifications / Light modes:Color=Blue
+90:3886 F:Platinum / Settings / Notifications / Light 720x330@2460,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  90:3887 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I90:3887;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  90:3920 F:Desktop 720x270@0,20 ALV g0 p0/32/0/0
+    90:3921 F:Window 520x238@100,32 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      90:3922 I:Title Bar 518x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Settings} f[titlebar/bg] s[window/frame w0/0/1/0]
+      90:3953 F:Body 518x214@1,23 ALV g0 p14/12/14/16
+        90:3954 F:Tabs 416x22@14,12 ALH g2 p8/0/0/0
+          90:3955 I:Tab 81x22@8,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Menu Bar} f[control/face] s[control/border w1] rmix
+          90:3957 I:Tab 78x22@91,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Readings} f[control/face] s[control/border w1] rmix
+          90:3959 I:Tab 64x22@171,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Helper} f[control/face] s[control/border w1] rmix
+          90:3961 I:Tab 106x22@237,0 ALH g0 p12/0/12/0 <Tab/State=Front> {Label=Notifications} f[window/bg] s[control/border w1/1/0/1] rmix
+          90:3963 I:Tab 71x22@345,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=General} f[control/face] s[control/border w1] rmix
+        90:3965 F:Pane 490x164@14,34 ALV g14 p16/16/16/16 f[window/bg] s[window/frame w1]
+          90:3966 F:Setting · Charger can’t keep up 456x42@17,17 ALH g8 p0/0/0/0
+            90:3967 F:Check 300x42@0,0 ALV g2 p0/0/0/0
+              90:3968 I:Checkbox 149x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Charger can’t keep up; Value=On}
+              90:3971 F:Desc 300x24@0,18 ALH g0 p18/0/0/0
+                90:3972 T:When your Mac draws more than the charger gives for 5 minutes. 282x24@18,0 "When your Mac draws more than the charger gives for 5 minutes." PS/Regular 9 text/secondary
+            90:3974 I:Pop-up Menu 140x20@317,0 ALH g6 p0/0/0/0 <Pop-up Menu/State=Enabled> {Value=5 minutes; Show Title=false; Title=Show:}
+          90:3981 F:Setting · Fully charged 456x30@17,73 ALH g8 p0/0/0/0
+            90:3982 F:Check 300x30@0,0 ALV g2 p0/0/0/0
+              90:3983 I:Checkbox 96x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Fully charged; Value=On}
+              90:3986 F:Desc 300x12@0,18 ALH g0 p18/0/0/0
+                90:3987 T:When the battery reaches 100%. 282x12@18,0 "When the battery reaches 100%." PS/Regular 9 text/secondary
+            90:3989 I:Pop-up Menu 140x20@317,0 ALH g6 p0/0/0/0 <Pop-up Menu/State=Enabled> {Value=100%; Show Title=false; Title=Show:}
+          90:3996 F:Setting · Low battery 456x30@17,117 ALH g8 p0/0/0/0
+            90:3997 F:Check 300x30@0,0 ALV g2 p0/0/0/0
+              90:3998 I:Checkbox 93x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Low battery; Value=On}
+              90:4001 F:Desc 300x12@0,18 ALH g0 p18/0/0/0
+                90:4002 T:When the battery falls to 20% or below. 282x12@18,0 "When the battery falls to 20% or below." PS/Regular 9 text/secondary
+            90:4004 I:Pop-up Menu 140x20@317,0 ALH g6 p0/0/0/0 <Pop-up Menu/State=Enabled> {Value=20%; Show Title=false; Title=Show:}
+BOARD 90:4011 Platinum / Settings / General / Light modes:Color=Blue
+90:4011 F:Platinum / Settings / General / Light 720x352@3260,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  90:4012 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I90:4012;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  90:4045 F:Desktop 720x292@0,20 ALV g0 p0/32/0/0
+    90:4046 F:Window 520x260@100,32 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      90:4047 I:Title Bar 518x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Settings} f[titlebar/bg] s[window/frame w0/0/1/0]
+      90:4078 F:Body 518x236@1,23 ALV g0 p14/12/14/16
+        90:4079 F:Tabs 415x22@14,12 ALH g2 p8/0/0/0
+          90:4080 I:Tab 81x22@8,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Menu Bar} f[control/face] s[control/border w1] rmix
+          90:4082 I:Tab 78x22@91,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Readings} f[control/face] s[control/border w1] rmix
+          90:4084 I:Tab 64x22@171,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Helper} f[control/face] s[control/border w1] rmix
+          90:4086 I:Tab 103x22@237,0 ALH g0 p12/0/12/0 <Tab/State=Back> {Label=Notifications} f[control/face] s[control/border w1] rmix
+          90:4088 I:Tab 73x22@342,0 ALH g0 p12/0/12/0 <Tab/State=Front> {Label=General} f[window/bg] s[control/border w1/1/0/1] rmix
+        90:4090 F:Pane 490x186@14,34 ALV g14 p16/16/16/16 f[window/bg] s[window/frame w1]
+          90:4091 F:Setting · Open at login 456x16@17,17 ALH g8 p0/0/0/0
+            90:4092 F:Check 300x16@0,0 ALV g2 p0/0/0/0
+              90:4093 I:Checkbox 92x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Open at login; Value=On}
+          90:4099 F:Setting · Check for updates automatically 456x20@17,47 ALH g8 p0/0/0/0
+            90:4100 F:Check 300x16@0,0 ALV g2 p0/0/0/0
+              90:4101 I:Checkbox 212x16@0,0 ALH g6 p0/0/0/0 <Checkbox/Value=On, State=Enabled> {Show Label=true; Label=Check for updates automatically; Value=On}
+            90:4107 I:Push Button 161x20@317,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Check for Updates Now} f[control/face] s[control/border w1] r4
+          90:4109 I:Separator 456x2@17,81 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+          90:4112 F:Setting · Uninstall Watt? 456x42@17,97 ALH g8 p0/0/0/0
+            90:4113 I:Watt / Setting Label 220x42@0,0 ALV g2 p0/0/0/0 <Watt / Setting Label> {Show Description=true; Description=Removes the helper and your settings, then moves W; Label=Uninstall Watt?}
+            90:4117 I:Push Button 85x20@371,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Uninstall…} f[control/face] s[control/border w1] r4
+          90:4119 F:Row 456x16@17,153 ALH g8 p0/0/0/0
+            90:4120 T:Version 44x16@0,0 "Version" PS/Regular 12 text/secondary
+            90:4122 T:1.2.0 29x14@427,1 "1.2.0" VT323/Regular 14 text/primary

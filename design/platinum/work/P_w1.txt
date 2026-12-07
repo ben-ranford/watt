@@ -1,0 +1,82 @@
+BOARD 92:4645 Platinum / Whats New / Light modes:Color=Blue
+92:4645 F:Platinum / Whats New / Light 720x330@60,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:4646 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:4646;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:4679 F:Desktop 720x270@0,20 ALV g0 p0/40/0/0
+    92:4680 F:Window 440x230@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:4681 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=What’s New} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:4712 F:Content 438x206@1,23 ALV g14 p16/16/16/16
+        92:4713 I:Watt / Step Header 406x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=You updated to 1.2.0.; Title=What’s New in Watt? 1.2.0}
+        92:4724 F:Indented 406x70@16,68 ALV g8 p44/0/0/0
+          92:4725 I:Watt / Release Note 362x31@44,0 ALV g2 p0/0/0/0 <Watt / Release Note> {Detail=Pick the level in Settings, under Notifications.; Title=Low battery alerts}
+          92:4728 I:Watt / Release Note 362x31@44,39 ALV g2 p0/0/0/0 <Watt / Release Note> {Detail=Watt? no longer gets stuck if you open it straight; Title=Opens from Downloads}
+        92:4731 F:Buttons 406x38@16,152 ALH g8 p0/4/0/0
+          92:4733 I:Push Button 82x34@324,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Done} f[window/bg] s[control/border w3] r8
+BOARD 92:4735 Platinum / Update / 1 Checking / Light modes:Color=Blue
+92:4735 F:Platinum / Update / 1 Checking / Light 720x252@860,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:4736 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:4736;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:4769 F:Desktop 720x192@0,20 ALV g0 p0/40/0/0
+    92:4770 F:Window 440x152@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:4771 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Software Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:4802 F:Content 438x128@1,23 ALV g14 p16/16/16/16
+        92:4803 I:Watt / Step Header 406x32@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=; Title=Checking for updates…}
+        92:4814 F:Indented 406x12@16,62 ALV g8 p44/0/0/0
+          92:4815 I:Progress Bar 362x12@44,0 <Progress Bar/Type=Indeterminate, State=Active> {} f[progress/track] s[control/border w1]
+        92:4818 F:Buttons 406x24@16,88 ALH g8 p0/4/0/0
+          92:4820 I:Push Button 68x20@338,4 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Cancel} f[control/face] s[control/border w1] r4
+BOARD 92:4822 Platinum / Update / 2 Available / Light modes:Color=Blue
+92:4822 F:Platinum / Update / 2 Available / Light 720x375@1660,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:4823 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:4823;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:4856 F:Desktop 720x315@0,20 ALV g0 p0/40/0/0
+    92:4857 F:Window 440x275@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:4858 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:4889 F:Content 438x251@1,23 ALV g14 p16/16/16/16
+        92:4890 I:Watt / Step Header 406x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=You have 1.1. Here’s what changed.; Title=Watt? 1.2 is out}
+        92:4901 F:Indented 406x115@16,68 ALV g8 p44/0/0/0
+          92:4902 I:Watt / Section Label 71x13@44,0 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=What changed}
+          92:4904 I:Watt / Release Note 362x31@44,21 ALV g2 p0/0/0/0 <Watt / Release Note> {Detail=Pick the level in Settings, under Notifications.; Title=Low battery alerts}
+          92:4907 I:Watt / Release Note 362x31@44,60 ALV g2 p0/0/0/0 <Watt / Release Note> {Detail=Watt? no longer gets stuck if you open it straight; Title=Opens from Downloads}
+          92:4910 I:Checkbox 238x16@44,99 ALH g6 p0/0/0/0 <Checkbox/Value=Off, State=Enabled> {Show Label=true; Label=Install future updates automatically; Value=Off}
+        92:4913 F:Row 406x38@16,197 ALH g8 p0/4/0/0
+          92:4914 I:Push Button 122x20@0,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Skip This Version} f[control/face] s[control/border w1] r4
+          92:4917 I:Push Button 122x20@152,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Remind Me Later} f[control/face] s[control/border w1] r4
+          92:4919 I:Push Button 124x34@282,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Install Update} f[window/bg] s[control/border w3] r8
+BOARD 92:4921 Platinum / Update / 3 Downloading / Light modes:Color=Blue
+92:4921 F:Platinum / Update / 3 Downloading / Light 720x272@2460,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:4922 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:4922;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:4955 F:Desktop 720x212@0,20 ALV g0 p0/40/0/0
+    92:4956 F:Window 440x172@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:4957 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:4988 F:Content 438x148@1,23 ALV g14 p16/16/16/16
+        92:4989 I:Watt / Step Header 406x32@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=; Title=Downloading Watt? 1.2…}
+        92:5000 F:Indented 406x32@16,62 ALV g6 p44/0/0/0
+          92:5001 I:Progress Bar 362x12@44,0 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+          92:5004 T:2.1 MB of 4.2 MB 90x14@44,18 "2.1 MB of 4.2 MB" VT323/Regular 14 text/secondary
+        92:5005 F:Buttons 406x24@16,108 ALH g8 p0/4/0/0
+          92:5007 I:Push Button 68x20@338,4 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Cancel} f[control/face] s[control/border w1] r4
+BOARD 92:5009 Platinum / Update / 4 Ready to Install / Light modes:Color=Blue
+92:5009 F:Platinum / Update / 4 Ready to Install / Light 720x262@3260,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5010 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5010;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5043 F:Desktop 720x202@0,20 ALV g0 p0/40/0/0
+    92:5044 F:Window 440x162@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:5045 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Watt? Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:5076 F:Content 438x138@1,23 ALV g14 p16/16/16/16
+        92:5077 I:Watt / Step Header 406x54@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=Watt? quits, updates and comes back to the menu ba; Title=Ready to install}
+        92:5088 F:Buttons 406x38@16,84 ALH g8 p0/4/0/0
+          92:5090 I:Push Button 68x20@172,11 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Later} f[control/face] s[control/border w1] r4
+          92:5092 I:Push Button 158x34@248,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=Install and Relaunch} f[window/bg] s[control/border w3] r8
+BOARD 92:5094 Platinum / Update / 5 Up to Date / Light modes:Color=Blue
+92:5094 F:Platinum / Update / 5 Up to Date / Light 720x246@4060,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  92:5095 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I92:5095;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  92:5128 F:Desktop 720x186@0,20 ALV g0 p0/40/0/0
+    92:5129 F:Window 440x146@140,40 ALV g0 p0/0/0/0 f[window/bg] s[window/frame w1]
+      92:5130 I:Title Bar 438x22@1,1 ALH g6 p6/0/6/0 <Title Bar/Type=Document, State=Active> {Title=Software Update} f[titlebar/bg] s[window/frame w0/0/1/0]
+      92:5161 F:Content 438x122@1,23 ALV g14 p16/16/16/16
+        92:5162 I:Watt / Step Header 406x38@16,16 ALH g12 p0/0/0/0 <Watt / Step Header> {Message=1.2.0 is the latest.; Title=You’re up to date}
+        92:5173 F:Buttons 406x38@16,68 ALH g8 p0/4/0/0
+          92:5175 I:Push Button 82x34@324,4 ALH g0 p4/4/4/4 <Push Button/Type=Default, State=Enabled> {Label=OK} f[window/bg] s[control/border w3] r8

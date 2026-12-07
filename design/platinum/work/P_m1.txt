@@ -1,0 +1,262 @@
+BOARD 87:1215 Platinum / Menu Bar / States / Light modes:Color=Blue
+87:1215 F:Platinum / Menu Bar / States / Light 934x324@60,80 ALV g12 p24/24/24/24 f[window/bg]
+  87:1216 F:Row 886x20@24,24 ALH g16 p0/0/0/0
+    87:1217 T:Delta · charging 150x13@0,3.5 "Delta · charging" PS/Regular 10 text/secondary
+    87:1218 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1218;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  87:1251 F:Row 886x20@24,56 ALH g16 p0/0/0/0
+    87:1252 T:Delta · on battery 150x13@0,3.5 "Delta · on battery" PS/Regular 10 text/secondary
+    87:1253 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1253;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=−18.4 W}
+  87:1286 F:Row 886x20@24,88 ALH g16 p0/0/0/0
+    87:1287 T:Delta · full, plugged in 150x13@0,3.5 "Delta · full, plugged in" PS/Regular 10 text/secondary
+    87:1288 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1288;86:3236 I:Status Item 57x20@516,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=0.0 W}
+  87:1321 F:Row 886x20@24,120 ALH g16 p0/0/0/0
+    87:1322 T:Charger 150x13@0,3.5 "Charger" PS/Regular 10 text/secondary
+    87:1323 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1323;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=65.0 W}
+  87:1356 F:Row 886x20@24,152 ALH g16 p0/0/0/0
+    87:1357 T:Draw 150x13@0,3.5 "Draw" PS/Regular 10 text/secondary
+    87:1358 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1358;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=18.4 W}
+  87:1391 F:Row 886x20@24,184 ALH g16 p0/0/0/0
+    87:1392 T:Components 150x13@0,3.5 "Components" PS/Regular 10 text/secondary
+    87:1393 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1393;86:3236 I:Status Item 135x20@438,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=CPU 9.8 · GPU 4.1 W}
+  87:1426 F:Row 886x20@24,216 ALH g16 p0/0/0/0
+    87:1427 T:Icon only 150x13@0,3.5 "Icon only" PS/Regular 10 text/secondary
+    87:1428 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1428;86:3236 I:Status Item 28x20@545,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=}
+  87:1461 F:Row 886x20@24,248 ALH g16 p0/0/0/0
+    87:1462 T:Waiting for a reading 150x13@0,3.5 "Waiting for a reading" PS/Regular 10 text/secondary
+    87:1463 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1463;86:3236 I:Status Item 57x20@516,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=– – W}
+  87:1496 F:Row 886x20@24,280 ALH g16 p0/0/0/0
+    87:1497 T:Open 150x13@0,3.5 "Open" PS/Regular 10 text/secondary
+    87:1498 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1498;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+BOARD 87:1531 Platinum / Menu Bar / Right-click Menu / Light modes:Color=Blue
+87:1531 F:Platinum / Menu Bar / Right-click Menu / Light 720x198@1074,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1532 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1532;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  87:1565 F:Row 720x138@0,20 ALH g0 p0/0/15/0
+    87:1567 F:Submenu 130x96@375,0 ALV g0 p0/2/0/2 f[menu/bg] s[window/frame w1]
+      87:1568 I:Menu Item 128x18@1,3 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=true; Label=Delta} f[menu/bg]
+      87:1578 I:Menu Item 128x18@1,21 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Charger} f[menu/bg]
+      87:1587 I:Menu Item 128x18@1,39 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Draw} f[menu/bg]
+      87:1596 I:Menu Item 128x18@1,57 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Components} f[menu/bg]
+      87:1605 I:Menu Item 128x18@1,75 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Icon} f[menu/bg]
+    87:1614 F:Menu 200x138@505,0 ALV g0 p0/2/0/2 f[menu/bg] s[window/frame w1]
+      87:1615 I:Menu Item 198x18@1,3 ALH g0 p0/0/12/0 <Menu Item/State=Highlighted> {Key=N; Show Submenu=true; Show Shortcut=false; Show Check=false; Label=Show in Menu Bar} f[menu/highlight-bg]
+      87:1624 I:Menu Separator 198x8@1,21 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1626 I:Menu Item 198x18@1,29 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Open Watt?} f[menu/bg]
+      87:1635 I:Menu Item 198x18@1,47 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=true; Show Check=false; Key=,; Label=Settings…} f[menu/bg]
+      87:1644 I:Menu Separator 198x8@1,65 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1646 I:Menu Item 198x18@1,73 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=About Watt?} f[menu/bg]
+      87:1655 I:Menu Item 198x18@1,91 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Check for Updates…} f[menu/bg]
+      87:1664 I:Menu Separator 198x8@1,109 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1666 I:Menu Item 198x18@1,117 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=true; Show Check=false; Key=Q; Label=Quit Watt?} f[menu/bg]
+BOARD 87:1675 Platinum / Panel / Charging / Light modes:Color=Blue
+87:1675 F:Platinum / Panel / Charging / Light 720x444@1874,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1676 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1676;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  87:1709 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:1711 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:1712 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=+42.1 W; Detail=64% · full in about 38 min}
+      87:1719 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1722 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=65.0 W; Label=Charger input}
+      87:1726 T:96 W USB‑C charger 260x12@15,126 "96 W USB‑C charger" PS/Regular 9 text/secondary
+      87:1727 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=22.9 W; Label=System draw}
+      87:1731 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:1732 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:1734 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:1737 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1740 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+      87:1742 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=9.8 W; Label=CPU}
+      87:1746 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.1 W; Label=GPU}
+      87:1750 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.2 W; Label=Display}
+      87:1754 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=3.8 W; Label=Other}
+      87:1758 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1761 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:1762 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:1765 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+BOARD 87:1767 Platinum / Panel / On Battery / Light modes:Color=Blue
+87:1767 F:Platinum / Panel / On Battery / Light 720x444@2674,80 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1768 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1768;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=−18.4 W} f[menu/highlight-bg]
+  87:1801 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:1803 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:1804 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=−18.4 W; Detail=64% · about 4 h 10 min left}
+      87:1811 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1814 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=–; Label=Charger input}
+      87:1818 T:Unplugged 260x12@15,126 "Unplugged" PS/Regular 9 text/secondary
+      87:1819 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=18.4 W; Label=System draw}
+      87:1823 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:1824 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:1826 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:1829 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1832 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+      87:1834 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=6.2 W; Label=CPU}
+      87:1838 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=1.9 W; Label=GPU}
+      87:1842 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.8 W; Label=Display}
+      87:1846 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.5 W; Label=Other}
+      87:1850 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1853 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:1854 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:1857 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+BOARD 87:1925 Platinum / Menu Bar / States / Dark modes:Color=Blue Dark
+87:1925 F:Platinum / Menu Bar / States / Dark 934x324@60,644 ALV g12 p24/24/24/24 f[window/bg]
+  87:1926 F:Row 886x20@24,24 ALH g16 p0/0/0/0
+    87:1927 T:Delta · charging 150x13@0,3.5 "Delta · charging" PS/Regular 10 text/secondary
+    87:1928 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1928;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=+42.1 W}
+  87:1929 F:Row 886x20@24,56 ALH g16 p0/0/0/0
+    87:1930 T:Delta · on battery 150x13@0,3.5 "Delta · on battery" PS/Regular 10 text/secondary
+    87:1931 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1931;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=−18.4 W}
+  87:1932 F:Row 886x20@24,88 ALH g16 p0/0/0/0
+    87:1933 T:Delta · full, plugged in 150x13@0,3.5 "Delta · full, plugged in" PS/Regular 10 text/secondary
+    87:1934 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1934;86:3236 I:Status Item 57x20@516,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=0.0 W}
+  87:1935 F:Row 886x20@24,120 ALH g16 p0/0/0/0
+    87:1936 T:Charger 150x13@0,3.5 "Charger" PS/Regular 10 text/secondary
+    87:1937 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1937;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=65.0 W}
+  87:1938 F:Row 886x20@24,152 ALH g16 p0/0/0/0
+    87:1939 T:Draw 150x13@0,3.5 "Draw" PS/Regular 10 text/secondary
+    87:1940 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1940;86:3236 I:Status Item 62x20@511,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=18.4 W}
+  87:1941 F:Row 886x20@24,184 ALH g16 p0/0/0/0
+    87:1942 T:Components 150x13@0,3.5 "Components" PS/Regular 10 text/secondary
+    87:1943 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1943;86:3236 I:Status Item 135x20@438,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=CPU 9.8 · GPU 4.1 W}
+  87:1944 F:Row 886x20@24,216 ALH g16 p0/0/0/0
+    87:1945 T:Icon only 150x13@0,3.5 "Icon only" PS/Regular 10 text/secondary
+    87:1946 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1946;86:3236 I:Status Item 28x20@545,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=}
+  87:1947 F:Row 886x20@24,248 ALH g16 p0/0/0/0
+    87:1948 T:Waiting for a reading 150x13@0,3.5 "Waiting for a reading" PS/Regular 10 text/secondary
+    87:1949 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1949;86:3236 I:Status Item 57x20@516,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Normal> {Reading=– – W}
+  87:1950 F:Row 886x20@24,280 ALH g16 p0/0/0/0
+    87:1951 T:Open 150x13@0,3.5 "Open" PS/Regular 10 text/secondary
+    87:1952 I:Watt / Menu Bar 720x20@166,0 <Watt / Menu Bar> {}
+      I87:1952;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+BOARD 87:1953 Platinum / Menu Bar / Right-click Menu / Dark modes:Color=Blue Dark
+87:1953 F:Platinum / Menu Bar / Right-click Menu / Dark 720x198@1074,644 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1954 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1954;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  87:1955 F:Row 720x138@0,20 ALH g0 p0/0/15/0
+    87:1957 F:Submenu 130x96@375,0 ALV g0 p0/2/0/2 f[menu/bg] s[window/frame w1]
+      87:1958 I:Menu Item 128x18@1,3 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=true; Label=Delta} f[menu/bg]
+      87:1959 I:Menu Item 128x18@1,21 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Charger} f[menu/bg]
+      87:1960 I:Menu Item 128x18@1,39 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Draw} f[menu/bg]
+      87:1961 I:Menu Item 128x18@1,57 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Components} f[menu/bg]
+      87:1962 I:Menu Item 128x18@1,75 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Icon} f[menu/bg]
+    87:1963 F:Menu 200x138@505,0 ALV g0 p0/2/0/2 f[menu/bg] s[window/frame w1]
+      87:1964 I:Menu Item 198x18@1,3 ALH g0 p0/0/12/0 <Menu Item/State=Highlighted> {Key=N; Show Submenu=true; Show Shortcut=false; Show Check=false; Label=Show in Menu Bar} f[menu/highlight-bg]
+      87:1965 I:Menu Separator 198x8@1,21 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1966 I:Menu Item 198x18@1,29 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Open Watt?} f[menu/bg]
+      87:1967 I:Menu Item 198x18@1,47 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=true; Show Check=false; Key=,; Label=Settings…} f[menu/bg]
+      87:1968 I:Menu Separator 198x8@1,65 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1969 I:Menu Item 198x18@1,73 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=About Watt?} f[menu/bg]
+      87:1970 I:Menu Item 198x18@1,91 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=false; Key=N; Show Check=false; Label=Check for Updates…} f[menu/bg]
+      87:1971 I:Menu Separator 198x8@1,109 ALH g0 p1/0/1/0 <Menu Separator> {} f[menu/bg]
+      87:1972 I:Menu Item 198x18@1,117 ALH g0 p0/0/12/0 <Menu Item/State=Normal> {Show Submenu=false; Show Shortcut=true; Show Check=false; Key=Q; Label=Quit Watt?} f[menu/bg]
+BOARD 87:1973 Platinum / Panel / Charging / Dark modes:Color=Blue Dark
+87:1973 F:Platinum / Panel / Charging / Dark 720x444@1874,644 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1974 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1974;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  87:1975 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:1977 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:1978 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=+42.1 W; Detail=64% · full in about 38 min}
+      87:1979 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1980 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=65.0 W; Label=Charger input}
+      87:1981 T:96 W USB‑C charger 260x12@15,126 "96 W USB‑C charger" PS/Regular 9 text/secondary
+      87:1982 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=22.9 W; Label=System draw}
+      87:1983 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:1984 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:1986 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:1987 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1988 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+      87:1989 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=9.8 W; Label=CPU}
+      87:1990 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.1 W; Label=GPU}
+      87:1991 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.2 W; Label=Display}
+      87:1992 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=3.8 W; Label=Other}
+      87:1993 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:1994 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:1995 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:1997 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+BOARD 87:1998 Platinum / Panel / On Battery / Dark modes:Color=Blue Dark
+87:1998 F:Platinum / Panel / On Battery / Dark 720x444@2674,644 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:1999 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:1999;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=−18.4 W} f[menu/highlight-bg]
+  87:2000 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:2002 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:2003 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=−18.4 W; Detail=64% · about 4 h 10 min left}
+      87:2004 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2005 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=–; Label=Charger input}
+      87:2006 T:Unplugged 260x12@15,126 "Unplugged" PS/Regular 9 text/secondary
+      87:2007 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=18.4 W; Label=System draw}
+      87:2008 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:2009 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:2011 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:2012 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2013 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+      87:2014 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=6.2 W; Label=CPU}
+      87:2015 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=1.9 W; Label=GPU}
+      87:2016 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.8 W; Label=Display}
+      87:2017 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.5 W; Label=Other}
+      87:2018 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2019 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:2020 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:2022 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+BOARD 87:2023 Platinum / Panel / Charging / Graphite modes:Color=Graphite
+87:2023 F:Platinum / Panel / Charging / Graphite 720x444@60,1208 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:2024 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:2024;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  87:2025 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:2027 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:2028 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=+42.1 W; Detail=64% · full in about 38 min}
+      87:2029 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2030 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=65.0 W; Label=Charger input}
+      87:2031 T:96 W USB‑C charger 260x12@15,126 "96 W USB‑C charger" PS/Regular 9 text/secondary
+      87:2032 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=22.9 W; Label=System draw}
+      87:2033 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:2034 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:2036 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:2037 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2038 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+      87:2039 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=9.8 W; Label=CPU}
+      87:2040 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.1 W; Label=GPU}
+      87:2041 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.2 W; Label=Display}
+      87:2042 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=3.8 W; Label=Other}
+      87:2043 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2044 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:2045 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:2047 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
+BOARD 87:2048 Platinum / Panel / Charging / Graphite Dark modes:Color=Graphite Dark
+87:2048 F:Platinum / Panel / Charging / Graphite Dark 720x444@860,1208 ALV g0 p0/0/0/40 f[desktop/bg]
+  87:2049 I:Watt / Menu Bar 720x20@0,0 <Watt / Menu Bar> {}
+    I87:2049;86:3236 I:Status Item 68x20@505,0 ALH g4 p6/0/6/0 <Watt / Status Item/State=Highlighted> {Reading=+42.1 W} f[menu/highlight-bg]
+  87:2050 F:Row 720x384@0,20 ALH g8 p0/0/4/0
+    87:2052 F:Status Panel 290x384@426,0 ALV g8 p14/12/14/12 f[menu/bg] s[window/frame w1]
+      87:2053 I:Watt / Panel Header 260x67@15,13 ALV g4 p0/0/0/0 <Watt / Panel Header> {Reading=+42.1 W; Detail=64% · full in about 38 min}
+      87:2054 I:Separator 260x2@15,88 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2055 I:Watt / Reading Row 260x20@15,98 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=65.0 W; Label=Charger input}
+      87:2056 T:96 W USB‑C charger 260x12@15,126 "96 W USB‑C charger" PS/Regular 9 text/secondary
+      87:2057 I:Watt / Reading Row 260x20@15,146 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=22.9 W; Label=System draw}
+      87:2058 F:Row 260x16@15,174 ALH g8 p0/0/0/0
+        87:2059 T:Battery 50x16@0,0 "Battery" PS/Regular 12 text/primary
+        87:2061 I:Progress Bar 160x12@100,2 <Progress Bar/Type=Determinate, State=Active> {} f[progress/track] s[control/border w1]
+      87:2062 I:Separator 260x2@15,198 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2063 I:Watt / Section Label 63x13@15,208 ALH g0 p0/0/0/0 <Watt / Section Label> {Title=Components}
+      87:2064 I:Watt / Reading Row 260x20@15,229 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=9.8 W; Label=CPU}
+      87:2065 I:Watt / Reading Row 260x20@15,257 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=4.1 W; Label=GPU}
+      87:2066 I:Watt / Reading Row 260x20@15,285 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=5.2 W; Label=Display}
+      87:2067 I:Watt / Reading Row 260x20@15,313 ALH g8 p0/2/0/2 <Watt / Reading Row> {Value=3.8 W; Label=Other}
+      87:2068 I:Separator 260x2@15,341 <Separator/Orientation=Horizontal> {Orientation=Horizontal}
+      87:2069 F:Row 260x20@15,351 ALH g8 p0/0/0/0
+        87:2070 I:Push Button 86x20@0,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Settings…} f[control/face] s[control/border w1] r4
+        87:2072 I:Push Button 91x20@169,0 ALH g0 p12/0/12/0 <Push Button/Type=Normal, State=Enabled> {Label=Quit Watt?} f[control/face] s[control/border w1] r4
