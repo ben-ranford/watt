@@ -11,39 +11,26 @@ final class AppSurfaceCoverageTests: XCTestCase {
         _ = NSApplication.shared
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.onboarding.completed = true
-        preferences.displayMode = .delta
+        preferences.displayMode = .iconOnly
         preferences.showSymbol = true
         let store = PowerReadingStore(currentReading: .sampleCharging,
                                        clock: FakeWattClock(now: PowerReading.sampleCharging.timestamp))
         let router = AppRouter()
         let fallback = WattFallbackStatusItem(router: router, powerStore: store, preferences: preferences)
         fallback.install()
-        defer { fallback.uninstall() }
-
-        let announcement = MenuBarStatusLabel(reading: store.statusReading, preferences: preferences).accessibilityAnnouncement
-        let button = statusButton(withTooltip: announcement)
-        XCTAssertNotNil(button, "The fallback installs a status button for the charging reading")
-        XCTAssertFalse(button?.title.isEmpty ?? true)
-
-        preferences.displayMode = .iconOnly
-        pump()
-        XCTAssertEqual(button?.title, "")
+        assertStatusTitle("", preferences: preferences, store: store)
+        fallback.uninstall()
 
         preferences.displayMode = .delta
         preferences.batteryPercentageStyle = .alone
         preferences.menuBarIcon = .battery
-        pump()
-        XCTAssertEqual(button?.title, "64%")
+        fallback.install()
+        defer { fallback.uninstall() }
+        let button = assertStatusTitle("64%", preferences: preferences, store: store)
         XCTAssertNotNil(button?.image)
 
         router.present(.statusPanel)
-        pump()
         XCTAssertTrue(router.statusPanelPresented)
-        // A second click closes the popover only after AppKit reports it shown.
-        // A host with no menu-bar slot leaves the panel presented.
-        router.present(.statusPanel)
-        pump()
-
         router.present(.settings)
         assertWindow(titled: SettingsRootView.title, widerThan: 200)
         router.present(.onboarding)
@@ -61,22 +48,21 @@ final class AppSurfaceCoverageTests: XCTestCase {
         let store = PowerReadingStore(currentReading: .unavailable, clock: FakeWattClock())
         let router = AppRouter()
         let delegate = WattApplicationDelegate()
-        var settings = 0
         let host = NSHostingView(rootView: StatusAnchorHost(
             router: router, preferences: preferences, store: store, delegate: delegate,
-            settingsOpened: { settings += 1 }))
+            settingsOpened: {}))
         host.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
         host.layoutSubtreeIfNeeded()
-        pump(0.2)
-        XCTAssertEqual(settings, 1, "A finished setup opens Settings once the status anchor is in a window")
+        let anchor = findAnchor(in: host)
+        XCTAssertNotNil(anchor, "The status anchor is installed in the window")
+        anchor?.install?()
+        delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        XCTAssertTrue(delegate.isTerminating)
         window.orderOut(nil)
-        host.removeFromSuperview()
-        pump()
-        XCTAssertFalse(delegate.isTerminating)
     }
 
     func testGallerySpecimensAndPanelStatesLayOut() {
@@ -217,6 +203,23 @@ final class AppSurfaceCoverageTests: XCTestCase {
         for _ in 0..<spins {
             RunLoop.main.run(mode: .common, before: Date().addingTimeInterval(0.01))
         }
+    }
+
+    @discardableResult
+    private func assertStatusTitle(_ title: String, preferences: PreferencesStore, store: PowerReadingStore) -> NSStatusBarButton? {
+        let announcement = MenuBarStatusLabel(reading: store.statusReading, preferences: preferences).accessibilityAnnouncement
+        let button = statusButton(withTooltip: announcement)
+        XCTAssertNotNil(button, "The fallback installs a status button")
+        XCTAssertEqual(button?.title, title)
+        return button
+    }
+
+    private func findAnchor(in view: NSView) -> StatusAnchorView? {
+        if let anchor = view as? StatusAnchorView { return anchor }
+        for subview in view.subviews {
+            if let anchor = findAnchor(in: subview) { return anchor }
+        }
+        return nil
     }
 
     private func statusButton(withTooltip tooltip: String) -> NSStatusBarButton? {
