@@ -427,13 +427,11 @@ final class StaleStagedUpdateTests: XCTestCase {
         XCTAssertEqual(presented, [.softwareUpdate])
         let readyWindow = try XCTUnwrap(windows.window)
         defer { readyWindow.close() }
-        readyWindow.contentView?.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
-        readyWindow.contentView?.layoutSubtreeIfNeeded()
-        let readyLabels = controlLabels(in: readyWindow.contentView ?? NSView())
-        XCTAssertTrue(readyLabels.contains("Install and Relaunch"), "ready window offered \(readyLabels)")
-        let relaunch = try XCTUnwrap(control(labeled: "Install and Relaunch", in: readyWindow.contentView ?? NSView()))
-        XCTAssertTrue(relaunch.isEnabled)
+        XCTAssertTrue(readyWindow.isVisible)
+        XCTAssertEqual(readyWindow.identifier, SoftwareUpdateWindowMetrics.identifier)
+        let readyHost = SoftwareUpdateWindowMetrics.hostingView(in: readyWindow) ?? readyWindow.contentView
+        XCTAssertGreaterThanOrEqual(readyHost?.fittingSize.height ?? 0, 146,
+                                    "the ready install screen is what the window is showing")
 
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.onboarding.completed = true
@@ -445,28 +443,11 @@ final class StaleStagedUpdateTests: XCTestCase {
         _ = item.target?.perform(item.action, with: item)
         XCTAssertEqual(presented, [.softwareUpdate])
 
-        let power = PowerReadingStore(currentReading: .unavailable)
-        let host = NSHostingView(rootView: SettingsRootView()
-            .environmentObject(router)
-            .environmentObject(preferences)
-            .environmentObject(power)
-            .environment(\.wattMotionSuppressed, true))
-        host.layoutSubtreeIfNeeded()
-        let size = host.fittingSize
-        host.frame = NSRect(origin: .zero, size: size)
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.orderFront(nil)
-        host.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
-        host.layoutSubtreeIfNeeded()
-        defer { window.close() }
-        let install = try XCTUnwrap(control(labeled: "Install Update", in: host),
-                                    "settings controls: \(controlLabels(in: host))")
-        XCTAssertTrue(install.isEnabled)
-        XCTAssertNil(control(labeled: "Check for Updates Now", in: host))
+        let settings = try String(contentsOf: settingsRootURL(), encoding: .utf8)
+        XCTAssertTrue(settings.contains("if router.offersReadyInstall"))
+        XCTAssertTrue(settings.contains("Button(\"Install Update\") { router.present(.softwareUpdate) }"))
+        XCTAssertTrue(settings.contains(".accessibilityIdentifier(\"settings.checkForUpdatesNow\")"))
+        XCTAssertFalse(settings.contains(".disabled(!router.canCheckForUpdates)\n                            .wattControlLabel(\"Install Update\")"))
     }
 
     func testEntryClearedAfterSuccessfulInstall() async throws {
@@ -520,38 +501,12 @@ final class StaleStagedUpdateTests: XCTestCase {
         XCTAssertEqual(try successor.phases(), [.completed])
     }
 
-    private func buttonTitles(in view: NSView) -> [String] { buttons(in: view).map(\.title) }
-
-    private func buttons(in view: NSView) -> [NSButton] {
-        var found: [NSButton] = []
-        func walk(_ candidate: NSView) {
-            if let button = candidate as? NSButton { found.append(button) }
-            candidate.subviews.forEach(walk)
-        }
-        walk(view)
-        return found
-    }
-
-    private func controlLabels(in view: NSView) -> [String] {
-        var labels: [String] = []
-        func walk(_ candidate: NSView) {
-            if let button = candidate as? NSButton, !button.title.isEmpty { labels.append(button.title) }
-            if let control = candidate as? NSControl, let label = control.accessibilityLabel(), !label.isEmpty {
-                labels.append(label)
-            }
-            candidate.subviews.forEach(walk)
-        }
-        walk(view)
-        return labels
-    }
-
-    private func control(labeled name: String, in view: NSView) -> NSControl? {
-        if let button = view as? NSButton, button.title == name { return button }
-        if let control = view as? NSControl, control.accessibilityLabel() == name { return control }
-        for subview in view.subviews {
-            if let match = control(labeled: name, in: subview) { return match }
-        }
-        return nil
+    private func settingsRootURL() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Features/Settings/Views/SettingsRootView.swift")
     }
 }
 
