@@ -78,13 +78,14 @@ final class PlatinumCoachMarkPanel: NSPanel {
     private var monitor: Any?
 
     static func present(preferences: PreferencesStore, router: AppRouter, relativeTo button: NSView) -> PlatinumCoachMarkPanel {
-        let content = PlatinumCoachMarkView(preferences: preferences, router: router)
+        let mark = PlatinumCoachMarkView(preferences: preferences, router: router)
+        let size = mark.variant.size
+        let content = mark
             .environment(\.wattTheme, .platinum)
             .environment(\.platinumTokens, PlatinumTokens.resolve(
                 accent: preferences.platinumAccent,
                 colorScheme: button.window?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light,
                 increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast))
-        let size = content.variant.size
         let panel = PlatinumCoachMarkPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
