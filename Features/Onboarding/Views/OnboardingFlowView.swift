@@ -10,39 +10,55 @@ struct OnboardingFlowView: View {
 
     var body: some View {
         Group {
-            if preferences.onboarding.checkpoint == .welcome {
-                WelcomeView(variant: welcomeVariant) {
-                    Self.continueWelcome(preferences: preferences)
-                }
-            } else if preferences.onboarding.checkpoint == .picker {
-                ChooseMenuReadingView()
-            } else if preferences.onboarding.checkpoint == .helperOffer {
-                OfferComponentReadingsView()
-            } else if preferences.onboarding.checkpoint == .approval {
-                if router.settingsHelperSetup.helperServiceAvailable {
-                    WaitingForApprovalView()
-                } else {
-                    OfferComponentReadingsView()
-                }
-            } else if preferences.onboarding.checkpoint == .preview {
-                if router.settingsHelperSetup.helperServiceAvailable {
-                    ComponentPreviewView()
-                } else {
-                    OfferComponentReadingsView()
-                }
-            } else if preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying {
+            // Saving moves the checkpoint on while the strike is still playing.
+            // Keep That's it up until the strike closes the window.
+            if (preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying)
+                && (router.finishSetupStrikePlaying || !preferences.onboarding.completed) {
                 AllSetView()
+            } else if OnboardingWindowRouting.route(for: preferences.onboarding) != nil {
+                OnboardingRouteAway(close: close)
             } else {
-                routeShell
+                setupPage
             }
         }
         .background(OnboardingWindowSizer())
+        .background(OnboardingRestorationBlock())
         .background {
             OnboardingCloseObserver {
                 Self.closeWelcome(preferences: preferences, router: router)
             }
         }
         .onExitCommand { close() }
+    }
+
+    @ViewBuilder
+    private var setupPage: some View {
+        switch preferences.onboarding.checkpoint {
+        case .welcome:
+            WelcomeView(variant: welcomeVariant) {
+                Self.continueWelcome(preferences: preferences)
+            }
+        case .picker:
+            ChooseMenuReadingView()
+        case .helperOffer:
+            OfferComponentReadingsView()
+        case .approval:
+            if router.settingsHelperSetup.helperServiceAvailable {
+                WaitingForApprovalView()
+            } else {
+                OfferComponentReadingsView()
+            }
+        case .preview:
+            if router.settingsHelperSetup.helperServiceAvailable {
+                ComponentPreviewView()
+            } else {
+                OfferComponentReadingsView()
+            }
+        case .allSet:
+            AllSetView()
+        case .coachMark, .livePanel, .welcomeClosed, .runningDefaults:
+            OnboardingRouteAway(close: close)
+        }
     }
 
     static func continueWelcome(preferences: PreferencesStore) {
@@ -63,26 +79,6 @@ struct OnboardingFlowView: View {
         guard preferences.transitionOnboarding(from: previous, to: next, displayMode: .draw) else { return false }
         router.showCoachMark()
         return true
-    }
-
-    private var routeShell: some View {
-        WattWindowScaffold(title: "Setup") {
-            VStack(alignment: .leading, spacing: WattSpacing.md) {
-                Text("This step isn’t available.")
-                    .font(WattTypography.body)
-                LabeledContent("Current step", value: preferences.onboarding.checkpoint.label)
-                Text("Close the window and Watt? keeps running.")
-                    .font(WattTypography.subheadline)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    WattActionButton(title: "Close", action: close)
-                        .keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding(WattSpacing.xl)
-        }
-        .frame(width: WattSpacing.onboardingWidth)
     }
 
     private func close() {
@@ -144,19 +140,132 @@ final class OnboardingCloseView: NSView {
     @objc private func windowWillClose(_ notification: Notification) { onClose?() }
 }
 
-private extension OnboardingCheckpoint {
-    var label: String {
-        switch self {
-        case .welcome: return "welcome"
-        case .picker: return "menu-bar reading"
-        case .helperOffer: return "component readings"
-        case .approval: return "helper approval"
-        case .preview: return "component preview"
-        case .allSet: return "all set"
-        case .coachMark: return "coach mark"
-        case .livePanel: return "live panel"
-        case .welcomeClosed: return "setup deferred"
-        case .runningDefaults: return "running with defaults"
+/// Completed setup and the checkpoints after the setup pages leave this window.
+/// A setup page stays. There is no placeholder for the steps that have moved on.
+enum OnboardingRoute: Equatable {
+    case coachMark
+    case livePanel
+    case deferredSetup
+    case completedSetup
+}
+
+enum OnboardingWindowRouting {
+    /// Nil while the window should keep showing a setup page.
+    static func route(for state: OnboardingState) -> OnboardingRoute? {
+        switch state.checkpoint {
+        case .welcome, .picker, .helperOffer, .approval, .preview, .allSet:
+            return state.completed ? .completedSetup : nil
+        case .coachMark:
+            return .coachMark
+        case .livePanel:
+            return .livePanel
+        case .welcomeClosed, .runningDefaults:
+            return .deferredSetup
+        }
+    }
+
+    static func perform(_ route: OnboardingRoute, preferences: PreferencesStore, router: AppRouter) {
+        switch route {
+        case .coachMark:
+            router.showCoachMark()
+        case .livePanel:
+            router.showStatusPanel()
+        case .deferredSetup:
+            // Launch shows a pending welcome-closed coach mark and leaves
+            // running defaults quiet. The panel's Finish setup row continues
+            // that step. Reopen is what resumes the pages.
+            let state = preferences.onboarding
+            if CoachMarkView.canPresent(state) {
+                router.showCoachMark()
+            } else if state.completed {
+                router.showSettings()
+            }
+        case .completedSetup:
+            router.showSettings()
+        }
+    }
+}
+
+/// Closes a setup window that appeared for a step it does not show, then routes.
+private struct OnboardingRouteAway: View {
+    let close: () -> Void
+    @EnvironmentObject private var preferences: PreferencesStore
+    @EnvironmentObject private var router: AppRouter
+
+    var body: some View {
+        OnboardingRouteRepresentable { window in
+            guard !router.finishSetupStrikePlaying else { return }
+            guard let route = OnboardingWindowRouting.route(for: preferences.onboarding) else { return }
+            guard OnboardingRouteMark.claim(window) else { return }
+            OnboardingWindowRouting.perform(route, preferences: preferences, router: router)
+            close()
+            window.isRestorable = false
+            window.close()
+        }
+        .frame(width: 1, height: 1)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct OnboardingRouteRepresentable: NSViewRepresentable {
+    let action: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> OnboardingRouteView {
+        let view = OnboardingRouteView()
+        view.action = action
+        return view
+    }
+
+    func updateNSView(_ view: OnboardingRouteView, context: Context) {
+        view.action = action
+    }
+}
+
+private enum OnboardingRouteMark {
+    private static var key: UInt8 = 0
+
+    static func claim(_ window: NSWindow) -> Bool {
+        if objc_getAssociatedObject(window, &key) != nil { return false }
+        objc_setAssociatedObject(window, &key, NSObject(), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return true
+    }
+}
+
+private final class OnboardingRouteView: NSView {
+    var action: ((NSWindow) -> Void)?
+    private var didRoute = false
+
+    override var intrinsicContentSize: NSSize { .zero }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.isRestorable = false
+        guard window != nil, !didRoute else { return }
+        didRoute = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            window.isRestorable = false
+            self.action?(window)
+        }
+    }
+}
+
+/// AppKit must not write this window into the restorable state.
+private struct OnboardingRestorationBlock: NSViewRepresentable {
+    func makeNSView(context: Context) -> OnboardingRestorationView { OnboardingRestorationView() }
+    func updateNSView(_ view: OnboardingRestorationView, context: Context) { view.apply() }
+
+    final class OnboardingRestorationView: NSView {
+        override var intrinsicContentSize: NSSize { .zero }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+        func apply() {
+            window?.isRestorable = false
+            DispatchQueue.main.async { [weak self] in
+                self?.window?.isRestorable = false
+            }
         }
     }
 }
@@ -821,11 +930,43 @@ struct CoachMarkView: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .wattControlLabel("Got It")
+                        .accessibilityIdentifier("onboarding.coachMark.gotIt")
                 }
             }.padding(.top, WattSpacing.sm)
         }
         .padding(WattSpacing.xl)
         .frame(width: variant.size.width)
         .frame(minHeight: variant.size.height)
+    }
+}
+
+/// Anchors the coach mark to a status button.
+/// A completed coach mark with nowhere to anchor is acknowledged, so the saved step moves on.
+enum CoachMarkPlacement {
+    @discardableResult
+    static func show(preferences: PreferencesStore, router: AppRouter,
+                     button: NSView?, existing: NSPopover?) -> NSPopover? {
+        if existing?.isShown == true { return existing }
+        guard CoachMarkView.canPresent(preferences.onboarding),
+              let button, button.window != nil else {
+            acknowledgeUnanchored(preferences: preferences, router: router)
+            return nil
+        }
+        let popover = CoachMarkView.makePopover(preferences: preferences, router: router)
+        let anchor = NSRect(x: button.bounds.maxX - 1, y: button.bounds.minY,
+                            width: 1, height: button.bounds.height)
+        popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
+        // No anchor is the case that cannot be shown. A shown popover stays up
+        // until Got It; dismissing it without that button does not move the step.
+        guard popover.isShown else {
+            acknowledgeUnanchored(preferences: preferences, router: router)
+            return nil
+        }
+        return popover
+    }
+
+    private static func acknowledgeUnanchored(preferences: PreferencesStore, router: AppRouter) {
+        guard preferences.onboarding.completed, preferences.onboarding.checkpoint == .coachMark else { return }
+        CoachMarkView.acknowledge(preferences: preferences, router: router)
     }
 }

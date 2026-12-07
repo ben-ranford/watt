@@ -278,15 +278,13 @@ final class StatusAnchorView: NSView {
     }
 
     func showCoachMark(preferences: PreferencesStore, router: AppRouter) {
-        guard CoachMarkView.canPresent(preferences.onboarding),
-              coachMark?.isShown != true, let button = statusButton else { return }
-        let popover = CoachMarkView.makePopover(preferences: preferences, router: router)
+        let popover = CoachMarkPlacement.show(preferences: preferences, router: router,
+                                              button: statusButton, existing: coachMark)
         coachMark = popover
-        // AppKit owns arrow placement and screen-edge constraints; anchor to the real item.
-        let anchor = NSRect(x: button.bounds.maxX - 1, y: button.bounds.minY, width: 1, height: button.bounds.height)
-        popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
         #if DEBUG
-        if J17FixtureLaunch.requested { J17FixtureLaunch.capture(popover: popover, button: button) }
+        if J17FixtureLaunch.requested, let popover, let button = statusButton {
+            J17FixtureLaunch.capture(popover: popover, button: button)
+        }
         #endif
     }
 

@@ -693,36 +693,13 @@ private struct WattWindowScenes: Scene {
     }
 
     var body: some Scene {
-        Window("", id: "onboarding") {
-            OnboardingFlowView()
-                .environmentObject(router)
-                .environmentObject(powerStore)
-                .environmentObject(preferences)
-                .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
-        }
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentSize)
-
-        Window("Software Update", id: "software-update") {
-            UpdateRootView(softwareUpdate: true)
-                .environmentObject(router)
-        }
-        .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
-        .windowResizability(.contentSize)
-
-        Window("Watt? Update", id: "update") {
-            UpdateRootView()
-                .environmentObject(router)
-                .environmentObject(powerStore)
-                .environmentObject(preferences)
-                .frame(minWidth: 360, idealWidth: 420, minHeight: 180)
-        }
-
-        Window("What’s New", id: "whats-new") {
-            WhatsNewScene()
-                .environmentObject(router)
-        }
-        .windowResizability(.contentSize)
+        // These windows open only when a route asks for them. The first Window
+        // scene would otherwise present itself at launch, including after an
+        // update relaunch restored it.
+        SuppressedUntilOpened(content: onboardingWindow)
+        SuppressedUntilOpened(content: softwareUpdateWindow)
+        SuppressedUntilOpened(content: updateWindow)
+        SuppressedUntilOpened(content: whatsNewWindow)
 
         Settings {
             SettingsRootView(menuBarExcerpt: settingsMenuBarExcerpt,
@@ -735,6 +712,71 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(preferences)
         }
         .windowResizability(.contentSize)
+    }
+
+    private var onboardingWindow: some Scene {
+        Window("", id: "onboarding") {
+            OnboardingFlowView()
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+                .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+    }
+
+    private var softwareUpdateWindow: some Scene {
+        Window("Software Update", id: "software-update") {
+            UpdateRootView(softwareUpdate: true)
+                .environmentObject(router)
+        }
+        .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
+        .windowResizability(.contentSize)
+    }
+
+    private var updateWindow: some Scene {
+        Window("Watt? Update", id: "update") {
+            UpdateRootView()
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+                .frame(minWidth: 360, idealWidth: 420, minHeight: 180)
+        }
+    }
+
+    private var whatsNewWindow: some Scene {
+        Window("What’s New", id: "whats-new") {
+            WhatsNewScene()
+                .environmentObject(router)
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+/// macOS 15 can keep a Window scene from opening or restoring at launch.
+/// Earlier systems still build the scene. The setup view closes itself when
+/// the saved step is not a setup page.
+private struct SuppressedUntilOpened<Content: Scene>: Scene {
+    var content: Content
+
+    var body: some Scene {
+        if #available(macOS 15, *) {
+            SuppressedWindowScene(content: content)
+        } else {
+            content
+        }
+    }
+}
+
+@available(macOS 15, *)
+private struct SuppressedWindowScene<Content: Scene>: Scene {
+    var content: Content
+
+    var body: some Scene {
+        content
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
     }
 }
 

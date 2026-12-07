@@ -18,6 +18,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private let owner = StatusItemOwner<NSStatusItem>()
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
+    private var coachMark: NSPopover?
     private var fallbackWindow: NSWindow?
     private var contextMenuMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
@@ -107,9 +108,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         }
 
         router.present = { [weak self] destination in
+            if destination != .coachMark { self?.closeCoachMark() }
             switch destination {
             case .statusPanel: self?.togglePanel()
-            case .coachMark: self?.togglePanel()
+            case .coachMark: self?.presentCoachMark()
             case .settings:
                 guard let self else { return }
                 // The AppKit fallback is used when MenuBarExtra has not
@@ -127,7 +129,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                                             .environmentObject(self.preferences))
             case .onboarding:
                 guard let self else { return }
-                self.showFallbackWindow(title: "Watt? Setup", fitContent: true, content: OnboardingFlowView()
+                self.showFallbackWindow(title: "Watt? Setup", fitContent: true, suppressRestoration: true,
+                                        content: OnboardingFlowView()
                     .environmentObject(self.router)
                     .environmentObject(self.powerStore)
                     .environmentObject(self.preferences))
@@ -224,10 +227,22 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         contextMenuMonitor = nil
         panel?.close()
         panel = nil
+        closeCoachMark()
         fallbackWindow?.close()
         fallbackWindow = nil
         if let item { NSStatusBar.system.removeStatusItem(item) }
         owner.release()
+    }
+
+    private func presentCoachMark() {
+        closePanel()
+        coachMark = CoachMarkPlacement.show(preferences: preferences, router: router,
+                                            button: item?.button, existing: coachMark)
+    }
+
+    private func closeCoachMark() {
+        coachMark?.close()
+        coachMark = nil
     }
 
     @objc private func togglePanel() {
@@ -380,6 +395,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private func showFallbackWindow<Content: View>(title: String,
                                                    size: NSSize = NSSize(width: 420, height: 560),
                                                    fitContent: Bool = false,
+                                                   suppressRestoration: Bool = false,
                                                    content: Content) {
         let host = NSHostingView(rootView: content)
         let resolved: NSSize
@@ -395,6 +411,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                               backing: .buffered, defer: false)
         window.title = title
         if fitContent { window.identifier = NSUserInterfaceItemIdentifier("watt.onboarding") }
+        if suppressRestoration { window.isRestorable = false }
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.center()

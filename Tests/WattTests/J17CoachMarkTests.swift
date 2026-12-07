@@ -88,4 +88,296 @@ final class J17CoachMarkTests: XCTestCase {
         let data = Data(#"{"checkpoint":"coachMark","completed":true,"helperOptIn":false}"#.utf8)
         XCTAssertEqual(try JSONDecoder().decode(OnboardingState.self, from: data).checkpoint, .coachMark)
     }
+
+    func testEveryCheckpointIsAPageOrRoutedAway() {
+        XCTAssertEqual(OnboardingCheckpoint.allCases.count, 10)
+        for checkpoint in OnboardingCheckpoint.allCases {
+            let incomplete = OnboardingState(checkpoint: checkpoint)
+            let completed = OnboardingState(checkpoint: checkpoint, completed: true)
+            switch checkpoint {
+            case .welcome, .picker, .helperOffer, .approval, .preview, .allSet:
+                XCTAssertNil(OnboardingWindowRouting.route(for: incomplete), "\(checkpoint) stays a setup page")
+                XCTAssertEqual(OnboardingWindowRouting.route(for: completed), .completedSetup)
+            case .coachMark:
+                XCTAssertEqual(OnboardingWindowRouting.route(for: incomplete), .coachMark)
+                XCTAssertEqual(OnboardingWindowRouting.route(for: completed), .coachMark)
+            case .livePanel:
+                XCTAssertEqual(OnboardingWindowRouting.route(for: incomplete), .livePanel)
+                XCTAssertEqual(OnboardingWindowRouting.route(for: completed), .livePanel)
+            case .welcomeClosed, .runningDefaults:
+                XCTAssertEqual(OnboardingWindowRouting.route(for: incomplete), .deferredSetup)
+                XCTAssertEqual(OnboardingWindowRouting.route(for: completed), .deferredSetup)
+            }
+        }
+    }
+
+    func testCompletedSetupNeverPresentsTheUnavailableStep() throws {
+        let flow = try String(contentsOf: sourceURL("Features/Onboarding/Views/OnboardingFlowView.swift"), encoding: .utf8)
+        XCTAssertFalse(flow.contains("This step"))
+        XCTAssertFalse(flow.contains("isn’t available"))
+        XCTAssertFalse(flow.contains("isn't available"))
+        for checkpoint in OnboardingCheckpoint.allCases {
+            let preferences = PreferencesStore(storage: InMemoryStorage())
+            preferences.onboarding = .init(checkpoint: checkpoint, completed: true)
+            let router = AppRouter()
+            var destinations: [AppDestination] = []
+            router.present = { destinations.append($0) }
+            let window = host(preferences: preferences, router: router)
+            defer { window.close() }
+            flush()
+            XCTAssertFalse(window.isVisible, "\(checkpoint) setup window stays up after setup is complete")
+            XCTAssertFalse(window.isRestorable)
+            XCTAssertFalse(destinations.contains(.onboarding))
+            XCTAssertFalse(visibleTreeContains("This step"))
+            switch checkpoint {
+            case .coachMark:
+                XCTAssertEqual(destinations, [.coachMark])
+            case .livePanel:
+                XCTAssertEqual(destinations, [.statusPanel])
+            case .welcomeClosed, .runningDefaults:
+                XCTAssertEqual(destinations, [.settings])
+            case .welcome, .picker, .helperOffer, .approval, .preview, .allSet:
+                XCTAssertEqual(destinations, [.settings])
+            }
+            XCTAssertEqual(preferences.onboarding.checkpoint, checkpoint)
+            XCTAssertTrue(preferences.onboarding.completed)
+        }
+    }
+
+    func testSetupPageStaysAndPostSetupCheckpointsLeave() {
+        let welcome = PreferencesStore(storage: InMemoryStorage())
+        let welcomeRouter = AppRouter()
+        var welcomeRoutes: [AppDestination] = []
+        welcomeRouter.present = { welcomeRoutes.append($0) }
+        let welcomeWindow = host(preferences: welcome, router: welcomeRouter)
+        defer { welcomeWindow.close() }
+        flush()
+        XCTAssertTrue(welcomeWindow.isVisible)
+        XCTAssertFalse(welcomeWindow.isRestorable)
+        XCTAssertTrue(welcomeRoutes.isEmpty)
+        XCTAssertEqual(welcome.onboarding.checkpoint, .welcome)
+
+        let running = PreferencesStore(storage: InMemoryStorage())
+        running.onboarding = .init(checkpoint: .runningDefaults)
+        let runningRouter = AppRouter()
+        var runningRoutes: [AppDestination] = []
+        runningRouter.present = { runningRoutes.append($0) }
+        let runningWindow = host(preferences: running, router: runningRouter)
+        defer { runningWindow.close() }
+        flush()
+        XCTAssertFalse(runningWindow.isVisible)
+        XCTAssertTrue(runningRoutes.isEmpty)
+        XCTAssertEqual(running.onboarding.checkpoint, .runningDefaults)
+
+        let deferred = PreferencesStore(storage: InMemoryStorage())
+        deferred.onboarding = .init(checkpoint: .welcomeClosed, deferredSetupID: UUID())
+        let deferredRouter = AppRouter()
+        var deferredRoutes: [AppDestination] = []
+        deferredRouter.present = { deferredRoutes.append($0) }
+        let deferredWindow = host(preferences: deferred, router: deferredRouter)
+        defer { deferredWindow.close() }
+        flush()
+        XCTAssertFalse(deferredWindow.isVisible)
+        XCTAssertEqual(deferredRoutes, [.coachMark])
+        XCTAssertEqual(deferred.onboarding.checkpoint, .welcomeClosed)
+        XCTAssertNotNil(deferred.onboarding.deferredSetupID)
+    }
+
+    func testDeferredRouteMatchesLaunchAndDoesNotResumeThePages() {
+        let pending = PreferencesStore(storage: InMemoryStorage())
+        pending.onboarding = .init(checkpoint: .welcomeClosed, deferredSetupID: UUID())
+        let pendingRouter = AppRouter()
+        var pendingRoutes: [AppDestination] = []
+        pendingRouter.present = { pendingRoutes.append($0) }
+        OnboardingWindowRouting.perform(.deferredSetup, preferences: pending, router: pendingRouter)
+        XCTAssertEqual(pendingRoutes, [.coachMark])
+        XCTAssertEqual(pending.onboarding.checkpoint, .welcomeClosed)
+
+        let quiet = PreferencesStore(storage: InMemoryStorage())
+        quiet.onboarding = .init(checkpoint: .runningDefaults)
+        let quietRouter = AppRouter()
+        quietRouter.present = { _ in XCTFail("Running defaults stays quiet") }
+        OnboardingWindowRouting.perform(.deferredSetup, preferences: quiet, router: quietRouter)
+        XCTAssertEqual(quiet.onboarding.checkpoint, .runningDefaults)
+
+        let done = PreferencesStore(storage: InMemoryStorage())
+        done.onboarding = .init(checkpoint: .runningDefaults, completed: true)
+        let doneRouter = AppRouter()
+        var doneRoutes: [AppDestination] = []
+        doneRouter.present = { doneRoutes.append($0) }
+        OnboardingWindowRouting.perform(.deferredSetup, preferences: done, router: doneRouter)
+        XCTAssertEqual(doneRoutes, [.settings])
+        XCTAssertEqual(done.onboarding.checkpoint, .runningDefaults)
+    }
+
+    func testUpdateRelaunchPresentsTheCoachMarkNotTheSetupWindow() throws {
+        let arguments = ["Watt", UpdateInstallRelaunch.argument, RelaunchPredecessor.argument, "5150"]
+        XCTAssertFalse(LaunchMode.isHarness(arguments))
+        XCTAssertEqual(MenuBarItemLaunch.plan(isHarnessLaunch: LaunchMode.isHarness(arguments)), .appKit)
+
+        let app = try String(contentsOf: sourceURL("App/WattApp.swift"), encoding: .utf8)
+        XCTAssertTrue(app.contains(".defaultLaunchBehavior(.suppressed)"))
+        XCTAssertTrue(app.contains(".restorationBehavior(.disabled)"))
+        XCTAssertTrue(app.contains("#available(macOS 15, *)"))
+        let flow = try String(contentsOf: sourceURL("Features/Onboarding/Views/OnboardingFlowView.swift"), encoding: .utf8)
+        XCTAssertTrue(flow.contains("isRestorable = false"))
+
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        var destinations: [AppDestination] = []
+        router.present = { destinations.append($0) }
+        router.launch(preferences: preferences)
+        router.launch(preferences: preferences)
+        XCTAssertEqual(destinations, [.coachMark])
+        XCTAssertEqual(OnboardingWindowRouting.route(for: preferences.onboarding), .coachMark)
+
+        let window = host(preferences: preferences, router: router)
+        defer { window.close() }
+        flush()
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isRestorable)
+        XCTAssertEqual(destinations, [.coachMark, .coachMark])
+        XCTAssertFalse(visibleTreeContains("This step"))
+        XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
+    }
+
+    func testAnchoredCoachMarkShowsGotItAndPersistsLivePanel() {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        var destinations: [AppDestination] = []
+        router.present = { destinations.append($0) }
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 240, height: 48),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let button = NSButton(frame: NSRect(x: 180, y: 8, width: 40, height: 24))
+        let host = NSView(frame: window.contentView?.bounds ?? .zero)
+        host.addSubview(button)
+        window.contentView = host
+        defer { window.close() }
+        window.orderFrontRegardless()
+
+        let popover = CoachMarkPlacement.show(preferences: preferences, router: router,
+                                              button: button, existing: nil)
+        defer { popover?.close() }
+        XCTAssertNotNil(popover)
+        XCTAssertEqual(popover?.isShown, true)
+        XCTAssertEqual(popover?.contentSize, NSSize(width: WattSpacing.coachMarkWidth, height: WattSpacing.coachMarkHeight))
+        XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
+        XCTAssertTrue(destinations.isEmpty)
+
+        CoachMarkView.acknowledge(preferences: preferences, router: router)
+        CoachMarkView.acknowledge(preferences: preferences, router: router)
+        XCTAssertEqual(destinations, [.statusPanel])
+        let restored = PreferencesStore(storage: storage)
+        XCTAssertEqual(restored.onboarding.checkpoint, .livePanel)
+        XCTAssertTrue(restored.onboarding.completed)
+    }
+
+    func testCoachMarkThatCannotBeShownIsAcknowledged() {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        var destinations: [AppDestination] = []
+        router.present = { destinations.append($0) }
+
+        XCTAssertNil(CoachMarkPlacement.show(preferences: preferences, router: router,
+                                             button: nil, existing: nil))
+        XCTAssertEqual(destinations, [.statusPanel])
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .livePanel)
+        XCTAssertTrue(PreferencesStore(storage: storage).onboarding.completed)
+
+        let loose = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        let again = PreferencesStore(storage: InMemoryStorage())
+        again.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let againRouter = AppRouter()
+        var againRoutes: [AppDestination] = []
+        againRouter.present = { againRoutes.append($0) }
+        XCTAssertNil(CoachMarkPlacement.show(preferences: again, router: againRouter,
+                                             button: loose, existing: nil))
+        XCTAssertEqual(againRoutes, [.statusPanel])
+        XCTAssertEqual(again.onboarding.checkpoint, .livePanel)
+
+        let deferred = PreferencesStore(storage: InMemoryStorage())
+        deferred.onboarding = .init(checkpoint: .welcomeClosed, deferredSetupID: UUID())
+        let deferredRouter = AppRouter()
+        deferredRouter.present = { _ in XCTFail("A deferred prompt is not Got It") }
+        XCTAssertNil(CoachMarkPlacement.show(preferences: deferred, router: deferredRouter,
+                                             button: nil, existing: nil))
+        XCTAssertEqual(deferred.onboarding.checkpoint, .welcomeClosed)
+        XCTAssertNotNil(deferred.onboarding.deferredSetupID)
+    }
+
+    func testProductionStatusItemPresentsCoachMarkOnUpdateRelaunch() {
+        let arguments = ["Watt", UpdateInstallRelaunch.argument, RelaunchPredecessor.argument, "4242"]
+        XCTAssertFalse(LaunchMode.isHarness(arguments))
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        let delegate = WattApplicationDelegate()
+        defer { delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        delegate.installFallbackStatusItem(router: router, powerStore: .preview, preferences: preferences)
+        flush()
+
+        let setup = NSApplication.shared.windows.filter { $0.isVisible && $0.title == "Watt? Setup" }
+        XCTAssertEqual(setup.count, 0)
+        XCTAssertFalse(visibleTreeContains("This step"))
+        if preferences.onboarding.checkpoint == .coachMark {
+            let coachMarkShown = NSApplication.shared.windows.contains { window in
+                window.isVisible && String(describing: type(of: window)).contains("Popover")
+            }
+            XCTAssertTrue(coachMarkShown, "The coach mark is on screen when it can be anchored")
+            CoachMarkView.acknowledge(preferences: preferences, router: router)
+        }
+        let restored = PreferencesStore(storage: storage)
+        XCTAssertEqual(restored.onboarding.checkpoint, .livePanel)
+        XCTAssertTrue(restored.onboarding.completed)
+    }
+
+    private func sourceURL(_ path: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent(path)
+    }
+
+    private func host(preferences: PreferencesStore, router: AppRouter) -> NSWindow {
+        let root = OnboardingFlowView()
+            .environmentObject(router)
+            .environmentObject(preferences)
+            .environmentObject(PowerReadingStore.preview)
+        let hosting = NSHostingView(rootView: root)
+        let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 480, height: 320),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isRestorable = true
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        hosting.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    private func flush() {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+    }
+
+    private func visibleTreeContains(_ needle: String) -> Bool {
+        NSApplication.shared.windows.contains { window in
+            window.isVisible && viewTreeContains(needle, in: window.contentView)
+        }
+    }
+
+    private func viewTreeContains(_ needle: String, in view: NSView?) -> Bool {
+        guard let view else { return false }
+        if let text = view as? NSTextField, text.stringValue.contains(needle) { return true }
+        if let button = view as? NSButton, button.title.contains(needle) { return true }
+        if view.accessibilityLabel()?.contains(needle) == true { return true }
+        if view.accessibilityIdentifier()?.contains(needle) == true { return true }
+        return view.subviews.contains { viewTreeContains(needle, in: $0) }
+    }
 }
