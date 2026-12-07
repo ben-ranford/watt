@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 #if SWIFT_PACKAGE
 import WattFixtures
@@ -377,7 +378,7 @@ final class J17CoachMarkTests: XCTestCase {
         if let text = view as? NSTextField, text.stringValue.contains(needle) { return true }
         if let button = view as? NSButton, button.title.contains(needle) { return true }
         if view.accessibilityLabel()?.contains(needle) == true { return true }
-        if view.accessibilityIdentifier()?.contains(needle) == true { return true }
+        if view.accessibilityIdentifier().contains(needle) { return true }
         return view.subviews.contains { viewTreeContains(needle, in: $0) }
     }
 }
