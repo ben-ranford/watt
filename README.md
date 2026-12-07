@@ -51,6 +51,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Optional battery percentage in the menu bar, next to the watts or on its own, and a battery icon that follows the charge
 - See which charger is plugged in and its rated wattage
 - Time to full, or time left on battery
+- Right-click the menu bar item to toggle Low Power Mode on supported Macs
 - Optional alerts when your charger can't keep up, the battery's full, or it's running low
 - Light and dark mode, launch at login, adjustable refresh rate
 
@@ -71,7 +72,9 @@ No. Watt just shows the numbers. If you want to cap your charge, use AlDente or 
 
 ### Why does it ask for a helper?
 
-Only for CPU and GPU readings. Everything else works without it. If you want those, setup asks for your password once and macOS asks you to allow it in Login Items. You can skip it, or remove it later in Settings.
+Watt uses the optional helper for component power estimates and to change Low Power Mode. Setup asks for your password once and macOS may ask you to allow the helper in Login Items. You can skip setup or remove the helper in Settings.
+
+The panel shows when Low Power Mode is active, even without the helper. The menu toggle sets both the battery and power adapter profiles. Turning it off sets both to Automatic.
 
 ### Does it send my readings anywhere?
 

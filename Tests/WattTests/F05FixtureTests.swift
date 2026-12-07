@@ -158,11 +158,18 @@ final class F05FixtureTests: XCTestCase {
 
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
-        for semantic in [".accessibilityLabel(model.summaryLabel)", ".accessibilityValue(model.voiceOverSummary)",
-                         ".accessibilityLabel(label)", "value == \"—\" ? \"Unavailable\" : value",
+        for semantic in [".accessibilityLabel(label)", "value == \"—\" ? \"Unavailable\" : value",
                          "Button(\"Settings…\", action: onSettings)", "action: onQuit)"] {
             XCTAssertTrue(source.contains(semantic), semantic)
         }
+        let summaryElement = #"\.accessibilityLabel\(model\.summaryLabel\)\s+\.accessibilityValue\(panelAccessibilitySummary\)"#
+        XCTAssertNotNil(source.range(of: summaryElement, options: .regularExpression))
+
+        let normalPanel = StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {})
+        let lowPanel = StatusPanelView(reading: .sampleCharging,
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {})
+        XCTAssertEqual(normalPanel.panelAccessibilitySummary, battery.voiceOverSummary)
+        XCTAssertEqual(lowPanel.panelAccessibilitySummary, battery.voiceOverSummary + ", Low Power Mode on")
     }
 
     func testStorageIsNewForEveryLaunch() throws {

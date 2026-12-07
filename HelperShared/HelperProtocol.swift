@@ -10,7 +10,7 @@ public enum HelperLimits {
 }
 
 public enum HelperCommand: String, Codable, Sendable {
-    case ping, sample, diagnosticCapture, prepareUpdate
+    case ping, sample, diagnosticCapture, prepareUpdate, lowPowerModeCapability, setLowPowerMode
 }
 
 public struct HelperRequest: Codable, Equatable, Sendable {
@@ -20,13 +20,16 @@ public struct HelperRequest: Codable, Equatable, Sendable {
     public let generation: UUID
     public let receipt: UUID?
     public let command: HelperCommand
+    public let lowPowerModeEnabled: Bool?
 
-    public init(command: HelperCommand, id: UUID = UUID(), generation: UUID, receipt: UUID? = nil) {
+    public init(command: HelperCommand, id: UUID = UUID(), generation: UUID, receipt: UUID? = nil,
+                lowPowerModeEnabled: Bool? = nil) {
         self.version = Self.currentVersion
         self.id = id
         self.generation = generation
         self.receipt = receipt
         self.command = command
+        self.lowPowerModeEnabled = lowPowerModeEnabled
     }
 
     /// `prepareUpdate` stops the privileged sampler. The app always binds that
@@ -106,9 +109,17 @@ public enum HelperWire {
     }
 
     public static func decodeRequest(_ data: Data) throws -> HelperRequest {
-        try checkObject(data, limit: HelperLimits.requestBytes,
-                        keys: ["version", "id", "generation", "receipt", "command"])
+        let fields = try checkObject(data, limit: HelperLimits.requestBytes,
+                                     keys: ["version", "id", "generation", "receipt", "command", "lowPowerModeEnabled"])
         let request = try JSONDecoder().decode(HelperRequest.self, from: data)
+        if request.command == .setLowPowerMode {
+            guard request.lowPowerModeEnabled != nil, !fields.contains("receipt") else {
+                throw HelperProtocolError.invalidEnvelope
+            }
+        } else if fields.contains("lowPowerModeEnabled") ||
+                    (request.command == .lowPowerModeCapability && fields.contains("receipt")) {
+            throw HelperProtocolError.invalidEnvelope
+        }
         guard request.version == HelperRequest.currentVersion else { throw HelperProtocolError.unsupportedVersion }
         return request
     }
@@ -121,7 +132,7 @@ public enum HelperWire {
     }
 
     public static func decodeReply(_ data: Data, for request: HelperRequest) throws -> HelperReply {
-        try checkObject(data, limit: limit(for: request.command), keys: [
+        _ = try checkObject(data, limit: limit(for: request.command), keys: [
             "version", "requestID", "generation", "receipt", "command", "build", "daemonInstance", "status", "capture"
         ])
         let reply = try JSONDecoder().decode(HelperReply.self, from: data)
@@ -137,7 +148,7 @@ public enum HelperWire {
         // A cpu_power,gpu_power plist is larger than the short reply budget once it is JSON-encoded.
         switch command {
         case .diagnosticCapture, .sample: return HelperLimits.diagnosticReplyBytes
-        case .ping, .prepareUpdate: return HelperLimits.replyBytes
+        case .ping, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode: return HelperLimits.replyBytes
         }
     }
 
@@ -152,7 +163,7 @@ public enum HelperWire {
         }
     }
 
-    private static func checkObject(_ data: Data, limit: Int, keys: Set<String>) throws {
+    private static func checkObject(_ data: Data, limit: Int, keys: Set<String>) throws -> Set<String> {
         guard data.count <= limit else { throw HelperProtocolError.oversized }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys).isSubset(of: keys) else { throw HelperProtocolError.invalidEnvelope }
@@ -160,5 +171,6 @@ public enum HelperWire {
             let allowed: Set<String> = ["acquisitionID", "startedAt", "duration", "stdout", "stderr", "exitStatus", "status", "terminationConfirmed"]
             guard Set(capture.keys).isSubset(of: allowed) else { throw HelperProtocolError.invalidEnvelope }
         }
+        return Set(object.keys)
     }
 }

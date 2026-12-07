@@ -159,6 +159,7 @@ final class AppRouter: ObservableObject {
 
     let helperUpdate = HelperUpdatePrompt()
     let settingsHelperSetup = SettingsHelperSetup()
+    var lowPowerMode: LowPowerModeModel?
     @Published var helperNotApprovedPresented = false
     private(set) var failureOrigin: ApprovalOrigin = .settings
 

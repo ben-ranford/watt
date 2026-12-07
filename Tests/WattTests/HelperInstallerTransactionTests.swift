@@ -113,6 +113,53 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertEqual(try ProtectedHelperRecord.read(at: nextRecordURL, requiredOwner: geteuid()), try record())
         XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.root.appendingPathComponent("installer-journal.json").path))
     }
+
+    func testProtectedRotationCannotPublishStoppedWhileOrphanedWriterRemains() throws {
+        let directory = try fixture()
+        defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
+        let first = try app(directory, build: 1)
+        try install(source: first, approval: approve(first, in: directory), rotate: false)
+        let original = try record()
+        let second = try app(directory, build: 2)
+        let approval = try approve(second, in: directory)
+        let child = try HarmlessMaintenanceWriter(directory: directory, reparent: true)
+        defer { child.release() }
+        installerEnvironment.mutationStopped = { child.provesStopped(helperPath: installerEnvironment.helperURL.path) }
+        var commands: [String] = []
+        var phases: [String] = []
+        installerEnvironment.launchd = { if let command = $0.first { commands.append(command) } }
+        installerEnvironment.journalCheckpoint = { phases.append($0) }
+        XCTAssertThrowsError(try install(source: second, approval: approval, rotate: true))
+        XCTAssertEqual(try record(), original)
+        XCTAssertEqual(commands, ["bootout"])
+        XCTAssertFalse(phases.contains("stopped"))
+        XCTAssertEqual(HarmlessMaintenanceWriter.path(of: child.pid), child.executable)
+        child.release()
+        try recover(installation: original.installationID, generation: 2)
+        XCTAssertEqual(try record().generation, 2)
+        XCTAssertTrue(phases.contains("stopped"))
+        XCTAssertEqual(commands, ["bootout", "bootout", "bootstrap"])
+    }
+
+    func testProtectedRemovalKeepsResourcesWhileOrphanedWriterRemains() throws {
+        let directory = try fixture()
+        defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
+        let source = try app(directory, build: 1)
+        try install(source: source, approval: approve(source, in: directory), rotate: false)
+        let original = try record()
+        let child = try HarmlessMaintenanceWriter(directory: directory, reparent: true)
+        defer { child.release() }
+        installerEnvironment.mutationStopped = { child.provesStopped(helperPath: installerEnvironment.helperURL.path) }
+        XCTAssertThrowsError(try removeHelper(installation: original.installationID, generation: 1))
+        XCTAssertEqual(try record(), original)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
+        XCTAssertEqual(HarmlessMaintenanceWriter.path(of: child.pid), child.executable)
+        child.release()
+        try recover(installation: original.installationID, generation: 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
+    }
     func testChangedApprovalAndForeignResourceAndLiveProcessRefuseEffects() throws {
         let directory = try fixture()
         defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }

@@ -154,6 +154,55 @@ final class HelperDaemonHostTests: XCTestCase {
         XCTAssertNil(laterReply.capture)
     }
 
+    func testLegacyPingAndBothPinnedPowerModeRoutesUseHarmlessSetters() throws {
+        let fixture = try pinnedRecord()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let ping = HelperRequest(command: .ping, generation: UUID())
+        let legacyKeys: Set<String> = ["version", "id", "generation", "command"]
+        let legacyData = try JSONSerialization.data(withJSONObject: [
+            "version": 1, "id": ping.id.uuidString, "generation": ping.generation.uuidString, "command": "ping"
+        ])
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: HelperWire.encode(ping)) as? [String: Any])
+        XCTAssertEqual(Set(encoded.keys), legacyKeys)
+        let pingData = try askRaw(legacyData, helperURL: fixture.helperURL, recordURL: fixture.recordURL,
+                                  directory: fixture.directory)
+        let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: pingData) as? [String: Any])
+        XCTAssertEqual(Set(reply.keys), ["version", "requestID", "generation", "command", "build", "daemonInstance", "status"])
+        XCTAssertEqual(reply["status"] as? String, "ready")
+
+        let write = HelperRequest(command: .setLowPowerMode, generation: UUID(), lowPowerModeEnabled: true)
+        let direct = try ask(write, helperURL: fixture.helperURL, recordURL: fixture.recordURL,
+                             directory: fixture.directory)
+        XCTAssertEqual(direct.status, .ready)
+        let sequence = HelperSequence(steps: [.init(requests: [write], sessionIndices: [1])])
+        let replies = try runSequence(sequence, fixture: fixture, timeout: 8)
+        XCTAssertEqual(try HelperWire.decodeReply(replies[0], for: write).status, .ready)
+    }
+
+    func testPowerModeWritesAcrossSessionsAndPrepareUpdateDrainTheChild() throws {
+        let fixture = try pinnedRecord()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let generation = UUID()
+        let write = HelperRequest(command: .setLowPowerMode, generation: generation, lowPowerModeEnabled: true)
+        let overlapping = HelperRequest(command: .setLowPowerMode, generation: generation, lowPowerModeEnabled: false)
+        let update = HelperRequest(command: .prepareUpdate, generation: generation, receipt: UUID())
+        let blocked = HelperRequest(command: .setLowPowerMode, generation: generation, lowPowerModeEnabled: false)
+        let sequence = HelperSequence(steps: [
+            .init(requests: [write, overlapping], pauseAfterStartMilliseconds: 1500, sessionIndices: [0, 1]),
+            .init(requests: [
+                HelperRequest(command: .setLowPowerMode, generation: generation, lowPowerModeEnabled: true), update,
+            ], pauseAfterStartMilliseconds: 1500, sessionIndices: [1, 0]),
+            .init(requests: [blocked], sessionIndices: [1]),
+        ])
+        let replies = try runSequence(sequence, fixture: fixture, timeout: 12,
+                                      extra: ["WATT_HELPER_TEST_MODE_SETTER": "ignoresTermination"])
+        XCTAssertEqual(try HelperWire.decodeReply(replies[0], for: write).status, .unavailable)
+        XCTAssertEqual(try HelperWire.decodeReply(replies[1], for: overlapping).status, .busy)
+        XCTAssertEqual(try HelperWire.decodeReply(replies[2], for: sequence.steps[1].requests[0]).status, .unavailable)
+        XCTAssertEqual(try HelperWire.decodeReply(replies[3], for: update).status, .preparingUpdate)
+        XCTAssertEqual(try HelperWire.decodeReply(replies[4], for: blocked).status, .unavailable)
+    }
+
     func testFixedChildrenTimeOutHitTheCapAndFinish() throws {
         let fixture = try pinnedRecord()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
@@ -270,6 +319,7 @@ final class HelperDaemonHostTests: XCTestCase {
         struct Step: Encodable {
             var requests: [HelperRequest]
             var pauseAfterStartMilliseconds: Int?
+            var sessionIndices: [Int]?
         }
         var steps: [Step]
     }
@@ -349,6 +399,7 @@ final class HelperDaemonHostTests: XCTestCase {
             "WATT_HELPER_TEST_SEQUENCE",
             "WATT_HELPER_TEST_FIXTURE",
             "WATT_HELPER_TEST_SAMPLER",
+            "WATT_HELPER_TEST_MODE_SETTER",
         ] {
             environment.removeValue(forKey: key)
         }

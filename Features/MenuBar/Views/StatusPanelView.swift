@@ -78,13 +78,14 @@ struct StatusPanelModel {
     /// Installed, approved, and answering wins over a saved off preference.
     /// Otherwise Remove Helper, or a helper that has stopped answering, leaves Components off.
     private var readingsOn: Bool { componentReadingsEnabled || helperResponding }
-    var components: [PowerComponent] { !helperBlocksComponents && readingsOn && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
+    var componentReadingsUnavailable: String?
+    var components: [PowerComponent] { componentReadingsUnavailable == nil && !helperBlocksComponents && readingsOn && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
     var componentsOff: Bool { helperBlocksComponents || !readingsOn }
-    var showsHelperOff: Bool { showsComponents && helperBlocksComponents }
+    var showsHelperOff: Bool { showsComponents && helperBlocksComponents && componentReadingsUnavailable == nil }
     /// Absent when Components is off. The helper-off status row is the one exception.
     var showsComponentSection: Bool {
         guard showsComponents else { return false }
-        if helperBlocksComponents { return true }
+        if helperBlocksComponents || componentReadingsUnavailable != nil { return true }
         return readingsOn
     }
     /// "On" when the helper is answering and watt rows have not arrived yet.
@@ -240,7 +241,10 @@ struct StatusPanelModel {
             ]
         }
         if showsComponentSection {
-            if !components.isEmpty {
+            if let componentReadingsUnavailable {
+                rows.append(StatusPanelAccessibilityRow(label: "Unavailable", value: "—",
+                                                        subtitle: componentReadingsUnavailable))
+            } else if !components.isEmpty {
                 rows += components.map { StatusPanelAccessibilityRow(label: $0.name, value: PowerFormatter.watts($0.watts, signed: false)) }
             } else if showsHelperOff {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: "Off", subtitle: HelperOffPresentation.subtitle))
@@ -302,6 +306,13 @@ struct StatusPanelView: View {
     var insufficientChargerMinimumDuration: TimeInterval = PowerReading.defaultInsufficientChargerDuration
     var helperInstallOffered = false
     var helperInstallSubtitle = HelperInstallPresence.notInstalled.componentsSubtitle
+    var lowPowerMode: LowPowerModeModel.Presentation?
+    var componentReadingsUnavailable: String?
+    var lowPowerModeSetupAction = "Set Up Helper…"
+    var lowPowerModeSetupBusy = false
+    var lowPowerModeSetupFeedback: String?
+    var onLowPowerModeSetup: () -> Void = {}
+    var onLowPowerModeRetry: () -> Void = {}
     var onInstallHelper: () -> Void = {}
     var onContinueSetup: () -> Void = {}
     var onRetry: () -> Void = {}
@@ -312,12 +323,46 @@ struct StatusPanelView: View {
     @State private var surfaceVisible = false
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
     private var accessibilityPrefix: String { setupIncomplete ? "J5.2" : model.hasNoReading ? "J8.1" : model.hasInsufficientCharger ? "J6.4" : model.hasFullOnAdapter ? "J6.3" : model.hasOptimisedChargingHold ? "J6.2" : !includesComponents ? (reading.batteryState == .discharging ? "J6.5" : "J6.1") : model.isDesktop ? "J4.3" : reading.batteryState == .discharging ? "C02" : "C01" }
-    private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
+    private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
+
+    private var modeOn: Bool { lowPowerMode?.active == .low }
+    var panelAccessibilitySummary: String {
+        modeOn ? model.voiceOverSummary + ", Low Power Mode on" : model.voiceOverSummary
+    }
+    private var recovery: (title: String, message: String, action: String, perform: () -> Void)? {
+        guard let lowPowerMode else { return nil }
+        if lowPowerMode.showsSetup {
+            let enabled = lowPowerMode.requestedEnabled ?? !modeOn
+            let message = lowPowerMode.control == .helperUpdateRequired
+                ? "Update Watt’s helper to change Low Power Mode."
+                : "Set up Watt’s helper to change Low Power Mode."
+            return (enabled ? "Turn on Low Power Mode" : "Turn off Low Power Mode",
+                    message, lowPowerModeSetupAction, onLowPowerModeSetup)
+        }
+        if case .failed(let enabled) = lowPowerMode.control {
+            let status: String
+            switch lowPowerMode.active {
+            case .low: status = "Low Power Mode is on."
+            case .automatic, .high: status = "Low Power Mode is off."
+            case nil: status = "Low Power Mode status is unavailable."
+            }
+            let title: String
+            if let active = lowPowerMode.active, (active == .low) == enabled {
+                title = "Couldn’t confirm the change on both power sources"
+            } else {
+                title = enabled ? "Couldn’t turn on Low Power Mode" : "Couldn’t turn off Low Power Mode"
+            }
+            return (title, "\(status) Try again.", "Try Again", onLowPowerModeRetry)
+        }
+        return nil
+    }
 
     var body: some View {
         column
             .wattAnimate(.settle, value: model.structure, enabled: motionEnabled)
-            .frame(width: WattSpacing.panelWidth, height: model.panelHeight)
+            .frame(width: WattSpacing.panelWidth, height: model.panelHeight.map {
+                $0 + (modeOn ? 18 : 0) + (recovery == nil ? 0 : 83)
+            })
             .wattObserveSurface($surfaceVisible)
             // The MenuBarExtra window supplies its own native material and rounded chrome.
             .accessibilityElement(children: .contain)
@@ -380,14 +425,46 @@ struct StatusPanelView: View {
                         .wattTextMotion(displayed: subtitle, number: nil, enabled: motionEnabled)
                         .wattFade(.state, when: model.structure.hasSubtitle, enabled: motionEnabled)
                 }
+                if modeOn {
+                    Label("Low Power Mode on", systemImage: "leaf")
+                        .font(WattTypography.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("panel.lowPowerMode.on")
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.summaryLabel)
-            .accessibilityValue(model.voiceOverSummary)
+            .accessibilityValue(panelAccessibilitySummary)
             .accessibilitySortPriority(4)
             .accessibilityIdentifier("\(accessibilityPrefix).summary")
             .padding(.horizontal, WattSpacing.xl)
             .padding(.top, setupIncomplete ? 0 : WattSpacing.lg)
+
+            if let recovery {
+                VStack(alignment: .leading, spacing: WattSpacing.xs) {
+                    Text(recovery.title)
+                        .font(WattTypography.bodyEmphasized)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(recovery.message)
+                        .font(WattTypography.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if lowPowerMode?.showsSetup == true, let lowPowerModeSetupFeedback {
+                        Text(lowPowerModeSetupFeedback)
+                            .font(WattTypography.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(lowPowerMode?.showsSetup == true && lowPowerModeSetupBusy ? "Working…" : recovery.action,
+                           action: recovery.perform)
+                        .buttonStyle(.borderless)
+                        .disabled(lowPowerMode?.showsSetup == true && lowPowerModeSetupBusy)
+                        .wattControlLabel(recovery.action)
+                        .accessibilityIdentifier("panel.lowPowerMode.recovery")
+                }
+                .padding(.horizontal, WattSpacing.xl)
+                .accessibilitySortPriority(3.5)
+            }
 
             Form {
                 if model.hasNoReading {
@@ -413,7 +490,9 @@ struct StatusPanelView: View {
 
                 if model.showsComponents, model.showsComponentSection {
                     Section {
-                        if model.showsHelperOff {
+                        if let componentReadingsUnavailable {
+                            row("Unavailable", value: "—", subtitle: componentReadingsUnavailable)
+                        } else if model.showsHelperOff {
                             LabeledContent {
                                 Button(HelperOffPresentation.action, action: onSettings)
                                     .buttonStyle(.bordered)

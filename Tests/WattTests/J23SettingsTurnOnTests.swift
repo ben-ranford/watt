@@ -302,6 +302,28 @@ final class J23SettingsTurnOnTests: XCTestCase {
         XCTAssertEqual(system.registrations, 1)
     }
 
+    func testAnsweringHelperKeepsReadingsAndCanUseExplicitCompatibilityUpdate() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let system = RepairRegistrationSystem(), transport = RepairTransport()
+        transport.connected = true
+        let peer = transport.peer
+        let driver = try ProductionHelperLifecycle(system: system, journalURL: url, targetBuild: "2",
+            candidate: { peer }, installedBuild: { "2" }, processesAbsent: { true })
+        let adapter = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer)
+        let setup = SettingsHelperSetup(service: adapter)
+        setup.configureRepair(receipt: { driver.updateReceipt() })
+        await setup.refreshStatus()
+        XCTAssertTrue(setup.helperResponding)
+        XCTAssertFalse(setup.canRepairHelper)
+        XCTAssertTrue(setup.canUpdateConnectedHelper)
+        XCTAssertEqual(system.removals, 0)
+        await setup.repairHelper(connectedIncompatible: true)
+        XCTAssertEqual(system.removals, 1)
+        XCTAssertEqual(system.registrations, 1)
+        XCTAssertTrue(setup.helperResponding)
+    }
+
     func testDiagnosticExportUsesFixedCommandAndRejectsUncorrelatedEvidence() async throws {
         var authenticated = false
         let data = try await HelperDiagnosticExport.capture(connect: { authenticated = true }, request: { request in

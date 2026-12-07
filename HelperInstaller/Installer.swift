@@ -44,6 +44,8 @@ struct InstallerEnvironment {
     var launchd: (([String]) throws -> Void)?
     var stopped: (([String], Bool) throws -> Void)?
     var journalCheckpoint: ((String) throws -> Void)?
+    // Tests can inspect only the writer they start alongside fake launchd.
+    var mutationStopped: (() -> Bool)?
     static var production: Self {
         Self(root: ProtectedHelperRecord.directory, helperURL: ProtectedHelperRecord.helperURL,
              plistURL: ProtectedHelperRecord.plistURL, owner: 0)
@@ -251,37 +253,49 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
 }
 
 @MainActor private func requireStopped(applicationPaths: [String] = [], includeHelper: Bool = true) throws {
-    if let stopped = installerEnvironment.stopped { try stopped(applicationPaths, includeHelper); return }
+    let injectedStop = installerEnvironment.stopped
+    let mutationStopped = installerEnvironment.mutationStopped
+    if let injectedStop {
+        try injectedStop(applicationPaths, includeHelper)
+        if !includeHelper || mutationStopped == nil { return }
+    }
     let watched = (includeHelper ? [helperURL.path, "/usr/bin/powermetrics"] : []) + applicationPaths
-    let deadline = Date().addingTimeInterval(5)
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
     repeat {
-        let estimate = proc_listallpids(nil, 0)
-        guard estimate > 0, estimate < 32640 else { throw InstallerError.interrupted }
-        var pids = [pid_t](repeating: 0, count: Int(estimate) + 128)
-        let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
-        guard count > 0, count < pids.count else { throw InstallerError.interrupted }
-        var found = false
-        for pid in pids.prefix(Int(count)) where pid > 0 {
-            var bytes = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
-            errno = 0
-            let length = bytes.withUnsafeMutableBytes { proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
-            if length <= 0 {
-                if errno == ESRCH { continue }
-                let pathError = errno
-                switch replacedExecutableIsWatched(pathError: pathError, name: processName(pid), watched: watched) {
-                case .some(true): found = true; continue
-                case .some(false): continue
-                case nil: throw InstallerError.interrupted // Unknown process identity is not proof of absence.
-                }
-            }
-            guard let end = bytes.firstIndex(of: 0), end > 0,
-                  let path = String(bytes: bytes[..<end].map { UInt8(bitPattern: $0) }, encoding: .utf8) else { throw InstallerError.interrupted }
-            if (includeHelper && (path == helperURL.path || path == "/usr/bin/powermetrics")) || applicationPaths.contains(path) { found = true }
+        if try injectedStop != nil || watchedProcessesAbsent(watched) {
+            if !includeHelper || (mutationStopped?() ?? MaintenanceProcessWitness.mutationProcessesAbsent(
+                helperPath: helperURL.path, owner: installerEnvironment.owner)) { return }
         }
-        if !found { return }
         Thread.sleep(forTimeInterval: 0.05)
-    } while Date() < deadline
+    } while ContinuousClock.now < deadline
     throw InstallerError.interrupted
+}
+
+private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
+    let estimate = proc_listallpids(nil, 0)
+    guard estimate > 0, estimate < 32640 else { throw InstallerError.interrupted }
+    var pids = [pid_t](repeating: 0, count: Int(estimate) + 128)
+    let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+    guard count > 0, count < pids.count else { throw InstallerError.interrupted }
+    var found = false
+    for pid in pids.prefix(Int(count)) where pid > 0 {
+        var bytes = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
+        errno = 0
+        let length = bytes.withUnsafeMutableBytes { proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
+        if length <= 0 {
+            if errno == ESRCH { continue }
+            let pathError = errno
+            switch replacedExecutableIsWatched(pathError: pathError, name: processName(pid), watched: watched) {
+            case .some(true): found = true; continue
+            case .some(false): continue
+            case nil: throw InstallerError.interrupted // Unknown process identity is not proof of absence.
+            }
+        }
+        guard let end = bytes.firstIndex(of: 0), end > 0,
+              let path = String(bytes: bytes[..<end].map { UInt8(bitPattern: $0) }, encoding: .utf8) else { throw InstallerError.interrupted }
+        if watched.contains(path) { found = true }
+    }
+    return !found
 }
 
 @MainActor func install(source: URL, approval: String, rotate: Bool) throws {

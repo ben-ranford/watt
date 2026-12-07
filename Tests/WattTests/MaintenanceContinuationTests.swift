@@ -9,6 +9,13 @@ import WattMaintenanceShared
 @MainActor
 final class MaintenanceContinuationTests: XCTestCase {
     @MainActor private final class HelperPresence { var absent = true; var checks = 0 }
+
+    private func fixtureSession(directory: URL, request: MaintenanceRequest,
+                                plan: MaintenanceRemovalPlan) throws -> MaintenanceRemovalSession {
+        // The synthetic bundle does not own the host's helper or writer processes.
+        try MaintenanceRemovalSession(directory: directory, request: request, plan: plan, helperAbsence: { true })
+    }
+
     private func addForeignFile(at url: URL) throws {
         do { try Data("foreign".utf8).write(to: url) }
         catch {
@@ -65,10 +72,10 @@ final class MaintenanceContinuationTests: XCTestCase {
         let (root, process, request, plan) = try fixture()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
-        let session = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        let session = try fixtureSession(directory: directory, request: request, plan: plan)
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .accepted)
         XCTAssertFalse(try plan.isAbsent())
-        XCTAssertThrowsError(try MaintenanceRemovalSession(directory: directory, request: request, plan: plan))
+        XCTAssertThrowsError(try fixtureSession(directory: directory, request: request, plan: plan))
         process.terminate(); process.waitUntilExit()
         try await session.finish(timeout: 1)
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .completed)
@@ -79,18 +86,18 @@ final class MaintenanceContinuationTests: XCTestCase {
         let (root, process, request, plan) = try fixture()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
-        var session: MaintenanceRemovalSession? = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
         do { try await session!.finish(timeout: 0.01); XCTFail("live parent") } catch {}
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .interrupted)
         XCTAssertFalse(try plan.isAbsent())
         session = nil
-        XCTAssertThrowsError(try MaintenanceRemovalSession(directory: directory, request: request, plan: plan))
+        XCTAssertThrowsError(try fixtureSession(directory: directory, request: request, plan: plan))
     }
     func testForeignAdditionAfterHandoffIsRetained() async throws {
         let (root, process, request, plan) = try fixture()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
-        let session = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        let session = try fixtureSession(directory: directory, request: request, plan: plan)
         let foreign = root.appendingPathComponent("Fixture.app/foreign")
         try addForeignFile(at: foreign)
         process.terminate(); process.waitUntilExit()
@@ -104,14 +111,14 @@ final class MaintenanceContinuationTests: XCTestCase {
         let directory = root.appendingPathComponent("journal")
         let previous = try AtomicMaintenanceStorage(directory: directory)
         try previous.write(Data("intent".utf8), key: "fixture-intent")
-        XCTAssertThrowsError(try MaintenanceRemovalSession(directory: directory, request: request, plan: plan))
+        XCTAssertThrowsError(try fixtureSession(directory: directory, request: request, plan: plan))
         previous.close()
         XCTAssertThrowsError(try previous.write(Data(), key: "fixture-intent"))
         let forged = try MaintenanceRequest(receipt: request.receipt, installationID: request.installationID,
             generation: request.generation, operation: .uninstall, parent: request.parent,
             removalPlanSHA256: Data(repeating: 0, count: 32))
-        XCTAssertThrowsError(try MaintenanceRemovalSession(directory: directory, request: forged, plan: plan))
-        let accepted = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        XCTAssertThrowsError(try fixtureSession(directory: directory, request: forged, plan: plan))
+        let accepted = try fixtureSession(directory: directory, request: request, plan: plan)
         XCTAssertEqual(accepted.record.phase, .accepted)
         XCTAssertThrowsError(try AtomicMaintenanceStorage(directory: directory))
     }
@@ -120,7 +127,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let (root, process, request, plan) = try fixture()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
-        var session: MaintenanceRemovalSession? = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
         process.terminate(); process.waitUntilExit()
         try await session!.finish(timeout: 1)
         session = nil
@@ -142,7 +149,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let freshPlan = try MaintenanceRemovalPlan.enroll(installationID: request.installationID, generation: 1, parent: identity)
         let freshRequest = try MaintenanceRequest(receipt: MaintenanceReceipt(createdAt: Date()), installationID: request.installationID,
             generation: 1, operation: .uninstall, parent: identity, removalPlanSHA256: freshPlan.digest)
-        let fresh = try MaintenanceRemovalSession(directory: directory, request: freshRequest, plan: freshPlan)
+        let fresh = try fixtureSession(directory: directory, request: freshRequest, plan: freshPlan)
         XCTAssertEqual(fresh.record.phase, .accepted)
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("restored-" + request.receipt.id.uuidString + ".json").path))
         XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("outside"), encoding: .utf8), "sentinel")
@@ -152,7 +159,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let (root, process, request, plan) = try fixture()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
-        var session: MaintenanceRemovalSession? = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
         do { try await session!.finish(timeout: 0.01); XCTFail("live parent") } catch {}
         session = nil
         let outsider = Process(); outsider.executableURL = URL(fileURLWithPath: "/bin/sleep"); outsider.arguments = ["30"]
@@ -177,7 +184,7 @@ final class MaintenanceContinuationTests: XCTestCase {
             try? FileManager.default.removeItem(at: preferencesBackup)
         }
         let directory = root.appendingPathComponent("journal")
-        var session: MaintenanceRemovalSession? = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
         let foreignBackup = root.appendingPathComponent(".Fixture.app.watt-removal-" + request.receipt.id.uuidString)
         try Data("foreign backup".utf8).write(to: foreignBackup)
         process.terminate(); process.waitUntilExit()
@@ -211,7 +218,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let forged = try JSONDecoder().decode(MaintenanceRemovalPlan.self, from: JSONSerialization.data(withJSONObject: altered))
         XCTAssertThrowsError(try forged.restore(receipt: request.receipt, observer: original))
         let directory = root.appendingPathComponent("journal")
-        var session: MaintenanceRemovalSession? = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
         try Data("foreign backup".utf8).write(to: root.appendingPathComponent(".Fixture.app.watt-removal-" + request.receipt.id.uuidString))
         process.terminate(); process.waitUntilExit()
         do { try await session!.finish(timeout: 1); XCTFail("existing backup") } catch {}
@@ -238,7 +245,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let (root, process, request, plan) = try fixture()
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
-        let session = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan)
+        let session = try fixtureSession(directory: directory, request: request, plan: plan)
         let actual = try MaintenanceProcessWitness.observeLive(pid: process.processIdentifier)
         XCTAssertThrowsError(try MaintenanceRemovalSession.recover(directory: directory, receipt: request.receipt, observer: actual))
         try FileManager.default.moveItem(at: directory, to: root.appendingPathComponent("original-journal"))
