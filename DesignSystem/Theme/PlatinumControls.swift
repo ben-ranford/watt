@@ -679,6 +679,7 @@ final class PlatinumButtonCell: NSButtonCell {
     }
 }
 
+@MainActor
 enum PlatinumMenuChrome {
     static func apply(_ menu: NSMenu) {
         guard WattThemeCenter.theme == .platinum else { return }
