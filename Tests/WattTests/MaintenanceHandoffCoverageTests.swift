@@ -1,8 +1,10 @@
 import AppKit
-import Security
 import SwiftUI
 import XCTest
 @testable import Watt
+#if SWIFT_PACKAGE
+import WattMaintenanceShared
+#endif
 
 /// The maintenance handoff rejects a bad companion before it launches anything.
 @MainActor
