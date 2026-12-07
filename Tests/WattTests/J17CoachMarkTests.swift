@@ -4,6 +4,9 @@ import XCTest
 #if SWIFT_PACKAGE
 import WattFixtures
 #endif
+#if canImport(WattMaintenanceShared)
+import WattMaintenanceShared
+#endif
 @testable import Watt
 
 @MainActor
