@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.5](https://github.com/ben-ranford/watt/compare/v1.4.4...v1.4.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **menubar:** keep status item visible on launch ([#123](https://github.com/ben-ranford/watt/issues/123)) ([aaa2003](https://github.com/ben-ranford/watt/commit/aaa20030dccb5b853d052c46d81744b104fc5135))
+
 ## [1.4.4](https://github.com/ben-ranford/watt/compare/v1.4.3...v1.4.4) (2026-12-04)
 
 
