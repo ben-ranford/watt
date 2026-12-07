@@ -108,13 +108,20 @@ final class ProductionHelperIPC: HelperIPCTransport {
     }
 
     func connect() async throws -> HelperPeer {
+        let reply = try await handshake()
+        guard let verifiedIdentity else { throw ServiceFailure.untrustedIdentity }
+        return HelperPeer(identifier: HelperIdentity.helperIdentifier, identity: verifiedIdentity, protocolVersion: reply.version)
+    }
+
+    /// Binds subsequent replies on this authenticated connection to the daemon that answered ping.
+    @discardableResult
+    func handshake() async throws -> HelperReply {
         try openConnection()
         let reply = try await request(.init(command: .ping, generation: UUID()))
         guard reply.status == .ready else { invalidate(); throw Failure.invalidReply }
         daemonInstance = reply.daemonInstance
         daemonBuild = reply.build
-        guard let verifiedIdentity else { throw ServiceFailure.untrustedIdentity }
-        return HelperPeer(identifier: HelperIdentity.helperIdentifier, identity: verifiedIdentity, protocolVersion: reply.version)
+        return reply
     }
 
     func send(_ message: HelperMessage) async throws -> HelperMessage {
@@ -154,7 +161,12 @@ final class ProductionHelperIPC: HelperIPCTransport {
                        onReply: @escaping @Sendable (Data) -> Void) {
         pending[request.id] = continuation
         deadlines[request.id] = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(request.command == .diagnosticCapture || request.command == .sample ? 5 : 3)) }
+            let timeout: Duration
+            switch request.command {
+            case .diagnosticCapture, .sample, .setLowPowerMode, .prepareUpdate: timeout = .seconds(5)
+            case .ping, .lowPowerModeCapability: timeout = .seconds(3)
+            }
+            do { try await Task.sleep(for: timeout) }
             catch { return }
             self?.finish(request.id, result: .failure(Failure.timedOut))
             self?.invalidate()

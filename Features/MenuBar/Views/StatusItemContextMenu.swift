@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// Native secondary-click menu attached to the single SwiftUI status item.
 @MainActor
@@ -28,6 +29,46 @@ enum StatusItemContextMenu {
             item.keyEquivalent = key
             item.keyEquivalentModifierMask = key.isEmpty ? [] : .command
             menu.addItem(item)
+        }
+        if let mode = router.lowPowerMode {
+            let toggle = ActionMenuItem(title: "Low Power Mode", isEnabled: {
+                mode.presentation.canToggle
+            }) {
+                router.endMenuSetupPresentation(presentationID)
+                Task { await mode.toggle() }
+            }
+            let setup = ActionMenuItem(title: "Set Up Helper…") {
+                mode.showHelperSetup()
+                if !router.statusPanelPresented { router.showStatusPanel() }
+            }
+            let retry = ActionMenuItem(title: "Try Again") {
+                router.endMenuSetupPresentation(presentationID)
+                Task { await mode.retry() }
+            }
+            menu.addItem(toggle)
+            menu.addItem(setup)
+            menu.addItem(retry)
+            menu.addItem(.separator())
+            menu.lowPowerModeObservation = mode.$presentation.sink { [weak toggle, weak setup, weak retry] state in
+                guard let toggle, let setup, let retry else { return }
+                switch state.control {
+                case .checking: toggle.title = "Checking Low Power Mode…"
+                case .unknown: toggle.title = "Status unavailable"
+                case .unsupported: toggle.title = "Low Power Mode unsupported"
+                case .applying(let enabled): toggle.title = enabled ? "Turning on…" : "Turning off…"
+                case .failed: toggle.title = "Low Power Mode change failed"
+                case .helperRequired, .ready: toggle.title = "Low Power Mode"
+                }
+                toggle.isEnabled = state.canToggle
+                toggle.state = state.active == .low ? .on : .off
+                setup.isHidden = state.control != .helperRequired && !state.showsSetup
+                if case .failed = state.control {
+                    retry.isHidden = state.showsSetup
+                } else {
+                    retry.isHidden = true
+                }
+            }
+            mode.refresh()
         }
         if !preferences.onboarding.completed {
             let expected = preferences.onboarding
@@ -97,6 +138,7 @@ enum StatusItemContextMenu {
 
 private final class SetupContextMenu: NSMenu {
     let endPresentation: () -> Void
+    var lowPowerModeObservation: AnyCancellable?
 
     init(endPresentation: @escaping () -> Void) {
         self.endPresentation = endPresentation
