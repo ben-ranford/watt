@@ -453,10 +453,16 @@ struct SettingsRootView: View {
                 Toggle("Check for updates automatically", isOn: $preferences.checkForUpdatesAutomatically)
                     .accessibilityIdentifier("settings.automaticUpdates")
                 LabeledContent {
-                    Button("Check for Updates Now") { router.checkForUpdatesNow() }
-                        .disabled(!router.canCheckForUpdates)
-                        .wattControlLabel("Check for Updates Now")
-                        .accessibilityIdentifier("settings.checkForUpdatesNow")
+                    if router.offersReadyInstall {
+                        Button("Install Update") { router.present(.softwareUpdate) }
+                            .wattControlLabel("Install Update")
+                            .accessibilityIdentifier("settings.checkForUpdatesNow")
+                    } else {
+                        Button("Check for Updates Now") { router.checkForUpdatesNow() }
+                            .disabled(!router.canCheckForUpdates)
+                            .wattControlLabel("Check for Updates Now")
+                            .accessibilityIdentifier("settings.checkForUpdatesNow")
+                    }
                 } label: {
                     Text("Check for Updates")
                     if let reason = router.updateUnavailableReason {

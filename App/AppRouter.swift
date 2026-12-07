@@ -324,26 +324,83 @@ final class AppRouter: ObservableObject {
     @Published private(set) var resumingProtectedUpdate = false
 
     func recoverUpdateStartup(adapter: UpdateAdapter) async {
+        reconcilePersistedUpdate(adapter: adapter)
         let pending = await adapter.recoverProtectedStartup()
-        let next = adapter.state
-        if updates.restoreVerifiedTransaction(next) {
-            if case .completed(let receipt) = next {
-                downloadVersion = nil
-                pendingProtectedReceipt = nil
+        switch adapter.state {
+        case .completed(let receipt):
+            downloadVersion = nil
+            pendingProtectedReceipt = nil
+            pendingReadyOffer = false
+            if updates.restoreVerifiedTransaction(.completed(receipt)) || updates.state == .completed(receipt) {
                 noteHelperFollowUp(receipt)
-                return
             }
-            if let item = pending.first {
+        case .staged(let receipt):
+            if let item = pending.first(where: { $0.receipt == receipt }) {
                 pendingProtectedReceipt = item.receipt
                 downloadVersion = item.version
+                _ = updates.restoreVerifiedTransaction(.staged(receipt))
+                pendingReadyOffer = true
+                showReadyUpdateIfPresentationAllows()
             }
+        default:
+            // The previous process quit after persisting completion. This process
+            // is the one that should offer the helper follow-up.
+            if case .completed(let receipt) = updates.state {
+                noteHelperFollowUp(receipt)
+            }
+        }
+    }
+
+    /// Launch and every manual check call this before trusting a saved receipt.
+    /// A stale staged update is dropped so Check for Updates can run. A newer
+    /// staged update is offered as Install.
+    func reconcilePersistedUpdate(adapter: UpdateAdapter, now: Date = Date()) {
+        let offers = adapter.reconcilePersistedReadyUpdates(now: now)
+        if let offer = offers.max(by: { $0.build < $1.build }) {
+            adoptReadyOffer(offer)
             return
         }
-        // The previous process quit after persisting completion. This process
-        // is the one that should offer the helper follow-up.
-        if case .completed(let receipt) = updates.state {
-            noteHelperFollowUp(receipt)
+        guard !adapter.hasUnresolvedUpdate() else { return }
+        releaseBlockingReceipt()
+    }
+
+    private var pendingReadyOffer = false
+
+    /// The Settings and menu controls offer Install instead of a disabled check.
+    var offersReadyInstall: Bool { readyReceipt != nil || pendingProtectedReceipt != nil }
+
+    private func adoptReadyOffer(_ offer: UpdateAdapter.PersistedReadyUpdate) {
+        if case .failed(_, .some(let blocking)) = updates.state, blocking != offer.receipt {
+            _ = updates.acknowledgeDiscard(blocking, generation: updates.generation)
         }
+        let adopted = updates.restoreVerifiedTransaction(.staged(offer.receipt))
+        guard adopted || updates.state == .staged(offer.receipt) else { return }
+        downloadVersion = offer.version
+        pendingReadyOffer = true
+        showReadyUpdateIfPresentationAllows()
+    }
+
+    private func showReadyUpdateIfPresentationAllows() {
+        guard pendingReadyOffer, presentationReady else { return }
+        pendingReadyOffer = false
+        present(.softwareUpdate)
+    }
+
+    /// A persisted receipt that reconciliation proved is not installable.
+    private func releaseBlockingReceipt() {
+        switch updates.state {
+        case .failed(_, .some(let receipt)):
+            _ = updates.acknowledgeDiscard(receipt, generation: updates.generation)
+        case .staged(let receipt), .installing(let receipt), .awaitingRelaunch(let receipt),
+             .handoffAccepted(let receipt), .adminRequired(let receipt):
+            let generation = updates.generation
+            guard updates.accept(.failed(.cancelled, receipt), generation: generation) else { return }
+            _ = updates.acknowledgeDiscard(receipt, generation: updates.generation)
+        default:
+            break
+        }
+        pendingReadyOffer = false
+        downloadVersion = nil
     }
 
     func resumeProtectedUpdate() async {
@@ -972,6 +1029,10 @@ final class AppRouter: ObservableObject {
 
     func notePresentationReady() {
         presentationReady = true
+        if pendingReadyOffer {
+            pendingReadyOffer = false
+            present(.softwareUpdate)
+        }
         deliverHelperUpdateFollowUp()
     }
 
