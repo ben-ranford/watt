@@ -180,6 +180,17 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let helper = try XCTUnwrap(HarmlessMaintenanceWriter.path(of: getpid()))
         let provesStopped = { child.provesStopped(helperPath: helper) }
         XCTAssertTrue(child.provesStopped(helperPath: directory.appendingPathComponent("WattHelper").path))
+        let unavailableChildPath: (pid_t) -> String? = { pid in
+            if pid == child.pid { errno = ESRCH; return nil }
+            return HarmlessMaintenanceWriter.path(of: pid)
+        }
+        // A failed path lookup still recognizes the live writer by name and lineage.
+        XCTAssertFalse(MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helper, owner: geteuid(),
+            executable: child.executable, pids: [child.pid], pathForPID: unavailableChildPath))
+        // With both lookups unavailable, BSD info still shows a live matching UID.
+        XCTAssertFalse(MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helper, owner: geteuid(),
+            executable: child.executable, pids: [child.pid], pathForPID: unavailableChildPath,
+            nameForPID: { _ in errno = ESRCH; return nil }))
         XCTAssertEqual(HarmlessMaintenanceWriter.path(of: child.pid), child.executable)
         let system = System(); system.registrationStatus = .enabled
         let receipt = OperationReceipt(createdAt: Date())

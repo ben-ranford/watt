@@ -57,24 +57,20 @@ public enum MaintenanceProcessWitness {
     }
 
     static func mutationProcessesAbsent(helperPath: String, owner: uid_t, executable: String,
-                                        pids: some Sequence<pid_t>) -> Bool {
+                                        pids: some Sequence<pid_t>,
+                                        pathForPID: (pid_t) -> String? = executablePath,
+                                        nameForPID: (pid_t) -> String? = executableName) -> Bool {
         let writerName = URL(fileURLWithPath: executable).lastPathComponent
         let helperName = URL(fileURLWithPath: helperPath).lastPathComponent
 
         for pid in pids where pid > 0 {
-            let path = executablePath(pid)
-            if let value = path.value {
-                guard value == executable else { continue }
+            if let path = pathForPID(pid) {
+                guard path == executable else { continue }
             } else {
-                if path.error == ESRCH { continue }
-                guard path.error != 0 else { return false }
-                var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
-                errno = 0
-                let length = proc_name(pid, &buffer, UInt32(buffer.count))
-                if length > 0, let name = processString(buffer) {
+                // A live process can lose its executable vnode and report ESRCH.
+                if let name = nameForPID(pid) {
                     guard writerName.hasPrefix(name) else { continue }
                 } else {
-                    if processGone { continue }
                     // A path/name failure alone cannot dismiss a live writer. BSD
                     // info can prove exit or a process outside the writer's UID.
                     guard let info = processInfo(pid) else {
@@ -95,7 +91,7 @@ public enum MaintenanceProcessWitness {
             let child = ProcessLineage(info)
             guard child.parent > 1,
                   let parent = processLineage(child.parent), parent.started <= child.started,
-                  let parentPath = executablePath(child.parent).value,
+                  let parentPath = pathForPID(child.parent),
                   parentPath != helperPath,
                   URL(fileURLWithPath: parentPath).lastPathComponent != helperName,
                   processLineage(child.parent) == parent,
@@ -120,7 +116,7 @@ public enum MaintenanceProcessWitness {
         }
     }
 
-    private static var processGone: Bool { errno == ESRCH || errno == ENOENT }
+    private static var processGone: Bool { errno == ESRCH }
 
     private static func canOwnWriter(_ info: proc_bsdinfo, owner: uid_t) -> Bool {
         info.pbi_uid == owner || info.pbi_ruid == owner || info.pbi_svuid == owner
@@ -139,11 +135,16 @@ public enum MaintenanceProcessWitness {
         processInfo(pid).map(ProcessLineage.init)
     }
 
-    private static func executablePath(_ pid: pid_t) -> (value: String?, error: Int32) {
+    private static func executablePath(_ pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
-        errno = 0
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        return length > 0 ? (processString(buffer), 0) : (nil, errno)
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return processString(buffer)
+    }
+
+    private static func executableName(_ pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
+        guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return processString(buffer)
     }
 
     private static func processString(_ bytes: [CChar]) -> String? {
