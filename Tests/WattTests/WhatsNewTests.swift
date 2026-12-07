@@ -378,17 +378,21 @@ final class WhatsNewTests: XCTestCase {
         window.contentView = host
         window.makeKeyAndOrderFront(nil)
         host.layoutSubtreeIfNeeded()
+        let committed = expectation(description: "SwiftUI installs Done")
+        DispatchQueue.main.async { committed.fulfill() }
+        wait(for: [committed], timeout: 2)
+        host.layoutSubtreeIfNeeded()
         XCTAssertEqual(strike.plays, 0, "Showing the window does not play the bolt")
 
-        try clickDone(in: host)
+        try pressDone(in: host)
         XCTAssertEqual(strike.plays, 1)
         let frame = try XCTUnwrap(strike.requests.first?.doneButtonFrame, "The bolt aims at Done")
         XCTAssertGreaterThan(frame.width, 1)
         XCTAssertGreaterThan(frame.height, 1)
-        try clickDone(in: host)
+        try pressDone(in: host)
         XCTAssertEqual(strike.plays, 1, "Done again while the bolt plays does not start another")
         strike.finish?()
-        try clickDone(in: host)
+        try pressDone(in: host)
         XCTAssertEqual(strike.plays, 1, "After it has played, Done only closes")
     }
 
@@ -426,40 +430,46 @@ final class WhatsNewTests: XCTestCase {
                                         hostWindow: host, statusItemPlacement: placement)
     }
 
-    private func clickDone(in root: NSView) throws {
-        if let marked = find(identifier: "whatsNew.done", in: root) {
-            if let button = marked as? NSButton {
-                button.performClick(nil)
-                return
-            }
-            if let button = buttons(in: marked).first {
-                button.performClick(nil)
-                return
-            }
-            var ancestor = marked.superview
-            while let view = ancestor {
-                if let button = view as? NSButton {
-                    button.performClick(nil)
-                    return
-                }
-                ancestor = view.superview
-            }
-        }
-        let found = buttons(in: root)
-        XCTAssertEqual(found.count, 1, "What's New has one Done button")
-        try XCTUnwrap(found.first).performClick(nil)
+    /// SwiftUI's prominent Done is not always an NSButton in the subview tree.
+    /// Press the control that publishes `whatsNew.done`, the same action a click takes.
+    private func pressDone(in root: NSView) throws {
+        var seen: Set<ObjectIdentifier> = []
+        if press(identifier: "whatsNew.done", on: root, seen: &seen) { return }
+        let identifiers = accessibilityIdentifiers(in: root)
+        XCTFail("Done was not pressable. Identifiers: \(identifiers)")
     }
 
-    private func find(identifier: String, in root: NSView) -> NSView? {
-        if root.accessibilityIdentifier() == identifier { return root }
-        for subview in root.subviews {
-            if let match = find(identifier: identifier, in: subview) { return match }
+    private func press(identifier: String, on object: NSObject, seen: inout Set<ObjectIdentifier>) -> Bool {
+        let token = ObjectIdentifier(object)
+        guard seen.insert(token).inserted else { return false }
+        if object.accessibilityIdentifier() == identifier {
+            if let button = object as? NSButton {
+                button.performClick(nil)
+                return true
+            }
+            if object.accessibilityPerformPress() { return true }
         }
-        return nil
+        let children = object.accessibilityChildren() as? [NSObject] ?? []
+        if children.contains(where: { press(identifier: identifier, on: $0, seen: &seen) }) { return true }
+        guard let view = object as? NSView else { return false }
+        return view.subviews.contains { press(identifier: identifier, on: $0, seen: &seen) }
     }
 
-    private func buttons(in view: NSView) -> [NSButton] {
-        (view as? NSButton).map { [$0] } ?? view.subviews.flatMap { buttons(in: $0) }
+    private func accessibilityIdentifiers(in root: NSView) -> [String] {
+        var seen: Set<ObjectIdentifier> = []
+        var found: [String] = []
+        collectIdentifiers(on: root, seen: &seen, into: &found)
+        return found
+    }
+
+    private func collectIdentifiers(on object: NSObject, seen: inout Set<ObjectIdentifier>, into found: inout [String]) {
+        let token = ObjectIdentifier(object)
+        guard seen.insert(token).inserted else { return }
+        if let identifier = object.accessibilityIdentifier(), !identifier.isEmpty { found.append(identifier) }
+        let children = object.accessibilityChildren() as? [NSObject] ?? []
+        for child in children { collectIdentifiers(on: child, seen: &seen, into: &found) }
+        guard let view = object as? NSView else { return }
+        for subview in view.subviews { collectIdentifiers(on: subview, seen: &seen, into: &found) }
     }
 }
 
