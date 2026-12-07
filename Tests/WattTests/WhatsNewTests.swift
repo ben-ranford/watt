@@ -435,41 +435,38 @@ final class WhatsNewTests: XCTestCase {
     private func pressDone(in root: NSView) throws {
         var seen: Set<ObjectIdentifier> = []
         if press(identifier: "whatsNew.done", on: root, seen: &seen) { return }
-        let identifiers = accessibilityIdentifiers(in: root)
-        XCTFail("Done was not pressable. Identifiers: \(identifiers)")
+        XCTFail("Done was not pressable. Identifiers: \(accessibilityIdentifiers(in: root))")
     }
 
-    private func press(identifier: String, on object: NSObject, seen: inout Set<ObjectIdentifier>) -> Bool {
-        let token = ObjectIdentifier(object)
-        guard seen.insert(token).inserted else { return false }
-        if object.accessibilityIdentifier() == identifier {
-            if let button = object as? NSButton {
-                button.performClick(nil)
-                return true
-            }
-            if object.accessibilityPerformPress() { return true }
+    private func press(identifier: String, on object: Any, seen: inout Set<ObjectIdentifier>) -> Bool {
+        guard let element = object as? any NSAccessibilityProtocol,
+              seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return false }
+        if element.accessibilityIdentifier() == identifier, performPress(on: object) { return true }
+        if (element.accessibilityChildren() ?? []).contains(where: { press(identifier: identifier, on: $0, seen: &seen) }) {
+            return true
         }
-        let children = object.accessibilityChildren() as? [NSObject] ?? []
-        if children.contains(where: { press(identifier: identifier, on: $0, seen: &seen) }) { return true }
-        guard let view = object as? NSView else { return false }
-        return view.subviews.contains { press(identifier: identifier, on: $0, seen: &seen) }
+        return ((object as? NSView)?.subviews ?? []).contains { press(identifier: identifier, on: $0, seen: &seen) }
+    }
+
+    private func performPress(on object: Any) -> Bool {
+        if let button = object as? NSButton {
+            button.performClick(nil)
+            return true
+        }
+        guard let element = object as? any NSAccessibilityProtocol else { return false }
+        return element.accessibilityPerformPress()
     }
 
     private func accessibilityIdentifiers(in root: NSView) -> [String] {
-        var seen: Set<ObjectIdentifier> = []
-        var found: [String] = []
-        collectIdentifiers(on: root, seen: &seen, into: &found)
-        return found
-    }
-
-    private func collectIdentifiers(on object: NSObject, seen: inout Set<ObjectIdentifier>, into found: inout [String]) {
-        let token = ObjectIdentifier(object)
-        guard seen.insert(token).inserted else { return }
-        if let identifier = object.accessibilityIdentifier(), !identifier.isEmpty { found.append(identifier) }
-        let children = object.accessibilityChildren() as? [NSObject] ?? []
-        for child in children { collectIdentifiers(on: child, seen: &seen, into: &found) }
-        guard let view = object as? NSView else { return }
-        for subview in view.subviews { collectIdentifiers(on: subview, seen: &seen, into: &found) }
+        var seen = Set<ObjectIdentifier>()
+        func collect(_ object: Any) -> [String] {
+            guard let element = object as? any NSAccessibilityProtocol,
+                  seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return [] }
+            let own = element.accessibilityIdentifier().map { [$0] } ?? []
+            return own + (element.accessibilityChildren() ?? []).flatMap(collect)
+                + ((object as? NSView)?.subviews ?? []).flatMap(collect)
+        }
+        return collect(root)
     }
 }
 
