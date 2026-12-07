@@ -8,7 +8,7 @@ struct UpdateRootView: View {
     var softwareUpdate = false
     var body: some View {
         if theme == .platinum, softwareUpdate {
-            PlatinumSoftwareUpdateScreen(router: router, store: router.updates, dismiss: dismiss)
+            PlatinumSoftwareUpdateScreen(router: router, store: router.updates, dismiss: { dismiss() })
                 .background(UpToDatePresentation(router: router) { dismiss() })
                 .background(CouldntCheckPresentation(router: router) { dismiss() })
                 .onDisappear { router.closeUpdatePresentation() }
