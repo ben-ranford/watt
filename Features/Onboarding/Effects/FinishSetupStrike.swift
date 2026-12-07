@@ -8,6 +8,7 @@ import SwiftUI
 // status item (only when that item is really visible). The effect lives in a
 // borderless, click-through overlay panel that exists only while it plays,
 // so there is no cost while idle. Reduce Motion shows a static glow instead.
+// What's New reuses this strike when Done closes the automatic post-update window.
 // Design reference: the Finish Setup lightning page in the Watt Figma file, boards L1 to L6.
 
 /// Seconds from the Done click. Matches the reviewed prototype.

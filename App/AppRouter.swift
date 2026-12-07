@@ -594,6 +594,12 @@ final class AppRouter: ObservableObject {
     }
     @Published private(set) var whatsNewPresentation: WhatsNewPresentation?
     private let whatsNew: WhatsNewStore
+    /// The Finish Setup bolt. What's New plays that same strike once, on Done.
+    var finishSetupStrike: any FinishSetupStrikePlaying
+    /// True for the automatic post-update What's New window, until Done starts the bolt.
+    private(set) var whatsNewStrikeArmed = false
+    /// True until that bolt closes the window, so a second Done does not dismiss early.
+    private(set) var whatsNewStrikePlaying = false
 
     init(updateService: (any UpdateService)? = nil, updates: UpdateStore? = nil,
          updateConfigurationFailure: ServiceFailure? = nil,
@@ -602,6 +608,7 @@ final class AppRouter: ObservableObject {
         self.updateConfigurationFailure = updateConfigurationFailure
         self.updates = updates ?? UpdateStore()
         self.whatsNew = WhatsNewStore(storage: whatsNewStorage ?? InMemoryStorage())
+        self.finishSetupStrike = FinishSetupStrikeController.shared
         helperObservation = settingsHelperSetup.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
@@ -746,8 +753,23 @@ final class AppRouter: ObservableObject {
                 return
             }
             whatsNewPresentation = WhatsNewPresentation(version: version, notes: notes)
+            // Done on this window is the finish, same as setup. Settings restore does not arm it.
+            whatsNewStrikeArmed = true
             present(.whatsNew)
         }
+    }
+
+    /// Starts the bolt for the automatic What's New window. A second call, a manual
+    /// reopen, and any launch that did not present that window return false.
+    func takeWhatsNewStrike() -> Bool {
+        guard whatsNewStrikeArmed, !whatsNewStrikePlaying else { return false }
+        whatsNewStrikeArmed = false
+        whatsNewStrikePlaying = true
+        return true
+    }
+
+    func whatsNewStrikeDidEnd() {
+        whatsNewStrikePlaying = false
     }
 
     /// The window is on screen. A later launch of this version does not show it again.
