@@ -363,21 +363,15 @@ final class J17CoachMarkTests: XCTestCase {
         delegate.installFallbackStatusItem(router: router, powerStore: .preview, preferences: preferences)
         let deadline = Date(timeIntervalSinceNow: 4)
         while Date() < deadline {
-            let shown = NSApplication.shared.windows.contains { window in
-                window.isVisible && String(describing: type(of: window)).contains("Popover")
-            }
-            if preferences.onboarding.checkpoint != .coachMark || shown { break }
-            RunLoop.main.run(mode: .common, before: Date(timeIntervalSinceNow: 0.05))
+            if preferences.onboarding.checkpoint != .coachMark || coachMarkIsVisible() { break }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
 
         let setup = NSApplication.shared.windows.filter { $0.isVisible && $0.title == "Watt? Setup" }
         XCTAssertEqual(setup.count, 0)
         XCTAssertFalse(visibleTreeContains("This step"))
         if preferences.onboarding.checkpoint == .coachMark {
-            let coachMarkShown = NSApplication.shared.windows.contains { window in
-                window.isVisible && String(describing: type(of: window)).contains("Popover")
-            }
-            XCTAssertTrue(coachMarkShown, "The coach mark is on screen when it can be anchored")
+            XCTAssertTrue(coachMarkIsVisible(), "The coach mark is on screen when it can be anchored")
             CoachMarkView.acknowledge(preferences: preferences, router: router)
         }
         let restored = PreferencesStore(storage: storage)
@@ -409,6 +403,15 @@ final class J17CoachMarkTests: XCTestCase {
 
     private func flush() {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+    }
+
+    private func coachMarkIsVisible() -> Bool {
+        NSApplication.shared.windows.contains { window in
+            guard window.isVisible else { return false }
+            if String(describing: type(of: window)).contains("Popover") { return true }
+            return viewTreeContains("onboarding.coachMark.gotIt", in: window.contentView)
+                || viewTreeContains("Watt? is up here", in: window.contentView)
+        }
     }
 
     private func visibleTreeContains(_ needle: String) -> Bool {
