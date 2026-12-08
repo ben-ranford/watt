@@ -58,7 +58,13 @@ struct PowerHistoryChartView: View {
             .interpolationMethod(.linear)
             .lineStyle(StrokeStyle(lineWidth: 1.5))
         }
-        .chartForegroundStyleScale(scale)
+        .chartForegroundStyleScale([
+            PowerHistoryChannel.system.rawValue: WattColors.primaryLabel,
+            PowerHistoryChannel.charger.rawValue: WattColors.success,
+            PowerHistoryChannel.battery.rawValue: WattColors.accent,
+            PowerHistoryChannel.cpu.rawValue: WattColors.secondaryLabel,
+            PowerHistoryChannel.gpu.rawValue: WattColors.disabledLabel
+        ])
         .chartXScale(domain: now.addingTimeInterval(-window.duration)...now)
         .chartLegend(position: .bottom, alignment: .leading)
         .chartXAxis {
@@ -75,24 +81,6 @@ struct PowerHistoryChartView: View {
             transaction.disablesAnimations = true
         }
         .accessibilityIdentifier("settings.history.chart")
-    }
-
-    private var scale: [String: Color] {
-        var mapping: [String: Color] = [:]
-        for channel in PowerHistoryChannel.allCases where points.contains(where: { $0.channel == channel.rawValue }) {
-            mapping[channel.rawValue] = color(for: channel)
-        }
-        return mapping
-    }
-
-    private func color(for channel: PowerHistoryChannel) -> Color {
-        switch channel {
-        case .system: WattColors.primaryLabel
-        case .charger: WattColors.success
-        case .battery: WattColors.accent
-        case .cpu: WattColors.secondaryLabel
-        case .gpu: WattColors.disabledLabel
-        }
     }
 
     private var failureMessage: String? {
