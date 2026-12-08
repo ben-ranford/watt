@@ -378,6 +378,9 @@ struct WattApp: App {
         }
         if let update = productionUpdate {
             appRouter.configureUpdateInstallation(adapter: update.adapter)
+            // Before the first frame, so a stale staged receipt cannot grey out
+            // Check for Updates. The async recovery pass still runs afterwards.
+            appRouter.reconcilePersistedUpdate(adapter: update.adapter)
             Task {
                 await appRouter.recoverUpdateStartup(adapter: update.adapter)
                 UpdateLaunchAcknowledgementService.retireHandshakeEvidence()

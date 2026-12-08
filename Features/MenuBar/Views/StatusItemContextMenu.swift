@@ -77,11 +77,19 @@ enum StatusItemContextMenu {
         add("Settings…", key: ",", to: menu, action: router.showSettings)
         menu.addItem(.separator())
         add("About Watt?", to: menu, action: onAbout)
-        let check = ActionMenuItem(title: "Check for Updates…", isEnabled: { router.canCheckForUpdates }) {
-            router.checkForUpdatesFromMenu(presentationID: presentationID)
+        let offerInstall = router.offersReadyInstall
+        let check = ActionMenuItem(
+            title: offerInstall ? "Install Update…" : "Check for Updates…",
+            isEnabled: { router.offersReadyInstall || router.canCheckForUpdates }
+        ) {
+            if router.offersReadyInstall {
+                router.present(.softwareUpdate)
+            } else {
+                router.checkForUpdatesFromMenu(presentationID: presentationID)
+            }
         }
         check.keyEquivalentModifierMask = []
-        check.isEnabled = router.canCheckForUpdates
+        check.isEnabled = offerInstall || router.canCheckForUpdates
         menu.addItem(check)
         menu.addItem(.separator())
         add("Quit Watt?", key: "q", to: menu, action: onQuit)
