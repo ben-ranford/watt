@@ -459,6 +459,12 @@ struct WattApp: App {
         let appPowerStore = PowerReadingStore(currentReading: .unavailable,
             telemetry: SystemPowerSourceTelemetryService(),
             componentTelemetry: productionHelper.map { ProductionHelperTelemetry(transport: $0.transport) })
+        if let historyURL = try? PowerHistoryFileStore.productionURL() {
+            appPowerStore.attachHistory(PowerHistoryRecorder(
+                storage: PowerHistoryFileStore(fileURL: historyURL),
+                clock: SystemWattClock(),
+                observesTermination: true))
+        }
         productionHelper?.transport.onInvalidated = { [weak appPowerStore, weak service = productionHelper?.service] in
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
