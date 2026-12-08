@@ -13,11 +13,21 @@ enum HelperInstallPresence: Equatable, Sendable {
     case unfinished
     /// The helper is set up, but for a different copy of Watt?.
     case otherCopy
+    /// This copy is newer than the helper it is updating.
+    case needsUpdate
 
     static func detect(pinsPresent: Bool, journalPresent: Bool, helperPresent: Bool) -> Self {
         if pinsPresent { return .otherCopy }
         if journalPresent || helperPresent { return .unfinished }
         return .notInstalled
+    }
+
+    /// Pins left by an older helper this copy is updating are not another copy.
+    static func whileUpdateOutstanding(_ probed: Self) -> Self {
+        switch probed {
+        case .notInstalled: return .notInstalled
+        case .unfinished, .otherCopy, .needsUpdate: return .needsUpdate
+        }
     }
 
     /// Checks only whether the fixed protected paths exist. Nothing is opened.
@@ -33,6 +43,7 @@ enum HelperInstallPresence: Equatable, Sendable {
         case .notInstalled: return "Not installed"
         case .unfinished: return "Not finished"
         case .otherCopy: return "Other copy"
+        case .needsUpdate: return "Needs update"
         }
     }
     var statusSubtitle: String {
@@ -40,6 +51,7 @@ enum HelperInstallPresence: Equatable, Sendable {
         case .notInstalled: return HelperUnavailableReason.installationRequired.message
         case .unfinished: return "Helper setup didn’t finish. Install it again to finish setting it up."
         case .otherCopy: return "The helper is set up for a different copy of Watt?. Install it again to use it with this copy."
+        case .needsUpdate: return "The helper is older than this copy of Watt?. Update it to use it with this copy."
         }
     }
     var componentsSubtitle: String {
@@ -47,6 +59,7 @@ enum HelperInstallPresence: Equatable, Sendable {
         case .notInstalled: return "Helper not installed"
         case .unfinished: return "Helper setup didn’t finish"
         case .otherCopy: return "Helper set up for another copy"
+        case .needsUpdate: return "Helper needs an update"
         }
     }
 }
@@ -629,11 +642,11 @@ struct SettingsHelperRows: View {
                         .wattFade(.state, when: setup.canRepairHelper, enabled: motionEnabled)
                 }
                 if setup.canInstallHelper {
-                    Button("Install Helper…") { Task { await setup.installFromInterface(preferences: preferences) } }
+                    Button(setup.helperInstallButtonTitle) { Task { await setup.installFromInterface(preferences: preferences) } }
                         .disabled(removing || setup.isInstalling)
-                        .wattControlLabel("Install Helper…")
+                        .wattControlLabel(setup.helperInstallButtonTitle)
                         .accessibilityIdentifier("settings.helper.install")
-                        .wattFade(.state, when: setup.canInstallHelper, enabled: motionEnabled)
+                        .wattFade(.state, when: setup.helperInstallButtonTitle, enabled: motionEnabled)
                 } else if setup.canRemoveHelper {
                     Button("Remove…", action: remove)
                         .buttonStyle(.bordered)
@@ -821,18 +834,40 @@ final class SettingsHelperSetup: ObservableObject {
     var canInstallHelper: Bool {
         installHelper != nil && service == nil && !helperOn && unavailableReason == .installationRequired
     }
+    /// "Update Helper…" retries a launch update that did not finish. A first install stays "Install Helper…".
+    var helperInstallButtonTitle: String {
+        installPresence == .needsUpdate ? "Update Helper…" : "Install Helper…"
+    }
+    /// True after a launch update stopped, once Settings can show the password dialog again.
+    var canRetryHelperUpdate: Bool { launchUpdate.canRetry && canInstallHelper && !isInstalling }
+    private(set) var launchUpdate = LaunchHelperUpdateSession()
+    /// Injected so the wait, cancel, and retry steps can move time without sleeping.
+    var helperUpdateNow: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    private var helperUpdateOutstanding = false
+
     func installFromInterface(preferences: PreferencesStore? = nil) async -> ServiceFailure? {
         if let preferences { activePreferences = preferences }
         guard canInstallHelper, !isInstalling, let installHelper else { return .unknownStatus }
+        if launchUpdate.canRetry {
+            launchUpdate.retry(now: helperUpdateNow())
+        }
         isInstalling = true
         installResult = nil
         let failure = await installHelper()
         isInstalling = false
-        installPresence = presenceProbe()
         if let failure {
-            installResult = Self.installFailureMessage(failure)
-        } else if let activePreferences {
-            armComponentsOptIn(activePreferences)
+            if helperUpdateOutstanding {
+                launchUpdate.record(failure)
+                installResult = Self.launchUpdateFailureMessage(failure)
+            } else {
+                installResult = Self.installFailureMessage(failure)
+            }
+            installPresence = displayedPresence(presenceProbe())
+        } else {
+            helperUpdateOutstanding = false
+            launchUpdate.finish(nil)
+            installPresence = presenceProbe()
+            if let activePreferences { armComponentsOptIn(activePreferences) }
         }
         return failure
     }
@@ -903,7 +938,7 @@ final class SettingsHelperSetup: ObservableObject {
         ipcResponding = responding
         // A working helper does not consult the "can't use it" disk check.
         // That check is for the off state, and it has to move while Watt is open.
-        if !responding || !helperServiceAvailable { installPresence = presenceProbe() }
+        if !responding || !helperServiceAvailable { installPresence = displayedPresence(presenceProbe()) }
         if responding {
             persistComponentsOptIn()
             storeComponentsPreferenceIfAnswering()
@@ -929,29 +964,75 @@ final class SettingsHelperSetup: ObservableObject {
     /// Shown once when launch tried to update an older helper and did not finish.
     static func launchUpdateFailureMessage(_ failure: ServiceFailure) -> String {
         switch failure {
-        case .cancelled: return "The helper update was cancelled. Watt? will keep running."
-        case .timedOut: return "Updating the helper took too long, so Watt? stopped waiting. It will keep running."
-        default: return "Watt? couldn’t update the helper. It will keep running."
+        case .cancelled: return "The helper update was cancelled. You can update it again in Settings. Watt? will keep running."
+        case .timedOut: return "Updating the helper took too long, so Watt? stopped waiting. You can update it again in Settings. Watt? will keep running."
+        default: return "Watt? couldn’t update the helper. You can update it again in Settings. It will keep running."
         }
     }
 
     static let launchUpdateConnectionMessage = "Watt? updated the helper, but this copy couldn’t connect to it. Quit and open Watt? again."
 
+    /// This copy is newer than the installed helper, so launch will ask to update it.
+    func noteOlderHelperNeedsUpdate() {
+        beginHelperUpdateWait(.untilThePersonAnswers)
+    }
+
     func noteLaunchHelperUpdateStarted() {
-        isInstalling = true
-        installResult = nil
+        beginHelperUpdateWait(.untilThePersonAnswers)
     }
 
     func noteLaunchHelperUpdateFinished() {
         isInstalling = false
     }
 
+    /// The helper update wrote this build. Later connection trouble is not "needs update".
+    func noteOlderHelperUpdateSucceeded() {
+        helperUpdateOutstanding = false
+        isInstalling = false
+        launchUpdate.finish(nil)
+        installPresence = presenceProbe()
+    }
+
+    /// Starts a wait. The same wait keeps its clock, so a second note does not move the deadline.
+    func beginHelperUpdateWait(_ wait: HelperInstallWait) {
+        helperUpdateOutstanding = true
+        isInstalling = true
+        installResult = nil
+        if launchUpdate.phase != .waiting(wait) {
+            launchUpdate.begin(wait, now: helperUpdateNow())
+        }
+        installPresence = HelperInstallPresence.whileUpdateOutstanding(presenceProbe())
+    }
+
+    /// Applies the injected clock. Waiting on the password dialog stays waiting.
+    func advanceHelperUpdateWait() {
+        let before = launchUpdate.phase
+        launchUpdate.advance(to: helperUpdateNow())
+        guard launchUpdate.phase != before, case .needsRetry(let failure) = launchUpdate.phase else { return }
+        isInstalling = false
+        helperUpdateOutstanding = true
+        installResult = Self.launchUpdateFailureMessage(failure)
+        installPresence = HelperInstallPresence.whileUpdateOutstanding(presenceProbe())
+    }
+
     /// Records the one launch attempt. It does not start another install.
     func recordLaunchHelperUpdateFailure(_ failure: ServiceFailure?, presence: HelperInstallPresence, connectedAfterUpdate: Bool = false) {
-        installResult = connectedAfterUpdate
-            ? Self.launchUpdateConnectionMessage
-            : Self.launchUpdateFailureMessage(failure ?? .unknownStatus)
-        installPresence = presence
+        isInstalling = false
+        if connectedAfterUpdate {
+            helperUpdateOutstanding = false
+            launchUpdate.stop()
+            installResult = Self.launchUpdateConnectionMessage
+            installPresence = presence
+            return
+        }
+        helperUpdateOutstanding = true
+        launchUpdate.record(failure ?? .unknownStatus)
+        installResult = Self.launchUpdateFailureMessage(failure ?? .unknownStatus)
+        installPresence = HelperInstallPresence.whileUpdateOutstanding(presence)
+    }
+
+    private func displayedPresence(_ probed: HelperInstallPresence) -> HelperInstallPresence {
+        helperUpdateOutstanding ? HelperInstallPresence.whileUpdateOutstanding(probed) : probed
     }
     var captureDiagnostic: (() async -> Void)?
     private var repairReceipt: (() -> OperationReceipt)?
@@ -1043,7 +1124,7 @@ final class SettingsHelperSetup: ObservableObject {
         if let preferences { activePreferences = preferences }
         let current = UUID(); attempt = current
         guard let service else {
-            installPresence = presenceProbe()
+            installPresence = displayedPresence(presenceProbe())
             state = .notDetermined
             return
         }
@@ -1138,6 +1219,8 @@ final class SettingsHelperSetup: ObservableObject {
         componentsOptInProbe?.cancel()
         componentsOptInProbe = nil
         ComponentDiagnostics.preference(on: false, reason: "helper removed")
+        helperUpdateOutstanding = false
+        launchUpdate.stop()
         installPresence = presenceProbe()
         close()
         state = .notDetermined
