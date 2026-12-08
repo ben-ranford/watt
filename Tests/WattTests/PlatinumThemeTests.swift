@@ -154,6 +154,79 @@ final class PlatinumThemeTests: XCTestCase {
         XCTAssertGreaterThan(standard.fittingSize.height, 0)
     }
 
+    func testPlatinumStatusPanelFrameSitsUnderTheStatusItem() {
+        let anchor = NSRect(x: 400, y: 800, width: 64, height: 22)
+        let frame = PlatinumStatusPanelWindow.frame(anchoredTo: anchor, size: NSSize(width: 320, height: 200))
+        XCTAssertGreaterThan(frame.width, 0)
+        XCTAssertGreaterThan(frame.height, 0)
+        XCTAssertEqual(frame.midX, anchor.midX, accuracy: 0.01)
+        XCTAssertEqual(frame.maxY, anchor.minY, accuracy: 0.01)
+    }
+
+    func testPlatinumStatusPanelOrdersFrontAnchoredToTheStatusItem() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let item = NSStatusBar.system.statusItem(withLength: 72)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let deadline = Date().addingTimeInterval(1)
+        while item.button?.window?.screen == nil, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let anchor: NSView
+        let host: NSWindow?
+        if let button = item.button, button.window?.screen != nil {
+            anchor = button
+            host = nil
+        } else {
+            let window = NSWindow(contentRect: NSRect(x: screen.frame.midX - 36, y: screen.frame.maxY - 24, width: 72, height: 22),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.level = .statusBar
+            let button = NSView(frame: NSRect(x: 0, y: 0, width: 72, height: 22))
+            window.contentView = button
+            window.orderFrontRegardless()
+            anchor = button
+            host = window
+        }
+        defer { host?.orderOut(nil) }
+        let content = NSHostingController(rootView: Color.clear.frame(width: WattSpacing.panelWidth, height: 180))
+        content.preferredContentSize = NSSize(width: WattSpacing.panelWidth, height: 180)
+        let panel = PlatinumStatusPanelWindow.orderFront(content: content, anchoredTo: anchor)
+        defer { panel.dismiss() }
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertFalse(panel.collectionBehavior.contains(.transient))
+        XCTAssertEqual(panel.level, .popUpMenu)
+        XCTAssertGreaterThan(panel.frame.width, 1)
+        XCTAssertGreaterThan(panel.frame.height, 1)
+        let anchorOnScreen = try XCTUnwrap(anchor.window).convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        XCTAssertEqual(panel.frame.midX, anchorOnScreen.midX, accuracy: 1)
+        XCTAssertEqual(panel.frame.maxY, anchorOnScreen.minY, accuracy: 1)
+        let onScreen = NSScreen.screens.contains { $0.frame.intersects(panel.frame) }
+        XCTAssertTrue(onScreen)
+    }
+
+    func testPlatinumDocumentWindowHidesSystemButtons() {
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 480, height: 320),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let tokens = PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
+        let host = NSHostingView(rootView:
+            PlatinumWindowBridge(tokens: tokens, title: "Settings")
+                .frame(width: 480, height: 320))
+        window.contentView = host
+        window.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        defer { window.orderOut(nil) }
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            let button = window.standardWindowButton(kind)
+            let hidden = button == nil || button?.isHidden == true || button?.alphaValue == 0 || button?.superview?.isHidden == true
+            XCTAssertTrue(hidden)
+        }
+    }
+
     func testPlatinumPushButtonUsesTheApprovedMetrics() {
         let host = NSHostingView(rootView:
             PlatinumPushButton(title: "Continue", prominent: true) {}

@@ -17,37 +17,45 @@ struct PlatinumOnboardingFlow: View {
     var body: some View {
         let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
         Group {
-            switch preferences.onboarding.checkpoint {
-            case .welcome:
-                welcome
-            case .picker:
-                picker
-            case .helperOffer:
-                offer
-            case .approval:
-                if router.settingsHelperSetup.helperServiceAvailable {
-                    approval
-                } else {
-                    offer
-                }
-            case .preview:
-                if router.settingsHelperSetup.helperServiceAvailable {
-                    preview
-                } else {
-                    offer
-                }
-            case .allSet:
+            // Saving moves the checkpoint on while the strike is still playing.
+            if (preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying)
+                && (router.finishSetupStrikePlaying || !preferences.onboarding.completed) {
                 allSet
-            default:
-                if router.finishSetupStrikePlaying {
-                    allSet
-                } else {
-                    unavailable
-                }
+            } else if OnboardingWindowRouting.route(for: preferences.onboarding) != nil {
+                OnboardingRouteAway(close: { dismissOrClose() })
+            } else {
+                setup
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(tokens.color(tokens.windowBg))
+    }
+
+    @ViewBuilder private var setup: some View {
+        switch preferences.onboarding.checkpoint {
+        case .welcome:
+            welcome
+        case .picker:
+            picker
+        case .helperOffer:
+            offer
+        case .approval:
+            if router.settingsHelperSetup.helperServiceAvailable {
+                approval
+            } else {
+                offer
+            }
+        case .preview:
+            if router.settingsHelperSetup.helperServiceAvailable {
+                preview
+            } else {
+                offer
+            }
+        case .allSet:
+            allSet
+        default:
+            unavailable
+        }
     }
 
     private var welcome: some View {

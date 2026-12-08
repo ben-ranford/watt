@@ -492,13 +492,31 @@ final class PlatinumWindowBridgeView: NSView {
     var tokens: PlatinumTokens?
     var drawnTitle = ""
     private var saved: Saved?
+    private var observing = false
+    private weak var buttonContainer: NSView?
+    private var containerWasHidden = false
 
     override var intrinsicContentSize: NSSize { .zero }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { restore() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         apply()
+    }
+
+    override func layout() {
+        super.layout()
+        hideSystemButtons()
+    }
+
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        hideSystemButtons()
     }
 
     func apply() {
@@ -512,12 +530,45 @@ final class PlatinumWindowBridgeView: NSView {
         window.backgroundColor = tokens.nsColor(tokens.windowBg)
         window.isOpaque = true
         if window.title.isEmpty { window.title = drawnTitle.isEmpty ? "Watt?" : drawnTitle }
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window.standardWindowButton(kind)?.isHidden = true
+        hideSystemButtons()
+        guard !observing else { return }
+        observing = true
+        NotificationCenter.default.addObserver(self, selector: #selector(windowChanged(_:)),
+                                               name: NSWindow.didBecomeKeyNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(windowChanged(_:)),
+                                               name: NSWindow.didResizeNotification, object: window)
+    }
+
+    @objc private func windowChanged(_ notification: Notification) { hideSystemButtons() }
+
+    private func hideSystemButtons() {
+        guard let window else { return }
+        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        var buttons: [NSButton] = []
+        for kind in kinds {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            button.isHidden = true
+            button.alphaValue = 0
+            buttons.append(button)
+        }
+        if let container = buttons.first?.superview, container !== window.contentView, container.bounds.height < 40 {
+            if buttonContainer == nil {
+                buttonContainer = container
+                containerWasHidden = container.isHidden
+            }
+            container.isHidden = true
+            container.alphaValue = 0
         }
     }
 
     func restore() {
+        NotificationCenter.default.removeObserver(self)
+        observing = false
+        if let buttonContainer {
+            buttonContainer.isHidden = containerWasHidden
+            buttonContainer.alphaValue = 1
+            self.buttonContainer = nil
+        }
         guard let window, let saved else { return }
         saved.write(to: window)
         self.saved = nil

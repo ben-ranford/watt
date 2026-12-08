@@ -18,9 +18,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private let owner = StatusItemOwner<NSStatusItem>()
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
-    private var platinumPanel: NSPanel?
-    private var platinumMonitor: Any?
+    private var platinumPanel: PlatinumStatusPanelWindow?
     private var platinumCoachMark: PlatinumCoachMarkPanel?
+    private var coachMark: NSPopover?
+    private let coachMarkAttempt = CoachMarkShowAttempt()
     private var fallbackWindow: NSWindow?
     private var contextMenuMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
@@ -110,14 +111,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         }
 
         router.present = { [weak self] destination in
+            if destination != .coachMark { self?.closeCoachMark() }
             switch destination {
             case .statusPanel: self?.togglePanel()
-            case .coachMark:
-                if self?.preferences.theme == .platinum {
-                    self?.showPlatinumCoachMark()
-                } else {
-                    self?.togglePanel()
-                }
+            case .coachMark: self?.presentCoachMark()
             case .settings:
                 guard let self else { return }
                 // The AppKit fallback is used when MenuBarExtra has not
@@ -135,7 +132,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                                             .environmentObject(self.preferences))
             case .onboarding:
                 guard let self else { return }
-                self.showFallbackWindow(title: "Watt? Setup", fitContent: true, content: OnboardingFlowView()
+                self.showFallbackWindow(title: "Watt? Setup", fitContent: true, suppressRestoration: true,
+                                        content: OnboardingFlowView()
                     .environmentObject(self.router)
                     .environmentObject(self.powerStore)
                     .environmentObject(self.preferences))
@@ -242,6 +240,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         contextMenuMonitor = nil
         panel?.close()
         panel = nil
+        closeCoachMark()
         fallbackWindow?.close()
         fallbackWindow = nil
         closePlatinumPanel()
@@ -251,10 +250,30 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         owner.release()
     }
 
-    @objc private func togglePanel() {
-        guard let button = item?.button else { return }
+    private func presentCoachMark() {
+        closePanel()
+        coachMarkAttempt.start(preferences: preferences, router: router,
+                               button: { [weak self] in self?.item?.button },
+                               existing: { [weak self] in self?.coachMark },
+                               assign: { [weak self] popover in self?.coachMark = popover },
+                               platinum: { [weak self] panel in
+            self?.platinumCoachMark?.dismissWithoutAction()
+            panel?.onDismiss = { [weak self] in self?.platinumCoachMark = nil }
+            self?.platinumCoachMark = panel
+        })
+    }
+
+    private func closeCoachMark() {
+        coachMarkAttempt.cancel()
+        coachMark?.close()
+        coachMark = nil
         platinumCoachMark?.dismissWithoutAction()
         platinumCoachMark = nil
+    }
+
+    @objc private func togglePanel() {
+        guard let button = item?.button else { return }
+        closeCoachMark()
         if preferences.theme == .platinum {
             togglePlatinumPanel(button)
             return
@@ -400,15 +419,6 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         }
     }
 
-    private func showPlatinumCoachMark() {
-        guard CoachMarkView.canPresent(preferences.onboarding),
-              platinumCoachMark?.isVisible != true, let button = item?.button else { return }
-        closePanel()
-        let panel = PlatinumCoachMarkPanel.present(preferences: preferences, router: router, relativeTo: button)
-        panel.onDismiss = { [weak self] in self?.platinumCoachMark = nil }
-        platinumCoachMark = panel
-    }
-
     private func closePanel() {
         panel?.performClose(nil)
         panel = nil
@@ -417,9 +427,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     }
 
     private func togglePlatinumPanel(_ button: NSStatusBarButton) {
-        if let platinumPanel, platinumPanel.isVisible {
+        if let platinumPanel {
+            let wasVisible = platinumPanel.isVisible
             closePlatinumPanel()
-            return
+            if wasVisible { return }
         }
         let host = NSHostingController(rootView:
             MenuBarRootView()
@@ -427,58 +438,27 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
                 .wattThemeEnvironment(preferences))
-        let panel = platinumPanel ?? NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 200),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.level = .statusBar
-        panel.hidesOnDeactivate = true
-        panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.transient, .fullScreenAuxiliary]
-        panel.contentViewController = host
+        let panel = PlatinumStatusPanelWindow.orderFront(content: host, anchoredTo: button)
+        panel.onDismiss = { [weak self] in
+            guard let self else { return }
+            self.platinumPanel = nil
+            if self.panel == nil {
+                self.router.statusPanelPresented = false
+                self.powerStore.refreshComponentSamplingNeed()
+            }
+        }
         platinumPanel = panel
-        host.view.layoutSubtreeIfNeeded()
-        StatusPanelMetrics.fit(host.view)
-        position(panel, under: button)
-        panel.orderFrontRegardless()
         router.statusPanelPresented = true
         powerStore.refreshComponentSamplingNeed()
-        if let platinumMonitor { NSEvent.removeMonitor(platinumMonitor) }
-        platinumMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
-            guard let self else { return event }
-            if event.type == .keyDown, event.keyCode == 53 {
-                self.closePlatinumPanel()
-                return nil
-            }
-            if let window = event.window, window == self.platinumPanel { return event }
-            self.closePlatinumPanel()
-            return event
-        }
     }
 
     private func closePlatinumPanel() {
-        if let platinumMonitor { NSEvent.removeMonitor(platinumMonitor) }
-        platinumMonitor = nil
-        platinumPanel?.orderOut(nil)
-        platinumPanel?.contentViewController = nil
+        platinumPanel?.dismiss()
+        platinumPanel = nil
         if panel == nil {
             router.statusPanelPresented = false
             powerStore.refreshComponentSamplingNeed()
         }
-    }
-
-    private func position(_ panel: NSPanel, under button: NSView) {
-        guard let buttonWindow = button.window else { return }
-        let rect = button.convert(button.bounds, to: nil)
-        let screenRect = buttonWindow.convertToScreen(rect)
-        var frame = panel.frame
-        frame.origin.x = screenRect.midX - frame.width / 2
-        frame.origin.y = screenRect.minY - frame.height
-        panel.setFrame(frame, display: true)
     }
 
     private func platinumStatusImage(_ label: MenuBarStatusLabel) -> NSImage {
@@ -504,6 +484,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private func showFallbackWindow<Content: View>(title: String,
                                                    size: NSSize = NSSize(width: 420, height: 560),
                                                    fitContent: Bool = false,
+                                                   suppressRestoration: Bool = false,
                                                    content: Content) {
         let host = NSHostingView(rootView: content)
         let resolved: NSSize
@@ -519,6 +500,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                               backing: .buffered, defer: false)
         window.title = title
         if fitContent { window.identifier = NSUserInterfaceItemIdentifier("watt.onboarding") }
+        if suppressRestoration { window.isRestorable = false }
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.center()

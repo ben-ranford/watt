@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Borderless Platinum status panel. Same readings, identifiers and actions as the native panel.
@@ -291,5 +292,109 @@ struct PlatinumMenuBarLabel: View {
         case .lowPower: return tokens.color(tokens.alertCaution)
         case .template, nil: return tokens.color(tokens.textPrimary)
         }
+    }
+}
+
+/// Borderless panel under the status item.
+/// An accessory app is not active, so the panel must not hide on deactivate
+/// and must sit above normal windows. Status-bar level is clipped to the menu bar.
+@MainActor
+final class PlatinumStatusPanelWindow: NSPanel {
+    var onDismiss: (() -> Void)?
+    private weak var anchor: NSView?
+    private var monitors: [Any] = []
+    private var armed = false
+    private var dismissing = false
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    static func frame(anchoredTo anchorOnScreen: NSRect, size: NSSize) -> NSRect {
+        NSRect(x: anchorOnScreen.midX - size.width / 2,
+               y: anchorOnScreen.minY - size.height,
+               width: size.width,
+               height: size.height)
+    }
+
+    static func orderFront(content: NSViewController, anchoredTo anchor: NSView) -> PlatinumStatusPanelWindow {
+        let panel = PlatinumStatusPanelWindow(
+            contentRect: NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 200),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false)
+        panel.isFloatingPanel = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .popUpMenu
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.alphaValue = 1
+        panel.contentViewController = content
+        content.view.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(content.view)
+        if panel.frame.width < 2 || panel.frame.height < 2 {
+            let fitted = content.view.fittingSize
+            let size = NSSize(width: max(WattSpacing.panelWidth, fitted.width),
+                              height: max(120, fitted.height))
+            panel.setContentSize(size)
+        }
+        panel.anchor = anchor
+        panel.place(under: anchor)
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        panel.armDismissal()
+        return panel
+    }
+
+    func place(under anchor: NSView) {
+        guard let window = anchor.window else { return }
+        let anchorOnScreen = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        let frame = Self.frame(anchoredTo: anchorOnScreen, size: frame.size)
+        setFrame(frame, display: true)
+    }
+
+    func dismiss() {
+        guard !dismissing else { return }
+        dismissing = true
+        disarm()
+        orderOut(nil)
+        let notify = onDismiss
+        onDismiss = nil
+        notify?()
+    }
+
+    private func armDismissal() {
+        disarm()
+        armed = false
+        let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+            guard let self, self.armed else { return event }
+            if event.type == .keyDown, event.keyCode == 53 {
+                self.dismiss()
+                return nil
+            }
+            if event.window === self || self.clickHitsAnchor() { return event }
+            self.dismiss()
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, self.armed, !self.clickHitsAnchor() else { return }
+            self.dismiss()
+        }
+        monitors = [local, global]
+        DispatchQueue.main.async { [weak self] in self?.armed = true }
+    }
+
+    private func disarm() {
+        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+        monitors.removeAll()
+        armed = false
+    }
+
+    private func clickHitsAnchor() -> Bool {
+        guard let anchor, let window = anchor.window else { return false }
+        let rect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        return rect.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
     }
 }

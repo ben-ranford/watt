@@ -33,8 +33,15 @@ final class AppSurfaceCoverageTests: XCTestCase {
         XCTAssertTrue(router.statusPanelPresented)
         router.present(.settings)
         assertWindow(titled: SettingsRootView.title, widerThan: 200)
+        preferences.onboarding = OnboardingState(checkpoint: .welcome)
         router.present(.onboarding)
         assertWindow(titled: "Watt? Setup", widerThan: 200)
+        preferences.onboarding = OnboardingState(checkpoint: .coachMark, completed: true)
+        router.present(.onboarding)
+        pump()
+        let finishedSetup = NSApp.windows.first { $0.title == "Watt? Setup" && $0.isVisible }
+        XCTAssertLessThan(finishedSetup?.contentView?.fittingSize.width ?? 0, 80,
+                          "A finished coach mark does not keep the setup window")
         router.present(.update)
         assertWindow(titled: "Watt? Update", widerThan: 100)
         router.showInstalledReleaseNotes()

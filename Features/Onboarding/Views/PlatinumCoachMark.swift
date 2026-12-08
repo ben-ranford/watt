@@ -94,10 +94,10 @@ final class PlatinumCoachMarkPanel: NSPanel {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .statusBar
-        panel.hidesOnDeactivate = true
+        panel.level = .popUpMenu
+        panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.transient, .fullScreenAuxiliary]
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.contentViewController = NSHostingController(rootView: content)
         panel.setContentSize(size)
         panel.place(under: button)
