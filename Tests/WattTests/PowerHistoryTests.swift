@@ -33,11 +33,11 @@ final class PowerHistoryTests: XCTestCase {
         await recorder.flush()
         XCTAssertNil(recorder.failure)
         XCTAssertEqual(recorder.samples.count, 1)
-        XCTAssertEqual(recorder.samples[0].batteryDeltaWatts, 10, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[0].chargerInputWatts, 30, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[0].systemDrawWatts, 20, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[0].cpuEstimateWatts, 4.5, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[0].gpuEstimateWatts, 1.25, accuracy: 0.001)
+        assertClose(recorder.samples[0].batteryDeltaWatts, 10)
+        assertClose(recorder.samples[0].chargerInputWatts, 30)
+        assertClose(recorder.samples[0].systemDrawWatts, 20)
+        assertClose(recorder.samples[0].cpuEstimateWatts, 4.5)
+        assertClose(recorder.samples[0].gpuEstimateWatts, 1.25)
         let values = try url.resourceValues(forKeys: [.isExcludedFromBackupKey])
         XCTAssertEqual(values.isExcludedFromBackup, true)
         let loaded = PowerHistoryRecorder(storage: PowerHistoryFileStore(fileURL: url), clock: clock)
@@ -57,8 +57,8 @@ final class PowerHistoryTests: XCTestCase {
         let end = now.addingTimeInterval(TimeInterval(total - 1))
         let kept = PowerHistoryRetention.applying(samples.reversed(), now: end)
         XCTAssertEqual(kept.count, PowerHistoryRetention.maximumSamples)
-        XCTAssertEqual(kept.first?.batteryDeltaWatts, Double(extra), accuracy: 0.001)
-        XCTAssertEqual(kept.last?.batteryDeltaWatts, Double(total - 1), accuracy: 0.001)
+        assertClose(kept.first?.batteryDeltaWatts, Double(extra))
+        assertClose(kept.last?.batteryDeltaWatts, Double(total - 1))
         XCTAssertLessThan(kept[0].timestamp, kept[1].timestamp)
         let aged = PowerHistoryRetention.applying([
             PowerHistorySample(timestamp: end, batteryDeltaWatts: 2, systemDrawWatts: 1),
@@ -66,40 +66,40 @@ final class PowerHistoryTests: XCTestCase {
                                batteryDeltaWatts: -1, systemDrawWatts: 1)
         ], now: end)
         XCTAssertEqual(aged.count, 1)
-        XCTAssertEqual(aged[0].batteryDeltaWatts, 2, accuracy: 0.001)
+        assertClose(aged[0].batteryDeltaWatts, 2)
     }
 
     func testRecorderDropsSamplesOlderThanTheMaximumAge() async {
         let clock = FakeWattClock()
-        let recorder = try await recorder(clock: clock)
+        let recorder = await recorder(clock: clock)
         recorder.record(reading: reading(at: clock.now, battery: -4, charger: nil, system: 4), estimate: nil, at: clock.now)
         clock.advance(by: PowerHistoryRetention.maximumAge + PowerHistoryRetention.recordingInterval)
         recorder.record(reading: reading(at: clock.now, battery: 8, charger: 12, system: 4), estimate: nil, at: clock.now)
         XCTAssertEqual(recorder.samples.count, 1)
-        XCTAssertEqual(recorder.samples[0].batteryDeltaWatts, 8, accuracy: 0.001)
+        assertClose(recorder.samples[0].batteryDeltaWatts, 8)
         XCTAssertGreaterThan(recorder.samples[0].timestamp, clock.now.addingTimeInterval(-PowerHistoryRetention.maximumAge))
     }
 
     func testSamplesInsideTheIntervalAreNotRecordedTwice() async {
         let clock = FakeWattClock()
-        let recorder = try await recorder(clock: clock)
+        let recorder = await recorder(clock: clock)
         recorder.record(reading: reading(at: clock.now, battery: 1, charger: 2, system: 3), estimate: nil, at: clock.now)
         clock.advance(by: 10)
         recorder.record(reading: reading(at: clock.now, battery: 9, charger: 2, system: 3), estimate: nil, at: clock.now)
         XCTAssertEqual(recorder.samples.count, 1)
-        XCTAssertEqual(recorder.samples[0].batteryDeltaWatts, 1, accuracy: 0.001)
+        assertClose(recorder.samples[0].batteryDeltaWatts, 1)
         clock.advance(by: 50)
         recorder.record(reading: reading(at: clock.now, battery: 6, charger: 2, system: 3), estimate: nil, at: clock.now)
         XCTAssertEqual(recorder.samples.count, 2)
-        XCTAssertEqual(recorder.samples[0].batteryDeltaWatts, 1, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[1].batteryDeltaWatts, 6, accuracy: 0.001)
+        assertClose(recorder.samples[0].batteryDeltaWatts, 1)
+        assertClose(recorder.samples[1].batteryDeltaWatts, 6)
         recorder.record(reading: .unavailable, estimate: nil, at: clock.now)
         XCTAssertEqual(recorder.samples.count, 2)
     }
 
-    func testOptionalCpuAndGpuAreOmittedWithoutAnEstimate() async {
+    func testOptionalCpuAndGpuAreOmittedWithoutAnEstimate() async throws {
         let clock = FakeWattClock()
-        let recorder = try await recorder(clock: clock)
+        let recorder = await recorder(clock: clock)
         recorder.record(reading: reading(at: clock.now, battery: 1, charger: 2, system: 3), estimate: nil, at: clock.now)
         XCTAssertNil(recorder.samples[0].cpuEstimateWatts)
         XCTAssertNil(recorder.samples[0].gpuEstimateWatts)
@@ -110,8 +110,8 @@ final class PowerHistoryTests: XCTestCase {
         clock.advance(by: PowerHistoryRetention.recordingInterval)
         recorder.record(reading: reading(at: clock.now, battery: 1, charger: 2, system: 3),
                         estimate: estimatePair(at: clock.now.addingTimeInterval(-1)), at: clock.now)
-        XCTAssertEqual(recorder.samples[1].cpuEstimateWatts, 4.5, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[1].gpuEstimateWatts, 1.25, accuracy: 0.001)
+        assertClose(recorder.samples[1].cpuEstimateWatts, 4.5)
+        assertClose(recorder.samples[1].gpuEstimateWatts, 1.25)
     }
 
     func testMissingHistoryFileStartsEmpty() async throws {
@@ -155,7 +155,7 @@ final class PowerHistoryTests: XCTestCase {
         await recovered.waitUntilLoaded()
         XCTAssertEqual(recovered.samples.count, 1)
         XCTAssertNil(recovered.failure)
-        XCTAssertEqual(recovered.samples[0].systemDrawWatts, 5, accuracy: 0.001)
+        assertClose(recovered.samples[0].systemDrawWatts, 5)
     }
 
     func testInvalidSampleIsDroppedAndAValidSiblingIsKept() async throws {
@@ -190,7 +190,7 @@ final class PowerHistoryTests: XCTestCase {
         await recorder.flush()
         XCTAssertEqual(recorder.failure, .persistence)
         XCTAssertNil(store.failure)
-        XCTAssertEqual(store.currentReading.watts ?? -1, Double(PowerHistoryRetention.batchSize - 1), accuracy: 0.001)
+        assertClose(store.currentReading.watts ?? -1, Double(PowerHistoryRetention.batchSize - 1))
         let later = reading(at: clock.now, battery: 40, charger: 10, system: 11)
         XCTAssertTrue(store.accept(later, generation: store.generation))
         XCTAssertEqual(store.currentReading, later)
@@ -215,12 +215,14 @@ final class PowerHistoryTests: XCTestCase {
         defer { task.cancel() }
 
         let cycles = PowerHistoryRetention.batchSize
-        XCTAssertTrue(await wait { scheduler.pauses.count == 1 })
+        let sawFirstPause = await wait { scheduler.pauses.count == 1 }
+        XCTAssertTrue(sawFirstPause)
         for _ in 1..<cycles {
             let count = scheduler.pauses.count
             clock.advance(by: PowerHistoryRetention.recordingInterval)
             scheduler.resumeNext()
-            XCTAssertTrue(await wait { scheduler.pauses.count > count })
+            let advanced = await wait { scheduler.pauses.count > count }
+            XCTAssertTrue(advanced)
         }
         let delay = PowerReadingStore.samplingDelay(for: 2)
         let tolerance = PowerReadingStore.samplingTolerance(for: delay)
@@ -229,14 +231,16 @@ final class PowerHistoryTests: XCTestCase {
             abs($0.delay - delay) < 0.001 && abs($0.tolerance - tolerance) < 0.001
         })
         XCTAssertFalse(scheduler.pauses.contains { abs($0.delay - PowerHistoryRetention.recordingInterval) < 0.001 })
-        XCTAssertTrue(await wait { storage.startedSaves >= 1 })
+        let saveStarted = await wait { storage.startedSaves >= 1 }
+        XCTAssertTrue(saveStarted)
         XCTAssertEqual(storage.startedSaves, 1)
         XCTAssertEqual(storage.completedSaves, 0)
         XCTAssertNil(store.failure)
         XCTAssertEqual(recorder.samples.count, cycles)
         XCTAssertEqual(store.currentReading.timestamp, clock.now)
         storage.releaseSaves()
-        XCTAssertTrue(await wait { storage.completedSaves >= 1 })
+        let saveFinished = await wait { storage.completedSaves >= 1 }
+        XCTAssertTrue(saveFinished)
         XCTAssertNil(store.failure)
     }
 
@@ -284,7 +288,7 @@ final class PowerHistoryTests: XCTestCase {
 
     func testStoreForwardsAFreshCpuAndGpuEstimate() async {
         let clock = FakeWattClock()
-        let recorder = try await recorder(clock: clock)
+        let recorder = await recorder(clock: clock)
         let pair = estimatePair(at: clock.now.addingTimeInterval(-1))
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock,
                                       componentTelemetry: HistoryComponentTelemetry(pair: pair))
@@ -293,8 +297,8 @@ final class PowerHistoryTests: XCTestCase {
         let sample = reading(at: clock.now, battery: 7, charger: 8, system: 9)
         XCTAssertTrue(store.accept(sample, generation: store.generation))
         XCTAssertEqual(recorder.samples.count, 1)
-        XCTAssertEqual(recorder.samples[0].cpuEstimateWatts, 4.5, accuracy: 0.001)
-        XCTAssertEqual(recorder.samples[0].gpuEstimateWatts, 1.25, accuracy: 0.001)
+        assertClose(recorder.samples[0].cpuEstimateWatts, 4.5)
+        assertClose(recorder.samples[0].gpuEstimateWatts, 1.25)
         XCTAssertNil(store.failure)
     }
 
@@ -357,10 +361,14 @@ final class PowerHistoryTests: XCTestCase {
         }
     }
 
-    private func recorder(clock: FakeWattClock, storage: MemoryHistoryStorage = MemoryHistoryStorage()) async throws -> PowerHistoryRecorder {
+    private func recorder(clock: FakeWattClock, storage: MemoryHistoryStorage = MemoryHistoryStorage()) async -> PowerHistoryRecorder {
         let recorder = PowerHistoryRecorder(storage: storage, clock: clock)
         await recorder.waitUntilLoaded()
         return recorder
+    }
+
+    private func assertClose(_ value: Double?, _ expected: Double, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(value ?? .infinity, expected, accuracy: 0.001, file: file, line: line)
     }
 
     private func reading(at date: Date, battery: Double, charger: Double?, system: Double) -> PowerReading {
@@ -437,31 +445,42 @@ private final class MemoryHistoryStorage: PowerHistoryFileStoring, @unchecked Se
     var completedSaves: Int { lock.lock(); defer { lock.unlock() }; return completed }
 
     func load() async -> PowerHistoryLoad {
-        lock.lock()
-        let value = stored
-        lock.unlock()
-        if let value { return .samples(value) }
+        if let value = storedSamples() { return .samples(value) }
         return .missing
     }
 
     func save(_ samples: [PowerHistorySample]) async -> ServiceFailure? {
+        if beginSave() {
+            await withCheckedContinuation { continuation in
+                park(continuation)
+            }
+        }
+        return write(samples)
+    }
+
+    private func storedSamples() -> [PowerHistorySample]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+
+    private func beginSave() -> Bool {
         lock.lock()
         started += 1
         let blocked = blockSaves
         lock.unlock()
-        if blocked {
-            await withCheckedContinuation { continuation in
-                lock.lock()
-                if blockSaves {
-                    waiters.append(continuation)
-                    lock.unlock()
-                } else {
-                    lock.unlock()
-                    continuation.resume()
-                }
-            }
+        return blocked
+    }
+
+    private func park(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        if blockSaves {
+            waiters.append(continuation)
+            lock.unlock()
+        } else {
+            lock.unlock()
+            continuation.resume()
         }
-        return write(samples)
     }
 
     func saveSynchronously(_ samples: [PowerHistorySample]) -> ServiceFailure? { write(samples) }
