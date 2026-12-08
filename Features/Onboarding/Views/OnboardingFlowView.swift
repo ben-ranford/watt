@@ -958,7 +958,7 @@ enum CoachMarkPlacement {
             acknowledgeUnanchored(preferences: preferences, router: router)
             return nil
         }
-        guard button.window != nil else {
+        guard buttonIsOnScreen(button) else {
             if acknowledgeIfPending { acknowledgeUnanchored(preferences: preferences, router: router) }
             return nil
         }
@@ -966,12 +966,18 @@ enum CoachMarkPlacement {
         let anchor = NSRect(x: button.bounds.maxX - 1, y: button.bounds.minY,
                             width: 1, height: button.bounds.height)
         popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
-        // The popover was asked to show and did not. Dismissing it later is not Got It.
+        // A popover that does not appear yet is retried. Only the last attempt acknowledges it.
         guard popover.isShown else {
-            acknowledgeUnanchored(preferences: preferences, router: router)
+            if acknowledgeIfPending { acknowledgeUnanchored(preferences: preferences, router: router) }
             return nil
         }
         return popover
+    }
+
+    /// The status item exists before AppKit puts its button on a screen.
+    static func buttonIsOnScreen(_ button: NSView) -> Bool {
+        guard let window = button.window, window.screen != nil else { return false }
+        return button.bounds.width > 1 && button.bounds.height > 1
     }
 
     private static func acknowledgeUnanchored(preferences: PreferencesStore, router: AppRouter) {
@@ -1010,21 +1016,37 @@ final class CoachMarkShowAttempt {
                       assign: @escaping (NSPopover?) -> Void) {
         guard CoachMarkView.canPresent(preferences.onboarding) else { return }
         let current = button()
-        if let current, current.window == nil, remaining > 0 {
-            resume = { [weak self] in
-                self?.step(remaining: remaining - 1, preferences: preferences, router: router,
-                           button: button, existing: existing, assign: assign)
-            }
-            let work = DispatchWorkItem { [weak self] in
-                MainActor.assumeIsolated { self?.resume?() }
-            }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: work)
+        let waiting = current != nil && !CoachMarkPlacement.buttonIsOnScreen(current!)
+        if waiting, remaining > 0 {
+            schedule(remaining: remaining, preferences: preferences, router: router,
+                     button: button, existing: existing, assign: assign)
+            return
+        }
+        let popover = CoachMarkPlacement.show(preferences: preferences, router: router,
+                                              button: current, existing: existing(),
+                                              acknowledgeIfPending: remaining == 0)
+        if popover == nil, remaining > 0, current != nil,
+           CoachMarkView.canPresent(preferences.onboarding) {
+            schedule(remaining: remaining, preferences: preferences, router: router,
+                     button: button, existing: existing, assign: assign)
             return
         }
         resume = nil
-        assign(CoachMarkPlacement.show(preferences: preferences, router: router,
-                                       button: current, existing: existing(),
-                                       acknowledgeIfPending: remaining == 0))
+        assign(popover)
+    }
+
+    private func schedule(remaining: Int, preferences: PreferencesStore, router: AppRouter,
+                          button: @escaping () -> NSView?,
+                          existing: @escaping () -> NSPopover?,
+                          assign: @escaping (NSPopover?) -> Void) {
+        resume = { [weak self] in
+            self?.step(remaining: remaining - 1, preferences: preferences, router: router,
+                       button: button, existing: existing, assign: assign)
+        }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.resume?() }
+        }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: work)
     }
 }
