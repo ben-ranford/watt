@@ -990,14 +990,14 @@ enum CoachMarkPlacement {
 /// Launch creates the item before AppKit has given that button a window.
 @MainActor
 final class CoachMarkShowAttempt {
-    private var pending: DispatchWorkItem?
+    private var pendingTimer: Timer?
     private var resume: (() -> Void)?
     private let limit = 30
     private let interval: TimeInterval = 0.1
 
     func cancel() {
-        pending?.cancel()
-        pending = nil
+        pendingTimer?.invalidate()
+        pendingTimer = nil
         resume = nil
     }
 
@@ -1043,10 +1043,11 @@ final class CoachMarkShowAttempt {
             self?.step(remaining: remaining - 1, preferences: preferences, router: router,
                        button: button, existing: existing, assign: assign)
         }
-        let work = DispatchWorkItem { [weak self] in
+        pendingTimer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.resume?() }
         }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: work)
+        pendingTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 }

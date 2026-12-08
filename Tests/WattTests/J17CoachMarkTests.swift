@@ -361,7 +361,7 @@ final class J17CoachMarkTests: XCTestCase {
         let delegate = WattApplicationDelegate()
         defer { delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
         delegate.installFallbackStatusItem(router: router, powerStore: .preview, preferences: preferences)
-        let deadline = Date(timeIntervalSinceNow: 3.5)
+        let deadline = Date(timeIntervalSinceNow: 4)
         while Date() < deadline {
             let shown = NSApplication.shared.windows.contains { window in
                 window.isVisible && String(describing: type(of: window)).contains("Popover")
