@@ -353,8 +353,10 @@ public enum HelperAdministrationRights {
     public static func copyRights(auth: AuthorizationRef, flags: AuthorizationFlags) -> OSStatus {
         HelperAdministrationRight.name.withCString { name in
             var item = AuthorizationItem(name: name, valueLength: 0, value: nil, flags: 0)
-            var rights = AuthorizationRights(count: 1, items: &item)
-            return AuthorizationCopyRights(auth, &rights, nil, flags, nil)
+            return withUnsafeMutablePointer(to: &item) { itemPointer in
+                var rights = AuthorizationRights(count: 1, items: itemPointer)
+                return AuthorizationCopyRights(auth, &rights, nil, flags, nil)
+            }
         }
     }
 }
@@ -362,9 +364,14 @@ public enum HelperAdministrationRights {
 public enum HelperAdministrationAuthority {
     /// Root rewrites the right. A non-root caller cannot be relied on to do this.
     public static func installRight(comment: String) -> Bool {
+        var authorization: AuthorizationRef?
+        guard AuthorizationCreate(nil, nil, [], &authorization) == errAuthorizationSuccess, let authorization else {
+            return false
+        }
+        defer { AuthorizationFree(authorization, []) }
         let definition = HelperAdministrationRight.definition(comment: comment) as CFDictionary
         let status = HelperAdministrationRight.name.withCString { name in
-            AuthorizationRightSet(nil, name, definition, comment as CFString, nil, nil)
+            AuthorizationRightSet(authorization, name, definition, comment as CFString, nil, nil)
         }
         return status == errAuthorizationSuccess
     }
@@ -465,18 +472,20 @@ public enum HelperInstallerProcess {
         guard spawned == 0 else {
             close(outputPipe[0]); close(errorPipe[0]); return nil
         }
+        let outputRead = outputPipe[0]
+        let errorRead = errorPipe[0]
         let box = OutputBox()
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global().async {
-            box.setOutput(readAll(outputPipe[0]))
-            close(outputPipe[0])
+            box.setOutput(readAll(outputRead))
+            close(outputRead)
             group.leave()
         }
         group.enter()
         DispatchQueue.global().async {
-            _ = readAll(errorPipe[0])
-            close(errorPipe[0])
+            _ = readAll(errorRead)
+            close(errorRead)
             group.leave()
         }
         var status: Int32 = 0
