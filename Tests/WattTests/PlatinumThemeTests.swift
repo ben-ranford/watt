@@ -173,14 +173,13 @@ final class PlatinumThemeTests: XCTestCase {
         }
         let anchor: NSView
         let host: NSWindow?
-        if let button = item.button, button.window?.screen != nil {
+        if let button = item.button, Self.onScreen(button) {
             anchor = button
             host = nil
         } else {
-            let window = NSWindow(contentRect: NSRect(x: screen.frame.midX - 36, y: screen.frame.maxY - 24, width: 72, height: 22),
+            let window = NSWindow(contentRect: NSRect(x: screen.frame.midX - 36, y: screen.visibleFrame.maxY - 22, width: 72, height: 22),
                                   styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.level = .statusBar
             let button = NSView(frame: NSRect(x: 0, y: 0, width: 72, height: 22))
             window.contentView = button
             window.orderFrontRegardless()
@@ -203,6 +202,13 @@ final class PlatinumThemeTests: XCTestCase {
         XCTAssertEqual(panel.frame.maxY, anchorOnScreen.minY, accuracy: 1)
         let onScreen = NSScreen.screens.contains { $0.frame.intersects(panel.frame) }
         XCTAssertTrue(onScreen)
+    }
+
+    private static func onScreen(_ view: NSView) -> Bool {
+        guard let window = view.window else { return false }
+        let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
+        guard rect.width > 1, rect.height > 1 else { return false }
+        return NSScreen.screens.contains { $0.frame.intersects(rect) }
     }
 
     func testPlatinumDocumentWindowHidesSystemButtons() {
