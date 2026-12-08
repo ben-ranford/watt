@@ -193,9 +193,9 @@ final class AppRouter: ObservableObject {
     var canScheduleAutomaticChecks: Bool {
         updateService != nil && updateConfigurationFailure == nil
     }
-    /// Why the updater is off. Launch sets this from where this copy runs.
+    /// Why the updater is off. Launch sets this from the feed and where this copy runs.
     var updateUnavailableCause: UpdateUnavailableCause = .notConfigured
-    /// Shown under the disabled Check for Updates button. A configured updater stays quiet.
+    /// Shown under the disabled Check for Updates button. A configured updater in a supported folder stays quiet.
     var updateUnavailableReason: String? {
         guard updateService == nil || updateConfigurationFailure != nil else { return nil }
         return updateUnavailableCause.message
@@ -904,7 +904,9 @@ final class AppRouter: ObservableObject {
     func showStatusPanel() { menuSetupPresentationID = nil; present(.statusPanel) }
     func showSettings() { menuSetupPresentationID = nil; present(.settings) }
     /// No production endpoint/trust composition is configured by default. Fail closed.
+    /// A folder the updater cannot replace keeps the check disabled.
     var canCheckForUpdates: Bool {
+        guard updateUnavailableCause != .unsupportedLocation else { return false }
         guard !upToDatePresented, updateService != nil, updateCheck == nil, downloadTask == nil, !cancellationPending else { return false }
         switch updates.state {
         case .idle, .completed, .failed(_, nil): return true

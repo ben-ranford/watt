@@ -35,6 +35,20 @@ final class ReleaseConfigurationTests: XCTestCase {
             var malformed = info; malformed[key] = value
             XCTAssertThrowsError(try UpdateConfiguration(info: malformed, hostSystemVersion: host), key + ":" + value)
         }
+        var port = info
+        port["WATTUpdateManifestURL"] = "https://example.invalid:443/release.json"
+        let configured = try UpdateConfiguration(info: port, hostSystemVersion: host)
+        XCTAssertEqual(configured.manifestURL.host, "example.invalid")
+        XCTAssertEqual(configured.manifestURL.scheme, "https")
+        for (key, value) in [("CFBundleVersion", " 2"),
+                             ("CFBundleIdentifier", "testwatt"),
+                             ("WATTUpdatePublicKey", Data(repeating: 7, count: 31).base64EncodedString()),
+                             ("WATTUpdatePublicKey", Data(repeating: 7, count: 33).base64EncodedString()),
+                             ("LSMinimumSystemVersion", "${VERSION}")] {
+            var malformed = info
+            malformed[key] = value
+            XCTAssertThrowsError(try UpdateConfiguration(info: malformed, hostSystemVersion: host), key)
+        }
     }
     func testReceiptAndChallengeMustMatchEntireRequest() throws {
         let receipt = OperationReceipt(createdAt: Date())

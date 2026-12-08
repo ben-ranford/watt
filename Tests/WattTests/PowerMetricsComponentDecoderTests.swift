@@ -404,6 +404,58 @@ final class PowerMetricsComponentDecoderTests: XCTestCase {
         assertInvalidOutcome(PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(capture)))
     }
 
+    func testWindowSlackAndCeilingBoundaries() throws {
+        let accepted = rails(elapsed: 1_000_000_000, cpu: 1_000, gpu: 0, ane: 0, combined: 1_020)
+        guard case .success(let pair) = PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(
+            PowerMetricsFixture.capture(stdout: accepted, duration: 1))) else {
+            return XCTFail("Combined power inside the slack is one sample")
+        }
+        XCTAssertEqual(pair.cpuWatts, 1, accuracy: 0.001)
+        assertInvalid(rails(elapsed: 1_000_000_000, cpu: 1_000, gpu: 0, ane: 0, combined: 1_022), duration: 1)
+        assertInvalid(rails(elapsed: 499_999_999, cpu: 1_000, gpu: 0, ane: 0, combined: 1_000), duration: 1)
+        assertInvalid(rails(elapsed: 4_000_000_001, cpu: 1_000, gpu: 0, ane: 0, combined: 1_000), duration: 1)
+        let ceiling = rails(elapsed: 1_000_000_000, cpu: 200_000, gpu: 0, ane: 0, combined: 200_000)
+        guard case .success = PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(
+            PowerMetricsFixture.capture(stdout: ceiling, duration: 1))) else {
+            return XCTFail("200 W is the last accepted rail")
+        }
+        assertInvalid(rails(elapsed: 1_000_000_000, cpu: 200_000, gpu: 0, ane: 0, combined: 200_000, cpuPower: "200000.1"), duration: 1)
+        let half = rails(elapsed: 500_000_000, cpu: 1_000, gpu: 0, ane: 0, combined: 1_000, seconds: 0.5)
+        guard case .success = PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(
+            PowerMetricsFixture.capture(stdout: half, duration: 0.5))) else {
+            return XCTFail("A half-second window is inside the decoder's elapsed range")
+        }
+        let binary = try PropertyListSerialization.data(fromPropertyList: ["elapsed_ns": 1_000_000_000], format: .binary, options: 0)
+        assertInvalid(binary)
+        let other = PowerMetricsFixture.reply(PowerMetricsFixture.capture(stdout: accepted, duration: 1), status: .unavailable)
+        guard case .failure(.unknownStatus) = PowerMetricsComponentDecoder.estimate(from: other) else {
+            return XCTFail("Only an unvalidated sample becomes an estimate")
+        }
+    }
+
+    private func rails(elapsed: Int, cpu: Int, gpu: Int, ane: Int, combined: Int,
+                       cpuPower: String? = nil, seconds: Double = 1) -> Data {
+        let cpuText = cpuPower ?? String(cpu)
+        let cpuEnergy = Int((Double(cpu) * seconds).rounded())
+        let gpuEnergy = Int((Double(gpu) * seconds).rounded())
+        let aneEnergy = Int((Double(ane) * seconds).rounded())
+        let number = cpuPower == nil ? "integer" : "real"
+        return PowerMetricsFixture.plist("""
+        <key>elapsed_ns</key>
+        <integer>\(elapsed)</integer>
+        <key>processor</key>
+        <dict>
+        <key>ane_energy</key><integer>\(aneEnergy)</integer>
+        <key>ane_power</key><integer>\(ane)</integer>
+        <key>combined_power</key><integer>\(combined)</integer>
+        <key>cpu_energy</key><integer>\(cpuEnergy)</integer>
+        <key>cpu_power</key><\(number)>\(cpuText)</\(number)>
+        <key>gpu_energy</key><integer>\(gpuEnergy)</integer>
+        <key>gpu_power</key><integer>\(gpu)</integer>
+        </dict>
+        """)
+    }
+
     private func assertInvalid(_ stdout: Data, duration: TimeInterval = 1.2) {
         assertInvalidOutcome(PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(
             PowerMetricsFixture.capture(stdout: stdout, duration: duration))))
