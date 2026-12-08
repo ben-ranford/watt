@@ -944,24 +944,29 @@ struct CoachMarkView: View {
 }
 
 /// Anchors the coach mark to a status button.
-/// A completed coach mark with nowhere to anchor is acknowledged, so the saved step moves on.
+/// A missing button cannot show it, so that step is acknowledged.
+/// A button that is not in a window yet is still on its way to the menu bar.
 @MainActor
 enum CoachMarkPlacement {
     @discardableResult
     static func show(preferences: PreferencesStore, router: AppRouter,
-                     button: NSView?, existing: NSPopover?) -> NSPopover? {
+                     button: NSView?, existing: NSPopover?,
+                     acknowledgeIfPending: Bool = false) -> NSPopover? {
         if existing?.isShown == true { return existing }
-        guard CoachMarkView.canPresent(preferences.onboarding),
-              let button, button.window != nil else {
+        guard CoachMarkView.canPresent(preferences.onboarding) else { return nil }
+        guard let button else {
             acknowledgeUnanchored(preferences: preferences, router: router)
+            return nil
+        }
+        guard button.window != nil else {
+            if acknowledgeIfPending { acknowledgeUnanchored(preferences: preferences, router: router) }
             return nil
         }
         let popover = CoachMarkView.makePopover(preferences: preferences, router: router)
         let anchor = NSRect(x: button.bounds.maxX - 1, y: button.bounds.minY,
                             width: 1, height: button.bounds.height)
         popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
-        // No anchor is the case that cannot be shown. A shown popover stays up
-        // until Got It; dismissing it without that button does not move the step.
+        // The popover was asked to show and did not. Dismissing it later is not Got It.
         guard popover.isShown else {
             acknowledgeUnanchored(preferences: preferences, router: router)
             return nil
@@ -972,5 +977,54 @@ enum CoachMarkPlacement {
     private static func acknowledgeUnanchored(preferences: PreferencesStore, router: AppRouter) {
         guard preferences.onboarding.completed, preferences.onboarding.checkpoint == .coachMark else { return }
         CoachMarkView.acknowledge(preferences: preferences, router: router)
+    }
+}
+
+/// Shows the coach mark once the status button is in a window.
+/// Launch creates the item before AppKit has given that button a window.
+@MainActor
+final class CoachMarkShowAttempt {
+    private var pending: DispatchWorkItem?
+    private var resume: (() -> Void)?
+    private let limit = 30
+    private let interval: TimeInterval = 0.1
+
+    func cancel() {
+        pending?.cancel()
+        pending = nil
+        resume = nil
+    }
+
+    func start(preferences: PreferencesStore, router: AppRouter,
+               button: @escaping () -> NSView?,
+               existing: @escaping () -> NSPopover?,
+               assign: @escaping (NSPopover?) -> Void) {
+        cancel()
+        step(remaining: limit, preferences: preferences, router: router,
+             button: button, existing: existing, assign: assign)
+    }
+
+    private func step(remaining: Int, preferences: PreferencesStore, router: AppRouter,
+                      button: @escaping () -> NSView?,
+                      existing: @escaping () -> NSPopover?,
+                      assign: @escaping (NSPopover?) -> Void) {
+        guard CoachMarkView.canPresent(preferences.onboarding) else { return }
+        let current = button()
+        if let current, current.window == nil, remaining > 0 {
+            resume = { [weak self] in
+                self?.step(remaining: remaining - 1, preferences: preferences, router: router,
+                           button: button, existing: existing, assign: assign)
+            }
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated { self?.resume?() }
+            }
+            pending = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + interval, execute: work)
+            return
+        }
+        resume = nil
+        assign(CoachMarkPlacement.show(preferences: preferences, router: router,
+                                       button: current, existing: existing(),
+                                       acknowledgeIfPending: remaining == 0))
     }
 }

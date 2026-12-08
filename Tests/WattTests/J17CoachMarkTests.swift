@@ -304,6 +304,10 @@ final class J17CoachMarkTests: XCTestCase {
         againRouter.present = { againRoutes.append($0) }
         XCTAssertNil(CoachMarkPlacement.show(preferences: again, router: againRouter,
                                              button: loose, existing: nil))
+        XCTAssertTrue(againRoutes.isEmpty)
+        XCTAssertEqual(again.onboarding.checkpoint, .coachMark)
+        XCTAssertNil(CoachMarkPlacement.show(preferences: again, router: againRouter,
+                                             button: loose, existing: nil, acknowledgeIfPending: true))
         XCTAssertEqual(againRoutes, [.statusPanel])
         XCTAssertEqual(again.onboarding.checkpoint, .livePanel)
 
@@ -317,6 +321,36 @@ final class J17CoachMarkTests: XCTestCase {
         XCTAssertNotNil(deferred.onboarding.deferredSetupID)
     }
 
+    func testCoachMarkWaitsUntilTheStatusButtonHasAWindow() {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        router.present = { _ in XCTFail("Waiting for the menu bar is not Got It") }
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 28, height: 22))
+        let attempt = CoachMarkShowAttempt()
+        defer { attempt.cancel() }
+        var shown: NSPopover?
+        attempt.start(preferences: preferences, router: router,
+                      button: { button },
+                      existing: { shown },
+                      assign: { shown = $0 })
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
+        XCTAssertNil(shown)
+        XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
+
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 120, height: 40),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = button
+        defer { shown?.close(); window.close() }
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.45))
+        XCTAssertEqual(shown?.isShown, true)
+        XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
+    }
+
     func testProductionStatusItemPresentsCoachMarkOnUpdateRelaunch() {
         let arguments = ["Watt", UpdateInstallRelaunch.argument, RelaunchPredecessor.argument, "4242"]
         XCTAssertFalse(LaunchMode.isHarness(arguments))
@@ -327,7 +361,14 @@ final class J17CoachMarkTests: XCTestCase {
         let delegate = WattApplicationDelegate()
         defer { delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
         delegate.installFallbackStatusItem(router: router, powerStore: .preview, preferences: preferences)
-        flush()
+        let deadline = Date(timeIntervalSinceNow: 3.5)
+        while Date() < deadline {
+            let shown = NSApplication.shared.windows.contains { window in
+                window.isVisible && String(describing: type(of: window)).contains("Popover")
+            }
+            if preferences.onboarding.checkpoint != .coachMark || shown { break }
+            RunLoop.main.run(mode: .common, before: Date(timeIntervalSinceNow: 0.05))
+        }
 
         let setup = NSApplication.shared.windows.filter { $0.isVisible && $0.title == "Watt? Setup" }
         XCTAssertEqual(setup.count, 0)

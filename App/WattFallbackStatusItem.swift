@@ -19,6 +19,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
     private var coachMark: NSPopover?
+    private let coachMarkAttempt = CoachMarkShowAttempt()
     private var fallbackWindow: NSWindow?
     private var contextMenuMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
@@ -236,11 +237,14 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
 
     private func presentCoachMark() {
         closePanel()
-        coachMark = CoachMarkPlacement.show(preferences: preferences, router: router,
-                                            button: item?.button, existing: coachMark)
+        coachMarkAttempt.start(preferences: preferences, router: router,
+                               button: { [weak self] in self?.item?.button },
+                               existing: { [weak self] in self?.coachMark },
+                               assign: { [weak self] popover in self?.coachMark = popover })
     }
 
     private func closeCoachMark() {
+        coachMarkAttempt.cancel()
         coachMark?.close()
         coachMark = nil
     }
