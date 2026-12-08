@@ -302,6 +302,7 @@ struct StatusPanelView: View {
     var insufficientChargerMinimumDuration: TimeInterval = PowerReading.defaultInsufficientChargerDuration
     var helperInstallOffered = false
     var helperInstallSubtitle = HelperInstallPresence.notInstalled.componentsSubtitle
+    var helperInstallButtonTitle = "Install Helper…"
     var onInstallHelper: () -> Void = {}
     var onContinueSetup: () -> Void = {}
     var onRetry: () -> Void = {}
@@ -430,9 +431,9 @@ struct StatusPanelView: View {
                             }
                         } else if model.components.isEmpty && model.componentsNeedInstall {
                             LabeledContent {
-                                Button("Install Helper…") { onInstallHelper() }
+                                Button(helperInstallButtonTitle) { onInstallHelper() }
                                     .buttonStyle(.bordered)
-                                    .wattControlLabel("Install Helper…")
+                                    .wattControlLabel(helperInstallButtonTitle)
                                     .accessibilityIdentifier("panel.helper.install")
                             } label: {
                                 VStack(alignment: .leading, spacing: WattSpacing.xxs) {

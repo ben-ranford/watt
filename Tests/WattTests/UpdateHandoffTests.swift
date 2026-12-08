@@ -674,17 +674,21 @@ final class LaunchHelperUpdateTests: XCTestCase {
         setup.noteLaunchHelperUpdateStarted()
         XCTAssertTrue(setup.isInstalling)
         setup.noteLaunchHelperUpdateFinished()
+        setup.presenceProbe = { .otherCopy }
         setup.recordLaunchHelperUpdateFailure(.cancelled, presence: .otherCopy)
         XCTAssertFalse(setup.isInstalling)
         XCTAssertEqual(installs, 0, "recording the failure does not start another install")
-        XCTAssertEqual(setup.message, "The helper update was cancelled. Watt? will keep running.")
+        XCTAssertEqual(setup.message, "The helper update was cancelled. You can update it again in Settings. Watt? will keep running.")
         XCTAssertTrue(setup.canInstallHelper, "Settings can still install later, without a launch loop")
-        XCTAssertEqual(setup.statusTitle, "Other copy")
+        XCTAssertTrue(setup.canRetryHelperUpdate)
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Update Helper…")
+        XCTAssertEqual(setup.statusTitle, "Needs update")
+        XCTAssertNotEqual(setup.statusTitle, "Other copy")
 
         XCTAssertEqual(SettingsHelperSetup.launchUpdateFailureMessage(.timedOut),
-                       "Updating the helper took too long, so Watt? stopped waiting. It will keep running.")
+                       "Updating the helper took too long, so Watt? stopped waiting. You can update it again in Settings. Watt? will keep running.")
         XCTAssertEqual(SettingsHelperSetup.launchUpdateFailureMessage(.adminRequired),
-                       "Watt? couldn’t update the helper. It will keep running.")
+                       "Watt? couldn’t update the helper. You can update it again in Settings. It will keep running.")
         setup.recordLaunchHelperUpdateFailure(.untrustedIdentity, presence: .unfinished, connectedAfterUpdate: true)
         XCTAssertEqual(setup.message, SettingsHelperSetup.launchUpdateConnectionMessage)
         XCTAssertEqual(setup.installPresence, .unfinished)
@@ -710,5 +714,164 @@ final class LaunchHelperUpdateTests: XCTestCase {
                        "launch installs the helper once")
         XCTAssertFalse(app[plan.lowerBound..<only.upperBound].contains("while "))
         XCTAssertEqual(app.components(separatedBy: "ProductionHelperComposition.configured()").count, 2)
+        XCTAssertEqual(app.components(separatedBy: "noteOlderHelperUpdateSucceeded()").count, 3,
+                       "a finished update clears the needs-update state on both stay and handover")
+        let noted = try XCTUnwrap(app.range(of: "noteOlderHelperNeedsUpdate()"))
+        let install = try XCTUnwrap(app.range(of: "LaunchHelperUpdate.install"))
+        XCTAssertLessThan(noted.lowerBound, install.lowerBound)
+    }
+}
+
+@MainActor
+final class LaunchHelperUpdateWaitTests: XCTestCase {
+    func testPasswordWaitIgnoresTheClockUntilThePersonAnswersOrCancels() {
+        var session = LaunchHelperUpdateSession()
+        let start: TimeInterval = 25
+        session.begin(.untilThePersonAnswers, now: start)
+        session.advance(to: start + HelperBundleInstall.preflightTimeout + 86_400)
+        XCTAssertEqual(session.phase, .waiting(.untilThePersonAnswers))
+        XCTAssertTrue(session.isWaitingOnThePerson)
+        XCTAssertFalse(session.canRetry)
+        let prompt = HelperInstallWait.forCommand(
+            .init(executable: "/usr/bin/osascript", arguments: ["-e", ""], privileged: true))
+        XCTAssertEqual(prompt, .untilThePersonAnswers)
+        XCTAssertNil(prompt.processTimeout)
+        XCTAssertFalse(prompt.expired(startedAt: start, now: start + 86_400))
+        session.record(.cancelled)
+        XCTAssertEqual(session.phase, .needsRetry(.cancelled))
+        XCTAssertTrue(session.canRetry)
+        session.retry(now: start + 90_000)
+        XCTAssertEqual(session.phase, .waiting(.untilThePersonAnswers))
+        session.finish(nil)
+        XCTAssertEqual(session.phase, .succeeded)
+        XCTAssertFalse(session.canRetry)
+    }
+
+    func testBoundedStepEndsOnTheInjectedClockAndRetryWaitsForThePerson() {
+        var session = LaunchHelperUpdateSession()
+        let limit = HelperBundleInstall.preflightTimeout
+        session.begin(.bounded(limit), now: 0)
+        session.advance(to: limit - 0.001)
+        XCTAssertEqual(session.phase, .waiting(.bounded(limit)))
+        session.advance(to: limit)
+        XCTAssertEqual(session.phase, .needsRetry(.timedOut))
+        let direct = HelperInstallWait.forCommand(
+            .init(executable: "/Applications/Watt.app/Contents/MacOS/WattHelperInstaller",
+                  arguments: ["--preflight"], privileged: false))
+        XCTAssertEqual(direct.processTimeout, limit)
+        session.retry(now: limit + 1)
+        XCTAssertTrue(session.isWaitingOnThePerson)
+        session.advance(to: limit + 86_400)
+        XCTAssertTrue(session.isWaitingOnThePerson, "a retry shows the password dialog, which has no app deadline")
+    }
+
+    func testSettingsKeepsThePasswordWaitAndOffersUpdateAfterCancel() async {
+        let setup = preparedSetup()
+        var now: TimeInterval = 100
+        setup.helperUpdateNow = { now }
+        setup.noteOlderHelperNeedsUpdate()
+        XCTAssertEqual(setup.statusTitle, "Needs update")
+        XCTAssertEqual(setup.statusSubtitle, "The helper is older than this copy of Watt?. Update it to use it with this copy.")
+        XCTAssertEqual(setup.componentsInstallSubtitle, "Helper needs an update")
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Update Helper…")
+        XCTAssertTrue(setup.isInstalling)
+        XCTAssertTrue(setup.launchUpdate.isWaitingOnThePerson)
+        now += 86_400
+        setup.advanceHelperUpdateWait()
+        XCTAssertTrue(setup.launchUpdate.isWaitingOnThePerson)
+        XCTAssertNil(setup.installResult)
+        XCTAssertTrue(setup.isInstalling)
+        await setup.refreshStatus()
+        setup.noteHelperResponding(false)
+        XCTAssertEqual(setup.installPresence, .needsUpdate)
+        setup.noteLaunchHelperUpdateFinished()
+        setup.recordLaunchHelperUpdateFailure(.cancelled, presence: .otherCopy)
+        XCTAssertEqual(setup.statusTitle, "Needs update")
+        XCTAssertNotEqual(setup.statusTitle, "Other copy")
+        XCTAssertEqual(setup.message, SettingsHelperSetup.launchUpdateFailureMessage(.cancelled))
+        XCTAssertTrue(setup.message?.contains("Settings") == true)
+        XCTAssertTrue(setup.canRetryHelperUpdate)
+        await setup.refreshStatus()
+        XCTAssertEqual(setup.installPresence, .needsUpdate, "opening Settings again does not relabel an older helper as another copy")
+        var installs = 0
+        setup.installHelper = {
+            installs += 1
+            return .cancelled
+        }
+        let retried = await setup.installFromInterface()
+        XCTAssertEqual(retried, .cancelled)
+        XCTAssertEqual(installs, 1, "Settings runs the helper update again without a relaunch")
+        XCTAssertEqual(setup.statusTitle, "Needs update")
+        XCTAssertTrue(setup.canRetryHelperUpdate)
+        XCTAssertEqual(setup.message, SettingsHelperSetup.launchUpdateFailureMessage(.cancelled))
+        for text in [setup.statusTitle, setup.statusSubtitle, setup.componentsInstallSubtitle,
+                     setup.helperInstallButtonTitle, setup.message].compactMap({ $0 }) {
+            XCTAssertFalse(text.contains("\u{2014}"), text)
+        }
+    }
+
+    func testBoundedSettingsWaitTimesOutWithoutSleepingAndCanBeRetried() async {
+        let setup = preparedSetup()
+        var now: TimeInterval = 0
+        setup.helperUpdateNow = { now }
+        var installs = 0
+        setup.installHelper = {
+            installs += 1
+            return nil
+        }
+        setup.beginHelperUpdateWait(.bounded(HelperBundleInstall.preflightTimeout))
+        now = HelperBundleInstall.preflightTimeout - 1
+        setup.advanceHelperUpdateWait()
+        XCTAssertNil(setup.installResult)
+        XCTAssertTrue(setup.isInstalling)
+        XCTAssertEqual(installs, 0)
+        now = HelperBundleInstall.preflightTimeout
+        setup.advanceHelperUpdateWait()
+        XCTAssertFalse(setup.isInstalling)
+        XCTAssertEqual(setup.launchUpdate.phase, .needsRetry(.timedOut))
+        XCTAssertEqual(setup.statusTitle, "Needs update")
+        XCTAssertEqual(setup.statusSubtitle, "The helper is older than this copy of Watt?. Update it to use it with this copy.")
+        XCTAssertEqual(setup.message, SettingsHelperSetup.launchUpdateFailureMessage(.timedOut))
+        XCTAssertTrue(setup.canRetryHelperUpdate)
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Update Helper…")
+        let retried = await setup.installFromInterface()
+        XCTAssertNil(retried)
+        XCTAssertEqual(installs, 1)
+        XCTAssertFalse(setup.canRetryHelperUpdate)
+        XCTAssertFalse(setup.isInstalling)
+    }
+
+    func testADifferentCopyStaysOtherCopyWhenNoUpdateIsOutstanding() async {
+        let setup = preparedSetup()
+        setup.installPresence = .otherCopy
+        await setup.refreshStatus()
+        XCTAssertEqual(setup.statusTitle, "Other copy")
+        XCTAssertEqual(setup.statusSubtitle, "The helper is set up for a different copy of Watt?. Install it again to use it with this copy.")
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Install Helper…")
+        XCTAssertFalse(setup.canRetryHelperUpdate)
+        XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.otherCopy), .needsUpdate)
+        XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.unfinished), .needsUpdate)
+        XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.notInstalled), .notInstalled)
+        XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.needsUpdate), .needsUpdate)
+    }
+
+    func testAFinishedUpdateDoesNotKeepTheNeedsUpdateLabel() {
+        let setup = preparedSetup()
+        setup.noteOlderHelperNeedsUpdate()
+        XCTAssertEqual(setup.statusTitle, "Needs update")
+        setup.noteLaunchHelperUpdateFinished()
+        setup.noteOlderHelperUpdateSucceeded()
+        XCTAssertEqual(setup.statusTitle, "Other copy")
+        XCTAssertFalse(setup.isInstalling)
+        XCTAssertFalse(setup.canRetryHelperUpdate)
+        XCTAssertEqual(setup.launchUpdate.phase, .succeeded)
+    }
+
+    private func preparedSetup() -> SettingsHelperSetup {
+        let setup = SettingsHelperSetup()
+        setup.unavailableReason = .installationRequired
+        setup.presenceProbe = { .otherCopy }
+        setup.installHelper = { nil }
+        return setup
     }
 }
