@@ -151,6 +151,11 @@ public struct HelperInstallerInvocation: Equatable, Sendable {
 public struct HelperProcessResult: Equatable, Sendable {
     public var status: Int32
     public var output: String
+
+    public init(status: Int32, output: String) {
+        self.status = status
+        self.output = output
+    }
 }
 
 /// Installer arguments come from the protected record only.
