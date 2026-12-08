@@ -517,6 +517,10 @@ struct WattApp: App {
             // not exit. The next turn is late enough that this process is no
             // longer inside the parent's launch wait. A newer helper is installed
             // before that, so launch does not open an older protected copy.
+            let launchPlan = LaunchHelperPolicy.plan(for: launchFacts)
+            if case .updateInstalledHelper = launchPlan {
+                appRouter.settingsHelperSetup.noteOlderHelperNeedsUpdate()
+            }
             Task { @MainActor in
                 await LaunchComponentsReconcile.reconcile(setup: appRouter.settingsHelperSetup, preferences: appPreferences)
                 @MainActor func adoptUpdatedHelper() async {
@@ -527,7 +531,7 @@ struct WattApp: App {
                 }
                 if !protectedFolder {
                     let continuation = await LaunchHelperStartup.continuation(
-                        plan: LaunchHelperPolicy.plan(for: launchFacts),
+                        plan: launchPlan,
                         update: {
                             appRouter.settingsHelperSetup.noteLaunchHelperUpdateStarted()
                             let failure = await LaunchHelperUpdate.install(bundle: bundleURL)
@@ -544,6 +548,7 @@ struct WattApp: App {
                             return
                         }
                         if helperUpdated {
+                            appRouter.settingsHelperSetup.noteOlderHelperUpdateSucceeded()
                             await adoptUpdatedHelper()
                         }
                     case .stay(let helperUpdated, let failure):
@@ -551,6 +556,7 @@ struct WattApp: App {
                             appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
                                 failure, presence: HelperInstallPresence.current())
                         } else if helperUpdated {
+                            appRouter.settingsHelperSetup.noteOlderHelperUpdateSucceeded()
                             await adoptUpdatedHelper()
                         }
                     }
