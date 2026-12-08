@@ -15,9 +15,17 @@ enum HelperBundleInstall {
         Command(executable: installer.path, arguments: ["--preflight", "--source", source.path], privileged: false)
     }
 
-    static func reviewed(installer: URL, source: URL, approval: String, rotate: Bool) -> Command {
-        Command(executable: installer.path, arguments: [
-            rotate ? "--rotate-reviewed" : "--bootstrap-reviewed",
+    static func reviewed(installer: URL, source: URL, approval: String, rotate: Bool, allowSameBuild: Bool = false) -> Command {
+        let operation: String
+        if !rotate {
+            operation = "--bootstrap-reviewed"
+        } else if allowSameBuild {
+            operation = "--replace-reviewed"
+        } else {
+            operation = "--rotate-reviewed"
+        }
+        return Command(executable: installer.path, arguments: [
+            operation,
             "--source", source.path,
             "--approval", approval
         ], privileged: true)
@@ -37,7 +45,7 @@ enum HelperBundleInstall {
     }
 
     @MainActor
-    static func install(installer: URL, source: URL, rotate: Bool,
+    static func install(installer: URL, source: URL, rotate: Bool, allowSameBuild: Bool = false,
                         run: @escaping (Command) async -> Result<String, ServiceFailure> = Self.run) async -> ServiceFailure? {
         let preflight = await run(preflight(installer: installer, source: source))
         let output: String
@@ -46,7 +54,8 @@ enum HelperBundleInstall {
         case .failure(let failure): return failure
         }
         guard let approval = approvalDigest(in: output) else { return .invalidData }
-        switch await run(reviewed(installer: installer, source: source, approval: approval, rotate: rotate)) {
+        switch await run(reviewed(installer: installer, source: source, approval: approval,
+                                  rotate: rotate, allowSameBuild: allowSameBuild)) {
         case .success: return nil
         case .failure(let failure): return failure
         }
@@ -107,9 +116,27 @@ enum HelperBundleInstall {
     static func runDirect(_ command: Command, timeout: TimeInterval) -> Result<String, ServiceFailure> {
         switch execute(command.executable, command.arguments, timeout: timeout) {
         case .exited(0, let text, _): return .success(text)
-        case .exited: return .failure(.unknownStatus)
+        case .exited(_, _, let errors):
+            if let failure = failure(inInstallerText: errors) { return .failure(failure) }
+            return .failure(.unknownStatus)
         case .timedOut: return .failure(.timedOut)
         case .launchFailed: return .failure(.unknownStatus)
+        }
+    }
+
+    /// The installer's first error line, when stderr came from WattHelperInstaller.
+    /// Other failures stay with the caller. `refused` here is the installer's
+    /// own case name, not the word in the "WattHelperInstaller refused:" prefix.
+    static func failure(inInstallerText text: String) -> ServiceFailure? {
+        guard let marker = text.range(of: "WattHelperInstaller refused:") else { return nil }
+        let rest = text[marker.upperBound...].drop { $0 == " " || $0 == "\t" }
+        let token = String(rest.prefix { $0 != " " && $0 != "\n" && $0 != "\r" && $0 != "(" })
+        switch token {
+        case "invalidCode": return .untrustedIdentity
+        case "olderBuild": return .incompatibleVersion
+        case "administratorRequired": return .adminRequired
+        case "refused", "approvalMismatch", "unsafeFile": return .invalidData
+        default: return nil
         }
     }
 
@@ -130,6 +157,7 @@ enum HelperBundleInstall {
         case .exited(_, _, let errorText):
             if errorText.localizedCaseInsensitiveContains("User canceled")
                 || errorText.contains("-128") { return .failure(.cancelled) }
+            if let failure = failure(inInstallerText: errorText) { return .failure(failure) }
             return .failure(.adminRequired)
         case .timedOut: return .failure(.timedOut)
         case .launchFailed: return .failure(.unknownStatus)

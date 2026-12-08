@@ -64,6 +64,41 @@ enum HelperInstallPresence: Equatable, Sendable {
     }
 }
 
+/// The build numbers Settings compares before it offers Install.
+struct HelperInstallBuilds: Equatable, Sendable {
+    var candidate: UInt64?
+    var installed: UInt64?
+    static let unknown = Self(candidate: nil, installed: nil)
+}
+
+/// Settings offers Install only when the installer will accept that install.
+enum HelperInstallOffer {
+    static func allowed(presence: HelperInstallPresence, candidate: UInt64?, installed: UInt64?) -> Bool {
+        switch presence {
+        case .notInstalled, .unfinished, .needsUpdate:
+            return true
+        case .otherCopy:
+            guard let candidate, let installed else { return false }
+            return HelperReplacementPolicy.explicitReinstallAccepted(candidate: candidate, installed: installed)
+        }
+    }
+
+    static func statusSubtitle(presence: HelperInstallPresence, candidate: UInt64?, installed: UInt64?) -> String {
+        switch presence {
+        case .notInstalled, .unfinished, .needsUpdate:
+            return presence.statusSubtitle
+        case .otherCopy:
+            if allowed(presence: presence, candidate: candidate, installed: installed) {
+                return presence.statusSubtitle
+            }
+            if let candidate, let installed, candidate < installed {
+                return "The helper is set up for a newer copy of Watt?. This copy is older, so it can’t replace that helper."
+            }
+            return "The helper is set up for a different copy of Watt?. This copy can’t replace the installed helper."
+        }
+    }
+}
+
 /// What the helper is for, in the words the install button sits beside.
 enum HelperPurpose {
     static let explanation = "The helper lets Watt? show how much power your CPU, GPU and Neural Engine use. macOS only shares those readings with tools that have administrator access, so it asks for your password once. It also keeps Watt? in a protected folder, so only genuine Watt? updates can replace it."
@@ -833,6 +868,9 @@ final class SettingsHelperSetup: ObservableObject {
     @Published var installResult: String?
     var canInstallHelper: Bool {
         installHelper != nil && service == nil && !helperOn && unavailableReason == .installationRequired
+            && HelperInstallOffer.allowed(presence: installPresence,
+                                          candidate: installBuilds.candidate,
+                                          installed: installBuilds.installed)
     }
     /// "Update Helper…" retries a launch update that did not finish. A first install stays "Install Helper…".
     var helperInstallButtonTitle: String {
@@ -863,10 +901,12 @@ final class SettingsHelperSetup: ObservableObject {
                 installResult = Self.installFailureMessage(failure)
             }
             installPresence = displayedPresence(presenceProbe())
+            installBuilds = installBuildsProbe()
         } else {
             helperUpdateOutstanding = false
             launchUpdate.finish(nil)
             installPresence = presenceProbe()
+            installBuilds = installBuildsProbe()
             if let activePreferences { armComponentsOptIn(activePreferences) }
         }
         return failure
@@ -938,7 +978,10 @@ final class SettingsHelperSetup: ObservableObject {
         ipcResponding = responding
         // A working helper does not consult the "can't use it" disk check.
         // That check is for the off state, and it has to move while Watt is open.
-        if !responding || !helperServiceAvailable { installPresence = displayedPresence(presenceProbe()) }
+        if !responding || !helperServiceAvailable {
+            installPresence = displayedPresence(presenceProbe())
+            installBuilds = installBuildsProbe()
+        }
         if responding {
             persistComponentsOptIn()
             storeComponentsPreferenceIfAnswering()
@@ -957,6 +1000,9 @@ final class SettingsHelperSetup: ObservableObject {
         switch failure {
         case .cancelled: return "Helper installation was cancelled."
         case .timedOut: return "Installing the helper took too long, so Watt? stopped waiting. Try again."
+        case .incompatibleVersion: return "This copy of Watt? is older than the installed helper, so it was not replaced."
+        case .untrustedIdentity: return "This copy of Watt? didn’t pass its code signature check, so the helper was not installed."
+        case .invalidData: return "Watt? didn’t install the helper. This copy was not accepted."
         default: return "Watt? couldn’t install the helper. Try again."
         }
     }
@@ -966,6 +1012,9 @@ final class SettingsHelperSetup: ObservableObject {
         switch failure {
         case .cancelled: return "The helper update was cancelled. You can update it again in Settings. Watt? will keep running."
         case .timedOut: return "Updating the helper took too long, so Watt? stopped waiting. You can update it again in Settings. Watt? will keep running."
+        case .incompatibleVersion: return "This copy of Watt? is older than the installed helper, so it was not updated. Watt? will keep running."
+        case .untrustedIdentity: return "This copy of Watt? didn’t pass its code signature check, so the helper was not updated. Watt? will keep running."
+        case .invalidData: return "Watt? didn’t update the helper. This copy was not accepted. Watt? will keep running."
         default: return "Watt? couldn’t update the helper. You can update it again in Settings. It will keep running."
         }
     }
@@ -991,6 +1040,7 @@ final class SettingsHelperSetup: ObservableObject {
         isInstalling = false
         launchUpdate.finish(nil)
         installPresence = presenceProbe()
+        installBuilds = installBuildsProbe()
     }
 
     /// Starts a wait. The same wait keeps its clock, so a second note does not move the deadline.
@@ -1002,6 +1052,7 @@ final class SettingsHelperSetup: ObservableObject {
             launchUpdate.begin(wait, now: helperUpdateNow())
         }
         installPresence = HelperInstallPresence.whileUpdateOutstanding(presenceProbe())
+        installBuilds = installBuildsProbe()
     }
 
     /// Applies the injected clock. Waiting on the password dialog stays waiting.
@@ -1013,6 +1064,7 @@ final class SettingsHelperSetup: ObservableObject {
         helperUpdateOutstanding = true
         installResult = Self.launchUpdateFailureMessage(failure)
         installPresence = HelperInstallPresence.whileUpdateOutstanding(presenceProbe())
+        installBuilds = installBuildsProbe()
     }
 
     /// Records the one launch attempt. It does not start another install.
@@ -1073,6 +1125,10 @@ final class SettingsHelperSetup: ObservableObject {
     /// A launch check alone goes stale while Watt stays open.
     @Published var installPresence: HelperInstallPresence = .notInstalled
     var presenceProbe: @MainActor () -> HelperInstallPresence = { .notInstalled }
+    /// This copy's build and the installed helper's build. Unknown means Settings
+    /// will not offer a replacement it cannot prove the installer will accept.
+    @Published var installBuilds = HelperInstallBuilds.unknown
+    var installBuildsProbe: @MainActor () -> HelperInstallBuilds = { .unknown }
     /// Set when `ProductionHelperIPC` gets a ping reply, and cleared when that session ends.
     @Published private(set) var ipcResponding = false
     var componentsInstallSubtitle: String { installPresence.componentsSubtitle }
@@ -1088,7 +1144,10 @@ final class SettingsHelperSetup: ObservableObject {
     }
     var statusSubtitle: String {
         guard helperServiceAvailable else {
-            return unavailableReason == .installationRequired ? installPresence.statusSubtitle : unavailableReason.message
+            guard unavailableReason == .installationRequired else { return unavailableReason.message }
+            return HelperInstallOffer.statusSubtitle(presence: installPresence,
+                                                     candidate: installBuilds.candidate,
+                                                     installed: installBuilds.installed)
         }
         if state == .requiresApproval { return SettingsHelperRows.pendingSubtitle }
         return helperResponding ? SettingsHelperRows.statusSubtitle : SettingsHelperRows.offSubtitle
@@ -1125,6 +1184,7 @@ final class SettingsHelperSetup: ObservableObject {
         let current = UUID(); attempt = current
         guard let service else {
             installPresence = displayedPresence(presenceProbe())
+            installBuilds = installBuildsProbe()
             state = .notDetermined
             return
         }
@@ -1222,6 +1282,7 @@ final class SettingsHelperSetup: ObservableObject {
         helperUpdateOutstanding = false
         launchUpdate.stop()
         installPresence = presenceProbe()
+        installBuilds = installBuildsProbe()
         close()
         state = .notDetermined
     }

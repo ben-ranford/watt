@@ -369,6 +369,14 @@ struct WattApp: App {
         if let snapshot = UpdateInterfaceStore.take(relaunch: updateRelaunch, from: updateStorage) {
             appRouter.pendingUpdateInterface = snapshot
         }
+        if !Self.isHarnessLaunch && !protectedFolder {
+            appRouter.settingsHelperSetup.installBuildsProbe = {
+                let facts = LaunchHelperFacts.current()
+                return HelperInstallBuilds(candidate: facts.launchingBuild, installed: facts.installedBuild)
+            }
+            appRouter.settingsHelperSetup.installBuilds = HelperInstallBuilds(
+                candidate: launchFacts.launchingBuild, installed: launchFacts.installedBuild)
+        }
         appRouter.updateUnavailableCause = UpdateUnavailableCause.resolving(
             updatesConfigured: updatesConfigured, locationSupported: locationSupported,
             privacyProtected: protectedFolder, placement: managedPlacement,
@@ -474,7 +482,10 @@ struct WattApp: App {
                     guard let appRouter else { return .unknownStatus }
                     let source = Bundle.main.bundleURL
                     let rotate = FileManager.default.fileExists(atPath: ProtectedHelperRecord.publicURL.path)
-                    if let failure = await HelperBundleInstall.install(installer: installer, source: source, rotate: rotate) {
+                    // Settings is an explicit reinstall. The same build number may
+                    // replace the installed helper. Launch updates do not pass this flag.
+                    if let failure = await HelperBundleInstall.install(
+                        installer: installer, source: source, rotate: rotate, allowSameBuild: rotate) {
                         return failure
                     }
                     return await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore)
