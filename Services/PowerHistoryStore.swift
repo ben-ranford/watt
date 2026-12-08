@@ -349,6 +349,27 @@ private final class PowerHistorySnapshot: @unchecked Sendable {
     }
 }
 
+/// Owns the quit notification. Its deinit is not on the main actor, so it can
+/// drop the observer token when the recorder goes away.
+private final class PowerHistoryQuitFlush: @unchecked Sendable {
+    private var token: NSObjectProtocol?
+
+    init(snapshot: PowerHistorySnapshot, storage: any PowerHistoryFileStoring) {
+        token = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { _ in
+            guard let samples = snapshot.takeForQuit() else { return }
+            _ = storage.saveSynchronously(samples)
+        }
+    }
+
+    deinit {
+        if let token {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+}
+
 /// In-memory history plus a batched file write. `record` never waits on disk.
 @MainActor
 final class PowerHistoryRecorder: ObservableObject {
@@ -365,30 +386,19 @@ final class PowerHistoryRecorder: ObservableObject {
     private var loadTask: Task<Void, Never>?
     private var pendingSave: Task<Void, Never>?
     private var saveAgain = false
-    private var terminationObserver: NSObjectProtocol?
+    private let quitFlush: PowerHistoryQuitFlush?
 
     init(storage: any PowerHistoryFileStoring, clock: any WattClock, observesTermination: Bool = false) {
         self.storage = storage
         self.clock = clock
-        if observesTermination {
-            let snapshot = self.snapshot
-            let storage = self.storage
-            terminationObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-            ) { _ in
-                guard let samples = snapshot.takeForQuit() else { return }
-                _ = storage.saveSynchronously(samples)
-            }
-        }
+        quitFlush = observesTermination ? PowerHistoryQuitFlush(snapshot: self.snapshot, storage: storage) : nil
         loadTask = Task { [weak self] in
             await self?.loadFromStorage()
         }
     }
 
     deinit {
-        if let terminationObserver {
-            NotificationCenter.default.removeObserver(terminationObserver)
-        }
+        _ = quitFlush
         loadTask?.cancel()
         pendingSave?.cancel()
     }
