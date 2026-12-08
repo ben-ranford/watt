@@ -1,5 +1,8 @@
 import Foundation
 import Darwin
+#if SWIFT_PACKAGE
+import WattHelperShared
+#endif
 
 /// Runs the bundled administrator installer. Ad-hoc releases pin the helper to
 /// an exact code hash, which `SMAppService` registration does not write, so the
@@ -25,15 +28,7 @@ enum HelperBundleInstall {
 
     /// The installer prints `Approval: <64 lowercase hex>` after a successful preflight.
     static func approvalDigest(in output: String) -> String? {
-        for line in output.split(whereSeparator: \.isNewline) {
-            let text = line.trimmingCharacters(in: .whitespaces)
-            guard text.hasPrefix("Approval: ") else { continue }
-            let digest = String(text.dropFirst("Approval: ".count))
-            let hex = Set("0123456789abcdef")
-            guard digest.count == 64, digest.allSatisfy({ hex.contains($0) }) else { return nil }
-            return digest
-        }
-        return nil
+        HelperAdministrationApproval.digest(in: output)
     }
 
     @MainActor

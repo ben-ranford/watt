@@ -9,11 +9,13 @@ import WattHelperRuntime
 private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     private let coordinator: HelperSamplerCoordinator
     private let instance: UUID
+    private let administration: HelperAdministrationEngine?
     private let lock = NSLock()
     private var pending = 0
-    init(coordinator: HelperSamplerCoordinator, instance: UUID) {
+    init(coordinator: HelperSamplerCoordinator, instance: UUID, administration: HelperAdministrationEngine? = nil) {
         self.coordinator = coordinator
         self.instance = instance
+        self.administration = administration
     }
 
     func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
@@ -44,6 +46,10 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             case .diagnosticCapture:
                 capture = await coordinator.capture()
                 status = capture == nil ? .busy : .sourceUnvalidated
+            case .prepareAdministration, .removeHelper, .updateHelper:
+                // No administration engine means this process is not the root helper
+                // for a protected record. Refuse, and do not launch anything.
+                status = administration?.handle(request).replyStatus ?? .administrationRefused
             }
             let response = HelperReply(request: request, build: HelperIdentity.build, daemonInstance: instance,
                                        status: status, capture: capture)
@@ -56,9 +62,13 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
     let coordinator = HelperSamplerCoordinator()
     let instance = UUID()
     let policy: HelperTrustPolicy
+    let administration: HelperAdministrationEngine?
     private let lock = NSLock()
     private var connections: [UUID: NSXPCConnection] = [:]
-    init(policy: HelperTrustPolicy) { self.policy = policy }
+    init(policy: HelperTrustPolicy, administration: HelperAdministrationEngine?) {
+        self.policy = policy
+        self.administration = administration
+    }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let id = UUID()
@@ -76,7 +86,7 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
         // requirement. The listener sets the same requirement before resume.
         connection.setCodeSigningRequirement(requirement)
         connection.exportedInterface = NSXPCInterface(with: WattHelperXPC.self)
-        connection.exportedObject = Session(coordinator: coordinator, instance: instance)
+        connection.exportedObject = Session(coordinator: coordinator, instance: instance, administration: administration)
         connection.invalidationHandler = { [weak self] in self?.remove(id) }
         connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
         connection.resume()
@@ -97,7 +107,8 @@ struct WattHelperMain {
             }
             #endif
             let policy = try HelperTrustPolicy.configuredHelperProcess()
-            let delegate = ListenerDelegate(policy: policy)
+            let administration = Self.administrationEngine(for: policy)
+            let delegate = ListenerDelegate(policy: policy, administration: administration)
             let listener = NSXPCListener(machServiceName: HelperIdentity.machService)
             listener.setConnectionCodeSigningRequirement(try policy.appRequirement)
             listener.delegate = delegate
@@ -111,6 +122,15 @@ struct WattHelperMain {
             #endif
             exit(78)
         }
+    }
+
+    /// Rewrites the Watt? right on every launch, then serves removal and update
+    /// only for a protected record. Certificate development builds do not run
+    /// the protected installer from XPC.
+    private static func administrationEngine(for policy: HelperTrustPolicy) -> HelperAdministrationEngine? {
+        guard case .protectedInstallation(let record) = policy else { return nil }
+        _ = HelperAdministrationAuthority.installRight(comment: HelperAdministrationRight.removeDescription)
+        return HelperAdministrationEngine(record: record, dependencies: .live(record: record))
     }
 
     #if DEBUG

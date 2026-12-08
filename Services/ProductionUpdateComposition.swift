@@ -373,6 +373,15 @@ enum LaunchHelperStartup {
     }
 }
 
+/// How a launch update chooses Touch ID. The default stays on the password prompt.
+struct LaunchHelperAdministration {
+    var facts: @MainActor () async -> HelperAdministrationRouteFacts
+    var update: @MainActor () async -> HelperAdministrationFollowUp
+    @MainActor static var passwordPrompt: LaunchHelperAdministration {
+        LaunchHelperAdministration(facts: { .unavailable }, update: { .fallBackOnce })
+    }
+}
+
 /// The launch-time helper update. It always rotates, so the administrator
 /// installer finishes an interrupted install journal before it writes this build.
 @MainActor
@@ -380,8 +389,19 @@ enum LaunchHelperUpdate {
     static func install(
         bundle: URL,
         executable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
+        administration: LaunchHelperAdministration = .passwordPrompt,
         run: @escaping (HelperBundleInstall.Command) async -> Result<String, ServiceFailure> = HelperBundleInstall.run
     ) async -> ServiceFailure? {
+        let facts = await administration.facts()
+        if facts.route == .helper {
+            switch await administration.update() {
+            case .success: return nil
+            case .cancelled: return .cancelled
+            case .refused: return .adminRequired
+            case .failedAfterStart: return .unknownStatus
+            case .fallBackOnce: break
+            }
+        }
         let installer = bundle.appendingPathComponent("Contents/MacOS/WattHelperInstaller")
         guard executable(installer.path) else { return .unknownStatus }
         return await HelperBundleInstall.install(installer: installer, source: bundle, rotate: true, run: run)
