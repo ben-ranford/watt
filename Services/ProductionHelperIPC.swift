@@ -157,7 +157,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
             let seconds: TimeInterval
             switch request.command {
             case .diagnosticCapture, .sample: seconds = 5
-            case .removeHelper, .updateHelper: seconds = HelperBundleInstall.administratorTimeout
+            case .removeHelper, .updateHelper: seconds = HelperAdministrationRight.installerReplySeconds
             case .ping, .prepareUpdate, .prepareAdministration: seconds = 3
             }
             do { try await Task.sleep(for: .seconds(seconds)) }

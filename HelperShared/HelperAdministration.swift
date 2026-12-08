@@ -9,6 +9,9 @@ import Security
 public enum HelperAdministrationRight {
     public static let name = "io.github.ben-ranford.watt.helper.administer"
     public static let externalFormLength = 32
+    /// The person has already answered before this wait starts. It only covers
+    /// the installer. The authorization dialog itself has no app deadline.
+    public static let installerReplySeconds: TimeInterval = 600
     /// Ten seconds covers the gap after the person authenticates: the app keeps
     /// the AuthorizationRef, sends the 32-byte external form, and the helper
     /// checks the same right. It is not long enough to treat as a session.
