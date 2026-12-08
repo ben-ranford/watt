@@ -333,10 +333,19 @@ struct WattApp: App {
             ? .inactive : LaunchHelperFacts.current()
         let managedPlacement: ManagedCopyPolicy.Placement = Self.isHarnessLaunch || protectedFolder
             ? .noProtectedInstallation : LaunchHelperPolicy.placement(for: launchFacts, running: bundleURL)
+        // A missing feed is "not configured". A feed that cannot install from this
+        // folder is a different message, and Check for Updates stays off.
+        let updatesConfigured = !Self.isHarnessLaunch && !protectedFolder
+            && (try? UpdateConfiguration.configured()) != nil
+        let locationSupported = !Self.isHarnessLaunch && !protectedFolder
+            && UpdateInstallLocation.isSupported(bundleURL.standardizedFileURL)
         let productionUpdate: ProductionUpdateComposition?
         let updateFailure: ServiceFailure?
-        if Self.isHarnessLaunch || protectedFolder { productionUpdate = nil; updateFailure = protectedFolder ? .untrustedIdentity : nil }
-        else {
+        if Self.isHarnessLaunch || protectedFolder || !locationSupported {
+            productionUpdate = nil
+            updateFailure = Self.isHarnessLaunch ? nil
+                : (protectedFolder || updatesConfigured ? .untrustedIdentity : .invalidData)
+        } else {
             do { productionUpdate = try ProductionUpdateComposition.configured(); updateFailure = nil }
             catch { productionUpdate = nil; updateFailure = error as? ServiceFailure ?? .untrustedIdentity }
         }
@@ -360,8 +369,10 @@ struct WattApp: App {
         if let snapshot = UpdateInterfaceStore.take(relaunch: updateRelaunch, from: updateStorage) {
             appRouter.pendingUpdateInterface = snapshot
         }
-        appRouter.updateUnavailableCause = protectedFolder
-            ? .privacyProtectedFolder : LaunchHelperPolicy.updateCause(facts: launchFacts, placement: managedPlacement)
+        appRouter.updateUnavailableCause = UpdateUnavailableCause.resolving(
+            updatesConfigured: updatesConfigured, locationSupported: locationSupported,
+            privacyProtected: protectedFolder, placement: managedPlacement,
+            launchFacts: launchFacts) ?? .notConfigured
         AboutPanel.presentWhatsNew = { [weak appRouter] in
             appRouter?.showInstalledReleaseNotes()
         }

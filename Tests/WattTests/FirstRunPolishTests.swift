@@ -123,6 +123,129 @@ final class FirstRunPolishTests: XCTestCase {
         XCTAssertTrue(configured.canCheckForUpdates)
     }
 
+    func testCheckStateForConfiguredSupportedRefusedAndMissingFeed() throws {
+        let placement = ManagedCopyPolicy.Placement.noProtectedInstallation
+        let supported = UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false, placement: placement)
+        XCTAssertNil(supported)
+        let ready = AppRouter(updateService: FakeUpdateService(), updates: UpdateStore(storage: InMemoryStorage()))
+        ready.updateUnavailableCause = supported ?? .notConfigured
+        XCTAssertTrue(ready.canCheckForUpdates)
+        XCTAssertNil(ready.updateUnavailableReason)
+
+        let refusedCause = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: false, privacyProtected: false, placement: placement))
+        XCTAssertEqual(refusedCause, .unsupportedLocation)
+        let refusedCopy = "Watt? can’t install updates from this folder. Move it to the Applications folder and open it from there."
+        XCTAssertEqual(UpdateUnavailableCause.unsupportedLocation.message, refusedCopy)
+        XCTAssertFalse(refusedCopy.contains("configured"))
+        let refused = AppRouter(updateService: FakeUpdateService(), updates: UpdateStore(storage: InMemoryStorage()),
+                                updateConfigurationFailure: .untrustedIdentity)
+        refused.updateUnavailableCause = refusedCause
+        XCTAssertFalse(refused.canCheckForUpdates)
+        XCTAssertEqual(refused.updateUnavailableReason, refusedCopy)
+
+        for locationSupported in [true, false] {
+            let missingCause = try XCTUnwrap(UpdateUnavailableCause.resolving(
+                updatesConfigured: false, locationSupported: locationSupported, privacyProtected: false, placement: placement))
+            XCTAssertEqual(missingCause, .notConfigured)
+            let missing = AppRouter()
+            missing.updateUnavailableCause = missingCause
+            XCTAssertFalse(missing.canCheckForUpdates)
+            XCTAssertEqual(missing.updateUnavailableReason, "Updates aren’t configured in this build.")
+        }
+    }
+
+    /// Launch still names the helper copy when that copy should take over, even if
+    /// this folder also cannot install an update. An older build keeps the
+    /// quit-and-reopen message. The helper's own copy in a supported folder can check.
+    func testHelperHandoverWinsOverARefusedFolderAndAnOlderCopyDoesNotOfferADowngrade() throws {
+        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
+        func facts(launching: UInt64, installed: UInt64, runningPins: Bool, protectedCopy: Bool = false) -> LaunchHelperFacts {
+            LaunchHelperFacts(
+                helperInstalled: true, launchingBuild: launching, installedBuild: installed,
+                runningIsProtectedCopy: protectedCopy, protectedCopyURL: managed,
+                protectedCopyMatchesPins: true, runningMatchesPins: runningPins,
+                unfinishedInstallJournal: false, automaticHelperUpdateAllowed: true)
+        }
+
+        let older = facts(launching: 1_003_000, installed: 1_003_002, runningPins: false)
+        let olderCause = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: false, privacyProtected: false,
+            placement: .differentBuildElsewhere(managed: managed), launchFacts: older))
+        XCTAssertEqual(olderCause, .helperCopyElsewhere)
+        XCTAssertEqual(olderCause, LaunchHelperPolicy.updateCause(
+            facts: older, placement: .differentBuildElsewhere(managed: managed)))
+        XCTAssertFalse(olderCause.message.localizedCaseInsensitiveContains("turn on the helper"))
+        XCTAssertFalse(olderCause.message.localizedCaseInsensitiveContains("this folder"))
+        let olderRouter = AppRouter(updateConfigurationFailure: .untrustedIdentity)
+        olderRouter.updateUnavailableCause = olderCause
+        XCTAssertFalse(olderRouter.canCheckForUpdates)
+        XCTAssertEqual(olderRouter.updateUnavailableReason, olderCause.message)
+
+        let newer = facts(launching: 1_003_002, installed: 1_003_001, runningPins: false)
+        let newerCause = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false,
+            placement: .differentBuildElsewhere(managed: managed), launchFacts: newer))
+        XCTAssertEqual(newerCause, .helperCopyDiffers)
+        XCTAssertFalse(newerCause.message.localizedCaseInsensitiveContains("this folder"))
+
+        let same = facts(launching: 1_003_002, installed: 1_003_002, runningPins: true)
+        let handover = try XCTUnwrap(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false,
+            placement: .sameBuildElsewhere(managed: managed), launchFacts: same))
+        XCTAssertEqual(handover, .helperCopyElsewhere)
+
+        let protected = facts(launching: 1_003_002, installed: 1_003_002, runningPins: true, protectedCopy: true)
+        XCTAssertNil(UpdateUnavailableCause.resolving(
+            updatesConfigured: true, locationSupported: true, privacyProtected: false,
+            placement: .managed, launchFacts: protected))
+        let ready = AppRouter(updateService: FakeUpdateService(), updates: UpdateStore(storage: InMemoryStorage()))
+        ready.updateUnavailableCause = .notConfigured
+        XCTAssertTrue(ready.canCheckForUpdates)
+        XCTAssertNil(ready.updateUnavailableReason)
+    }
+
+    func testInstallLocationAllowsApplicationsAndRefusesOtherFolders() {
+        let home = "/Users/ada"
+        func modes(_ entries: [String: UInt32]) -> (String) -> UInt32? { { entries[$0] } }
+        let applications = modes([
+            "/Applications": 0o775,
+            "/Applications/Watt.app": 0o755,
+            "/Applications/Utilities": 0o755,
+            "/Applications/Utilities/Watt.app": 0o755,
+        ])
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Watt.app"), home: home, modeAtPath: applications))
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Utilities/Watt.app"), home: home, modeAtPath: applications))
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Users/ada/Applications/Watt.app"), home: home, modeAtPath: modes([
+            "/Users": 0o755, "/Users/ada": 0o755, "/Users/ada/Applications": 0o755, "/Users/ada/Applications/Watt.app": 0o755,
+        ])))
+        let protected = "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app"
+        var protectedModes: [String: UInt32] = [:]
+        var built = ""
+        for part in protected.split(separator: "/").map(String.init) {
+            built += "/" + part
+            protectedModes[built] = 0o755
+        }
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: protected), home: home, modeAtPath: modes(protectedModes)))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Watt.app"), home: home, modeAtPath: modes([
+            "/Applications": 0o777, "/Applications/Watt.app": 0o755,
+        ])))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Watt.app"), home: home, modeAtPath: modes([
+            "/Applications": 0o120000, "/Applications/Watt.app": 0o755,
+        ])))
+
+        var probed: [String] = []
+        let probe: (String) -> UInt32? = { probed.append($0); return 0o755 }
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/tmp/Watt.app"), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/private/tmp/Watt.app"), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/opt/Watt.app"), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "\(home)/Downloads/Watt.app"), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(
+            URL(fileURLWithPath: "/private/var/folders/ab/AppTranslocation/XYZ/d/Watt.app"), home: home, modeAtPath: probe))
+        XCTAssertTrue(probed.isEmpty)
+    }
+
     func testUpdateReasonNamesTheCopyTheHelperUsesInsteadOfAMissingConfiguration() {
         let applications = URL(fileURLWithPath: "/Applications/Watt.app")
         let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
