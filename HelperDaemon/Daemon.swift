@@ -132,6 +132,11 @@ struct WattHelperMain {
               SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else {
             throw ProtectedTrustError.invalidCode
         }
+        // The record has to name this executable's slice hashes, the same check the app uses when it writes one.
+        guard let executable = Bundle.main.executableURL else { throw ProtectedTrustError.invalidCode }
+        let ownHashes = try ExactCodeIdentity.allHashes(at: executable, identifier: HelperIdentity.helperIdentifier)
+        guard Set(ownHashes) == Set(record.helperHashes) else { throw ProtectedTrustError.invalidCode }
+        try confirmPinnedAdmission(policy: policy, executable: executable)
         let environment = ProcessInfo.processInfo.environment
         let fixture = environment["WATT_HELPER_TEST_FIXTURE"]
         let sequence = environment["WATT_HELPER_TEST_SEQUENCE"]
@@ -170,6 +175,44 @@ struct WattHelperMain {
             throw ProtectedTrustError.invalidCode
         }
         return HelperSamplerCoordinator(runner: DebugFixtureRunner(name: name))
+    }
+
+    /// Eight callers can connect. A ninth is refused. A team requirement does not accept this ad-hoc executable.
+    private static func confirmPinnedAdmission(policy: HelperTrustPolicy, executable: URL) throws {
+        do {
+            _ = try HelperSigningPolicy(team: "SHORT")
+            throw ProtectedTrustError.invalidCode
+        } catch is HelperSigningError {
+        }
+        let signing = try HelperSigningPolicy(team: "AAAAAAAAAA")
+        guard signing.appRequirement.contains(HelperIdentity.appIdentifier),
+              signing.helperRequirement.contains(HelperIdentity.helperIdentifier),
+              signing.appRequirement.contains("AAAAAAAAAA") else { throw ProtectedTrustError.invalidCode }
+        do {
+            try signing.verifyExecutable(at: executable, helper: true)
+            throw ProtectedTrustError.invalidCode
+        } catch let error as HelperSigningError {
+            guard case .invalidSignature = error else { throw ProtectedTrustError.invalidCode }
+        }
+        _ = try? HelperSigningPolicy.configured()
+        _ = try? HelperSigningPolicy.configuredHelperProcess()
+
+        let delegate = ListenerDelegate(policy: policy)
+        let listener = NSXPCListener.anonymous()
+        var held: [NSXPCConnection] = []
+        for _ in 0..<8 {
+            let connection = NSXPCConnection(listenerEndpoint: listener.endpoint)
+            guard delegate.listener(listener, shouldAcceptNewConnection: connection) else {
+                throw ProtectedTrustError.invalidCode
+            }
+            held.append(connection)
+        }
+        let refused = NSXPCConnection(listenerEndpoint: listener.endpoint)
+        guard delegate.listener(listener, shouldAcceptNewConnection: refused) == false else {
+            throw ProtectedTrustError.invalidCode
+        }
+        for connection in held { connection.invalidate() }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
     }
 
     private static func ownedRegularFile(_ path: String) throws -> URL {
