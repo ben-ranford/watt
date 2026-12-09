@@ -110,3 +110,31 @@ On this build the panel showed **65 W charger**, matching `AdapterDetails` watts
 - `powermetrics` wakeups and energy. The wakeup rows are `top` IDLEW.
 - Per Component in the menu bar while the panel is closed.
 - A helper sample appearing after the panel is reopened. This Mac has no helper.
+
+## Host result, 9 Dec 2026, macOS CI runner
+
+Taken on the macOS CI runner (`runs-on: xcode-27`), not on the machine from the 18 Nov sample. macOS 27.0.1 (26A434), Apple silicon. Watt 1.4.5 (1004005), Release build. Menu bar on System Draw, interval "Every 2 seconds". Helper not installed. A Setup window appeared at launch and was closed before the 60 second settle, so the idle window is the menu bar with no window on screen. `top` on this OS has no `IDLEW` column. Wakeups are `powermetrics --samplers tasks --show-process-energy --sample-rate 1000 -n 30 -i 1000`, the Watt task's interrupt and package-idle columns, averaged over the one-second samples whose CPU time was at least 1 ms. CPU and resident memory are `top -l 60 -s 1`. Context switches are the `csw` delta over those 60 samples. `/usr/bin/time -l` is the whole process, stopped about 6 seconds after launch.
+
+The 18 Nov CPU and `IDLEW` figures are a different host and a different counter. The comparison for this change is the two CI runs below. Before is `1a6121b` (current main, with the sampler only). After is `c8965d8`, which bounds the detached relaunch waiter. That waiter is a separate shell, not the Watt process, so the menu bar sample is a check that the idle path did not get worse.
+
+Reproduce on a Mac with a Release `Watt.app`:
+
+```sh
+bash scripts/measure_idle.sh Watt.app
+```
+
+| | Panel closed, updates off, before | Panel closed, updates off, after | Panel open, before | Panel open, after |
+| --- | --- | --- | --- | --- |
+| CPU % (`top`, 60s average; min–max, median) | 0.442 (0.00–2.30, median 0.30) | 0.398 (0.00–1.40, median 0.40) | 1.128 (0.00–5.80, median 0.80) | 0.832 (0.00–3.20, median 0.80) |
+| Wakeups (`powermetrics`, interrupt / package idle, per second) | 1.95 / 1.58 | 1.91 / 1.69 | 2.06 / 1.45 | 1.81 / 0.74 |
+| Context switches (`top` `csw` delta over 60s) | 859 | 747 | 1057 | 1285 |
+| Resident memory (`top` MEM) | 26M | 25M | 33M | 33M |
+
+With automatic checks left on, the same settle measured closed-panel CPU of 0.855% before and 0.530% after. Wakeups were 2.11 / 1.26 per second before and 1.88 / 1.45 after. Resident memory stayed 25–26M. That check can still be inside its transfer deadline 60 seconds after launch. See the filed follow-up.
+
+| | Before (`1a6121b`) | After (`c8965d8`) |
+| --- | --- | --- |
+| First on-screen window | 1.68s, then 1.10s on the second launch | 1.77s, then 1.14s on the second launch |
+| Launch (`/usr/bin/time -l`, process stopped after about 6s) | 6.13s real, 0.49s user, 0.16s sys; max RSS 92.2 MB; peak footprint 21.9 MB | 6.09s real, 0.48s user, 0.16s sys; max RSS 91.5 MB; peak footprint 21.7 MB |
+
+The first window was titled Setup and was closed before the idle sample. The open-panel row is a 346×345 window opened from the status item. The one-second samples are noisy. Nothing in the Watt rows moved enough to call the menu bar sample a regression or an improvement. The change under test is the detached waiter: it now sleeps 0.25s and stops after 30s, then still opens the new copy.
