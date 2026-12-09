@@ -948,4 +948,73 @@ final class ProtectedUpdateAdministratorCommandTests: XCTestCase {
         XCTAssertEqual(try ProtectedUpdatePackage.readFile("administrator-command.txt", directory: package, limit: 16384), tampered,
             "A mismatching command must never be overwritten or adopted")
     }
+
+    func testCommandRefusesAForeignInstallationAndAGenerationThatDoesNotAdvance() throws {
+        let fixture = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: fixture) }
+        let package = fixture.appendingPathComponent("package", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let installationID = UUID(), receipt = MaintenanceReceipt(createdAt: Date())
+        let hash = Data(repeating: 1, count: 20)
+        let previous = try ProtectedHelperRecord(installationID: installationID, generation: 1, build: 2,
+            appHashes: [hash], helperHashes: [hash], maintenanceHashes: [hash])
+        let binding = try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installationID, previousGeneration: 1, nextGeneration: 2, operation: .update,
+            signedPayloadSHA256: Data(repeating: 3, count: 32), archiveSHA256: Data(repeating: 4, count: 32), build: 2,
+            replacementAppHashes: [hash], replacementHelperHashes: [hash], replacementMaintenanceHashes: [hash])
+        let parent = MaintenanceProcessIdentity(pid: 42, uid: getuid(), startedAtMicroseconds: 1, codeDirectoryHash: hash)
+        let request = try MaintenanceRequest(receipt: receipt, installationID: installationID, generation: 1,
+            operation: .update, parent: parent, candidateSHA256: binding.archiveSHA256)
+        let envelope = try ProtectedUpdateEnvelope(request: request, binding: binding, minimumSystemVersion: "13.0")
+        let readPrevious: (URL) throws -> ProtectedHelperRecord = { _ in previous }
+        let foreign = try ProtectedHelperRecord(installationID: UUID(), generation: 1, build: 1,
+            appHashes: [hash], helperHashes: [hash], maintenanceHashes: [hash])
+        XCTAssertThrowsError(try ProtectedUpdateCoordinator.prepareAdministratorCommand(package: package,
+            envelope: envelope, installation: foreign, readPreviousRecord: readPrevious)) {
+            XCTAssertEqual($0 as? ServiceFailure, .untrustedIdentity)
+        }
+        XCTAssertThrowsError(try ProtectedUpdateCoordinator.prepareAdministratorCommand(package: package,
+            envelope: envelope, installation: previous, readPreviousRecord: readPrevious)) {
+            XCTAssertEqual($0 as? ServiceFailure, .untrustedIdentity)
+        }
+    }
+}
+
+@MainActor
+final class ProtectedUpdateRecoveryTests: XCTestCase {
+    func testRecoverWithoutLiveEvidenceFailsAndAStaleLaunchDoesNotComplete() throws {
+        let parent = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: parent) }
+        let app = parent.appendingPathComponent("Watt.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let original = VerifiedUpdateBundle(identifier: "test.watt", build: 1, minimumSystemVersion: "13.0", codeHash: Data(repeating: 1, count: 20))
+        try JSONEncoder().encode(original).write(to: app.appendingPathComponent("identity.json"))
+        let driver = try ProductionUpdateInstallationDriver(application: app, stagingDirectory: parent.appendingPathComponent("staging"),
+            validator: FixtureUpdateValidator(), witness: FixtureUpdateWitness(), requiresAdministrator: { _, _ in false })
+        let journal = try AtomicMaintenanceStorage(directory: parent.appendingPathComponent("journal"))
+        let hash = Data(repeating: 9, count: 20)
+        let installation = try ProtectedHelperRecord(installationID: UUID(), generation: 1, build: 1,
+            appHashes: [hash], helperHashes: [hash], maintenanceHashes: [hash])
+        let coordinator = ProtectedUpdateCoordinator(installation: installation, driver: driver, journal: journal)
+        let receipt = OperationReceipt(createdAt: Date())
+        let manifest = UpdateManifest(identity: "test.watt", build: 2, sha256: Data(repeating: 4, count: 32), minimumSystemVersion: "13.0")
+        UpdateLaunchAcknowledgementService.retainStartupEvidenceForTesting(nil)
+        defer { UpdateLaunchAcknowledgementService.retainStartupEvidenceForTesting(nil) }
+
+        XCTAssertEqual(try coordinator.recover(release: signedRelease(), manifest: manifest, receipt: receipt),
+                       .failed(.interruptedUpdate, receipt))
+
+        let other = try UpdateLaunchRequest(receipt: OperationReceipt(createdAt: Date()), identity: manifest.identity,
+            build: manifest.build, minimumSystemVersion: manifest.minimumSystemVersion, challenge: Data(repeating: 7, count: 32))
+        UpdateLaunchAcknowledgementService.retainStartupEvidenceForTesting(other)
+        XCTAssertEqual(try coordinator.recover(release: signedRelease(), manifest: manifest, receipt: receipt),
+                       .failed(.interruptedUpdate, receipt))
+
+        let matching = try UpdateLaunchRequest(receipt: receipt, identity: manifest.identity, build: manifest.build,
+            minimumSystemVersion: manifest.minimumSystemVersion, challenge: Data(repeating: 8, count: 32))
+        UpdateLaunchAcknowledgementService.retainStartupEvidenceForTesting(matching)
+        XCTAssertThrowsError(try coordinator.recover(release: signedRelease(), manifest: manifest, receipt: receipt))
+    }
+
+    private func signedRelease() -> SignedUpdate {
+        SignedUpdate(payload: Data("protected-release".utf8), signature: Data(repeating: 1, count: 64))
+    }
 }
