@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.6](https://github.com/ben-ranford/watt/compare/v1.4.5...v1.4.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* discard stale staged updates that disable checks ([#129](https://github.com/ben-ranford/watt/issues/129)) ([f4429ad](https://github.com/ben-ranford/watt/commit/f4429ad54c45840f777a7b67439e15bc692cde77))
+* **helper:** wait for the administrator password prompt ([#116](https://github.com/ben-ranford/watt/issues/116)) ([a7fdff4](https://github.com/ben-ranford/watt/commit/a7fdff43d1d016e4782015b85d3f175013061dfb))
+* **menu-bar:** show the item after a helper upgrade relaunch ([#117](https://github.com/ben-ranford/watt/issues/117)) ([00bc344](https://github.com/ben-ranford/watt/commit/00bc344931a537c524cbb59004d2d387a8af06bd))
+* **updates:** explain when the install location blocks updates ([#108](https://github.com/ben-ranford/watt/issues/108)) ([0f048d9](https://github.com/ben-ranford/watt/commit/0f048d94fcbc040d4d0cc78facde4c46829881bb))
+
 ## [1.4.5](https://github.com/ben-ranford/watt/compare/v1.4.4...v1.4.5) (2026-12-07)
 
 
