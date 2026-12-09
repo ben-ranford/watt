@@ -148,8 +148,12 @@ final class J103AvailableTests: XCTestCase {
         XCTAssertFalse(store.accept(.available(version: "1.1"), generation: store.generation))
         XCTAssertFalse(store.accept(.idle, generation: store.generation))
         XCTAssertFalse(router.chooseUpdateOffer(.skip, version: "1.1", generation: store.generation, automaticUpdates: false))
-        XCTAssertFalse(router.canCheckForUpdates)
-        XCTAssertEqual(UpdateStore(storage: storage).state, .failed(.interruptedUpdate, receipt))
+        XCTAssertFalse(router.canCheckForUpdates, "an unverified receipt blocks checks until launch reconciliation")
+        let harness = StaleUpdateHarness(currentBuild: 1)
+        router.reconcilePersistedUpdate(adapter: harness.adapter, now: harness.now)
+        XCTAssertTrue(router.canCheckForUpdates, "a staged receipt with no verified payload must not keep the button disabled")
+        XCTAssertEqual(router.updates.state, .idle)
+        XCTAssertEqual(UpdateStore(storage: storage).state, .idle)
     }
 
     #if DEBUG || SWIFT_PACKAGE

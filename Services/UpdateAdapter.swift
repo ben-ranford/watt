@@ -282,10 +282,18 @@ protocol UpdateInstallationDriver {
     func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool
     func discard(receipt: OperationReceipt) throws
     func stagingAbsent(receipt: OperationReceipt) throws -> Bool
+    /// Removes this receipt's staged files. Defaults to `discard`. Override when
+    /// `discard` refuses to run after the live app has already been replaced.
+    func purgeStagedFiles(receipt: OperationReceipt) throws
 }
 
 extension UpdateInstallationDriver {
     func preflightReplacement(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
+    /// Removes a receipt's staged payload. The default is `discard`. A driver that
+    /// refuses `discard` after the app bundle has already been replaced overrides this.
+    func purgeStagedFiles(receipt: OperationReceipt) throws {
+        try discard(receipt: receipt)
+    }
 }
 
 struct UpdateTransaction: Codable, Equatable {
@@ -309,6 +317,8 @@ final class UpdateAdapter: UpdateService {
     private var epoch = UUID()
     private var consent: OperationReceipt?
     static let transactionStorageKey = "updater.transactions.v1"
+    /// A staged download older than this is not offered again.
+    static let readyUpdateMaximumAge: TimeInterval = 14 * 24 * 60 * 60
     private let key = UpdateAdapter.transactionStorageKey
     /// Overrides the install's saved cohort. Tests set this. Production leaves it nil.
     var rolloutBucket: Int?
@@ -322,6 +332,13 @@ final class UpdateAdapter: UpdateService {
         let receipt: OperationReceipt
         let version: String
         let handedOff: Bool
+    }
+
+    /// A staged update that is still newer than this build and still verifies.
+    struct PersistedReadyUpdate: Equatable, Sendable {
+        let receipt: OperationReceipt
+        let version: String
+        let build: UInt64
     }
     func pendingProtectedUpdates() throws -> [PendingProtectedUpdate] {
         guard protectedUpdates != nil else { return [] }
@@ -416,10 +433,141 @@ final class UpdateAdapter: UpdateService {
         await check(initiator: .automatic)
     }
 
+    /// True when a non-terminal journal entry is still on disk.
+    func hasUnresolvedUpdate() -> Bool {
+        guard let entries = try? journal() else { return false }
+        return entries.contains { !Self.isTerminal($0.phase) }
+    }
+
+    /// Drops staged or ready entries that are no longer installable, and finishes
+    /// an install whose build is already running. Returns staged updates that are
+    /// still newer than this build. Runs on launch and before every check.
+    func reconcilePersistedReadyUpdates(now: Date = Date()) -> [PersistedReadyUpdate] {
+        let entries: [UpdateTransaction]
+        do { entries = try journal() }
+        catch {
+            UpdateDiagnostics.record(error, as: (error as? ServiceFailure) ?? .persistence, during: "reconcile")
+            return []
+        }
+        var offers: [PersistedReadyUpdate] = []
+        for entry in entries {
+            if let offer = evaluateReady(entry, now: now) { offers.append(offer) }
+        }
+        return offers
+    }
+
+    private static func isTerminal(_ phase: UpdateTransaction.Phase) -> Bool {
+        [.discarded, .rolledBack, .completed].contains(phase)
+    }
+
+    /// Nil means the entry was retired or left for protected recovery.
+    private func evaluateReady(_ entry: UpdateTransaction, now: Date) -> PersistedReadyUpdate? {
+        switch entry.phase {
+        case .discarded, .rolledBack, .completed:
+            return nil
+        case .downloading, .cancelled:
+            retireStale(entry, reason: entry.phase == .downloading ? "incomplete" : "cancelled")
+            return nil
+        case .replacing, .awaitingRelaunch:
+            settleInProgressInstall(entry)
+            return nil
+        case .staged, .protectedHandoff:
+            return settleReady(entry, now: now)
+        }
+    }
+
+    private func settleReady(_ entry: UpdateTransaction, now: Date) -> PersistedReadyUpdate? {
+        let manifest: UpdateManifest
+        do { manifest = try trust.authenticate(entry.release) }
+        catch {
+            retireStale(entry, reason: "signature")
+            return nil
+        }
+        let age = now.timeIntervalSince(entry.receipt.createdAt)
+        if !entry.receipt.createdAt.timeIntervalSince1970.isFinite || age > Self.readyUpdateMaximumAge || age < -86_400 {
+            retireStale(entry, reason: "expired")
+            return nil
+        }
+        if manifest.build <= trust.currentBuild {
+            if entry.phase == .protectedHandoff || placementIsReplacement(manifest, entry.receipt) {
+                recordInstalled(entry)
+            } else {
+                retireStale(entry, reason: "build")
+            }
+            return nil
+        }
+        let missing: Bool
+        do { missing = try driver.stagingAbsent(receipt: entry.receipt) }
+        catch {
+            retireStale(entry, reason: "missing")
+            return nil
+        }
+        if missing {
+            retireStale(entry, reason: "missing")
+            return nil
+        }
+        do { try driver.verifyStaged(manifest: manifest, receipt: entry.receipt) }
+        catch {
+            retireStale(entry, reason: "hash")
+            return nil
+        }
+        // A protected handoff still uses the recovery screen. A plain staged
+        // download is the Install offer.
+        guard entry.phase == .staged else { return nil }
+        UpdateDiagnostics.keptStagedUpdate(id: entry.receipt.id, version: manifest.offerVersion)
+        return PersistedReadyUpdate(receipt: entry.receipt, version: manifest.offerVersion, build: manifest.build)
+    }
+
+    private func settleInProgressInstall(_ entry: UpdateTransaction) {
+        let manifest: UpdateManifest
+        do { manifest = try trust.authenticate(entry.release) }
+        catch {
+            retireStale(entry, reason: "signature")
+            return
+        }
+        guard manifest.build <= trust.currentBuild else { return }
+        if placementIsReplacement(manifest, entry.receipt) || ((try? driver.launched(manifest: manifest, receipt: entry.receipt)) == true) {
+            recordInstalled(entry)
+        } else {
+            retireStale(entry, reason: "build")
+        }
+    }
+
+    private func placementIsReplacement(_ manifest: UpdateManifest, _ receipt: OperationReceipt) -> Bool {
+        (try? driver.placement(manifest: manifest, receipt: receipt)) == .replacement
+    }
+
+    private func retireStale(_ entry: UpdateTransaction, reason: String) {
+        UpdateDiagnostics.discardedStaleUpdate(id: entry.receipt.id, reason: reason)
+        if entry.phase != .discarded && entry.phase != .completed {
+            do { try transition(entry, to: .discarded) }
+            catch {
+                UpdateDiagnostics.record(error, as: (error as? ServiceFailure) ?? .persistence, during: "discard")
+                return
+            }
+        }
+        do { try driver.purgeStagedFiles(receipt: entry.receipt) }
+        catch { UpdateDiagnostics.record(error, as: (error as? ServiceFailure) ?? .persistence, during: "discard") }
+    }
+
+    private func recordInstalled(_ entry: UpdateTransaction) {
+        UpdateDiagnostics.clearedInstalledUpdate(id: entry.receipt.id)
+        if entry.phase != .completed {
+            do { try transition(entry, to: .completed) }
+            catch {
+                UpdateDiagnostics.record(error, as: (error as? ServiceFailure) ?? .persistence, during: "complete")
+                return
+            }
+        }
+        do { try driver.purgeStagedFiles(receipt: entry.receipt) }
+        catch { UpdateDiagnostics.record(error, as: (error as? ServiceFailure) ?? .persistence, during: "complete") }
+    }
+
     func check(initiator: UpdateCheckInitiator) async -> ServiceOutcome<String?> {
         do {
             try requireIdle()
-            guard try journal().allSatisfy({ [.discarded, .rolledBack, .completed].contains($0.phase) }) else {
+            _ = reconcilePersistedReadyUpdates()
+            guard try journal().allSatisfy({ Self.isTerminal($0.phase) }) else {
                 throw ServiceFailure.interruptedUpdate
             }
             busy = true; defer { busy = false }
@@ -598,7 +746,12 @@ final class UpdateAdapter: UpdateService {
             case .replacing, .awaitingRelaunch, .completed:
                 switch try driver.placement(manifest: manifest, receipt: receipt) {
                 case .replacement:
-                    if try driver.launched(manifest: manifest, receipt: receipt) {
+                    // The handshake witness dies with the installing process. The
+                    // successor is the replacement when its build is already this
+                    // one, or when the journal already recorded completion. Do not
+                    // demote that back to awaiting relaunch.
+                    let witnessed = (try? driver.launched(manifest: manifest, receipt: receipt)) == true
+                    if witnessed || entry.phase == .completed || manifest.build <= trust.currentBuild {
                         try transition(entry, to: .completed)
                         return result(.completed(receipt))
                     }
@@ -616,6 +769,11 @@ final class UpdateAdapter: UpdateService {
                     return result(.failed(.interruptedUpdate, receipt))
                 }
             case .staged:
+                if manifest.build <= trust.currentBuild {
+                    retireStale(entry, reason: "build")
+                    state = .idle
+                    return .failure(.incompatibleVersion)
+                }
                 try driver.verifyStaged(manifest: manifest, receipt: receipt)
                 return result(.staged(receipt))
             case .cancelled: return result(.failed(.cancelled, receipt))
@@ -732,6 +890,18 @@ enum UpdateDiagnostics {
 
     static func timedOut(_ context: String) {
         log.error("update timeout \(context, privacy: .public)")
+    }
+
+    static func discardedStaleUpdate(id: UUID, reason: String) {
+        log.notice("update discard stale \(reason, privacy: .public) receipt \(id.uuidString, privacy: .public)")
+    }
+
+    static func keptStagedUpdate(id: UUID, version: String) {
+        log.notice("update keep staged \(version, privacy: .public) receipt \(id.uuidString, privacy: .public)")
+    }
+
+    static func clearedInstalledUpdate(id: UUID) {
+        log.notice("update clear installed receipt \(id.uuidString, privacy: .public)")
     }
 
     static func checkStarted(_ initiator: String) {
