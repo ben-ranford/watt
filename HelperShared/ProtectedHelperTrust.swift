@@ -4,6 +4,22 @@ import Darwin
 
 public enum ProtectedTrustError: Error, Sendable { case unsafePath, invalidRecord, invalidCode, administratorRequired }
 
+/// Which build numbers may replace an installed helper.
+/// An explicit Settings reinstall may replace the same build number.
+/// Launch-time and release upgrades stay strictly newer.
+/// A lower build is refused on every path. Callers still run the same
+/// signature checks they use for any other install.
+public enum HelperReplacementPolicy {
+    public static func explicitReinstallAccepted(candidate: UInt64, installed: UInt64?) -> Bool {
+        guard let installed else { return true }
+        return candidate >= installed
+    }
+
+    public static func automaticUpgradeAccepted(candidate: UInt64, installed: UInt64) -> Bool {
+        candidate > installed
+    }
+}
+
 /// Locations macOS can stall inside `openat` until a TCC consent dialog is answered.
 /// Desktop, Documents, Downloads and iCloud Drive are the user folders that do this.
 /// An accessory (`LSUIElement`) app never brings that dialog forward, so the syscall
