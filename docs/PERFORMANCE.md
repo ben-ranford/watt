@@ -44,6 +44,27 @@ The stale-status task is unchanged. After a fresh system sample it sleeps until 
 - `testOpeningThePanelSchedulesComponentSamplingAndClosingCancelsIt` asserts one helper sample when the panel opens and no further helper sleep after it closes, while menu-bar sampling continues.
 - `testUnsetComponentPolicyKeepsTheHelperSampler` locks the fixture default.
 - `testProductionIdlePathReleasesTheHiddenPanelAndReadsNamedRegistryKeys` checks the production call sites: the policy is installed before `startSampling()`, the popover drops its content view, and the registry read is `PowerTelemetryData`, `AdapterDetails`, and `AppleRawAdapterDetails`.
+- `PowerHistoryTests.testHistoryRecordingCannotRaiseTheRefreshCadence` runs the same hidden-panel loop with history attached and a blocked history write. Five cycles still schedule five pauses, each at the 2s deadline with its existing tolerance. The history file write starts once, after five recorded samples, and the live reading is already updated while that write is still waiting.
+
+## History recording
+
+Before this change Watt? kept only the current sample. There was no history file and no history timer.
+
+History is recorded from the menu-bar sample that already exists. It does not add a timer. A sample is stored at most once per 60 seconds, which is coarser than the 1s, 2s, and 5s settings (the 5s setting still samples at 4.5s). CPU and GPU watts are included only when a fresh estimate is already in memory. The file is `history.json` under the user Application Support `Watt` directory. It is marked excluded from backup. The privileged helper does not read or write it.
+
+Retention is 7 days and 10,080 samples, whichever is tighter. The oldest samples are dropped first. Writes are batched: five recorded samples, or quit, and the write runs off the sample call. A blocked or failed write does not change the live reading.
+
+| | Before | After |
+| --- | --- | --- |
+| Menu-bar deadline, "Every 2 seconds" | 2.0s | 2.0s |
+| Menu-bar deadline, "Every 5 seconds" | 4.5s | 4.5s |
+| Tolerance on the 4.5s deadline | 0.25s | 0.25s |
+| Hidden-panel pauses in five cycles | 5, each 2.0s | 5, each 2.0s, including while a history write is blocked |
+| Extra sampler pauses for history | none | none |
+| History interval | not recorded | 60s, on the existing sample |
+| History disk writes while idle | none | one write per five recorded samples (about five minutes), off the sample call |
+
+The host `top` sample for this build is not in the table above. The last host sample is the 18 Nov 2026 run earlier in this note. On a Mac, repeat that method with the panel closed and then open, and add the CPU, wakeup, and resident-memory figures here. The schedule rows are what this change can move, and the unit test above locks them.
 
 ## How to measure on a Mac
 
