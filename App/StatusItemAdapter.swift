@@ -265,6 +265,7 @@ final class StatusAnchorView: NSView {
     var makeMenu: (() -> NSMenu)?
     private var monitor: Any?
     private var coachMark: NSPopover?
+    private let coachMarkAttempt = CoachMarkShowAttempt()
     private var accessibilityAnnouncementGate = MenuBarAccessibilityAnnouncementGate()
 
     func updateAccessibility(reading: PowerReading, preferences: PreferencesStore, helperSwitchedOff: Bool,
@@ -278,19 +279,27 @@ final class StatusAnchorView: NSView {
     }
 
     func showCoachMark(preferences: PreferencesStore, router: AppRouter) {
-        guard CoachMarkView.canPresent(preferences.onboarding),
-              coachMark?.isShown != true, let button = statusButton else { return }
-        let popover = CoachMarkView.makePopover(preferences: preferences, router: router)
-        coachMark = popover
-        // AppKit owns arrow placement and screen-edge constraints; anchor to the real item.
-        let anchor = NSRect(x: button.bounds.maxX - 1, y: button.bounds.minY, width: 1, height: button.bounds.height)
-        popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
-        #if DEBUG
-        if J17FixtureLaunch.requested { J17FixtureLaunch.capture(popover: popover, button: button) }
-        #endif
+        MainActor.assumeIsolated {
+            coachMarkAttempt.start(preferences: preferences, router: router,
+                                   button: { [weak self] in self?.statusButton },
+                                   existing: { [weak self] in self?.coachMark },
+                                   assign: { [weak self] popover in
+                guard let self else { return }
+                self.coachMark = popover
+                #if DEBUG
+                if J17FixtureLaunch.requested, let popover, let button = self.statusButton {
+                    J17FixtureLaunch.capture(popover: popover, button: button)
+                }
+                #endif
+            })
+        }
     }
 
-    func closeCoachMark() { coachMark?.close(); coachMark = nil }
+    func closeCoachMark() {
+        MainActor.assumeIsolated { coachMarkAttempt.cancel() }
+        coachMark?.close()
+        coachMark = nil
+    }
 
     func tearDown() {
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
