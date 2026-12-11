@@ -302,7 +302,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertEqual(rig.driver.replacementCount, 1)
         XCTAssertEqual(rig.driver.stageCount, 1)
         XCTAssertEqual(changed.router.updates.state, .completed(try XCTUnwrap(changed.router.updates.downloadReceipt)))
-        XCTAssertEqual(changed.routes.filter { $0 == .softwareUpdate }.count, 1)
+        XCTAssertFalse(changed.routes.contains(.softwareUpdate))
         XCTAssertTrue(changed.relaunchQuit)
         XCTAssertEqual(changed.routes.filter { $0 == .update }.count, 0)
         changed.router.notePresentationReady()
@@ -365,6 +365,198 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertFalse(harness.routes.contains(.update))
     }
 
+    func testBackgroundInstallHoldsOnlyWindowsTheRelaunchDoesNotRestore() {
+        XCTAssertFalse(BackgroundInstallWindow.blocks(title: SettingsRootView.title, identifier: nil))
+        XCTAssertFalse(BackgroundInstallWindow.blocks(title: "", identifier: nil))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "Software Update", identifier: "watt.software-update"))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "Watt? Setup", identifier: "watt.onboarding"))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "Watt? Update", identifier: nil))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "What’s New", identifier: "whats-new"))
+        XCTAssertTrue(BackgroundInstallWindow.blocks(title: "", identifier: "watt.onboarding"))
+        XCTAssertFalse(BackgroundInstallWindow.blocks(title: SettingsRootView.title, identifier: "settings"))
+    }
+
+    func testBackgroundInstallStagesWithoutReplacingWhileSetupIsOpen() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: true)
+        await settle()
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertFalse(harness.relaunchQuit)
+        XCTAssertFalse(harness.relaunched)
+        XCTAssertTrue(harness.routes.isEmpty)
+        if case .staged = harness.router.updates.state {} else {
+            XCTFail("the download stays staged until setup closes")
+        }
+
+        harness.obstructed = false
+        harness.router.noteBackgroundInstallSurfaceChanged()
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertTrue(harness.relaunched)
+        XCTAssertEqual(harness.router.updates.state, .completed(try XCTUnwrap(harness.router.updates.downloadReceipt)))
+        let restored = UpdateInterfaceStore.take(relaunch: true, from: harness.storage)
+        XCTAssertEqual(restored, UpdateInterfaceSnapshot(panelOpen: false, settingsOpen: false))
+    }
+
+    func testBackgroundInstallRelaunchesWhileThePanelIsOpenAndRestoresIt() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: false, panelOpen: true, settingsOpen: true)
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertTrue(harness.relaunched)
+        XCTAssertFalse(harness.routes.contains(.softwareUpdate))
+        let snapshot = try XCTUnwrap(UpdateInterfaceStore.take(relaunch: true, from: harness.storage))
+        XCTAssertEqual(snapshot, UpdateInterfaceSnapshot(panelOpen: true, settingsOpen: true))
+
+        let restored = AppRouter()
+        var routes: [AppDestination] = []
+        restored.present = { routes.append($0) }
+        restored.applyPendingUpdateInterface()
+        XCTAssertTrue(routes.isEmpty)
+        restored.pendingUpdateInterface = snapshot
+        restored.applyPendingUpdateInterface()
+        XCTAssertEqual(routes, [.settings, .statusPanel])
+        restored.applyPendingUpdateInterface()
+        XCTAssertEqual(routes, [.settings, .statusPanel])
+    }
+
+    func testBackgroundInstallWaitsUntilTheInterfaceIsReady() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: false, ready: false)
+        await settle()
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rig.driver.launchCount, 0)
+
+        harness.router.notePresentationReady()
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertTrue(harness.relaunched)
+    }
+
+    func testTurningOffAutomaticInstallWhileWaitingShowsTheReadyWindowAndDoesNotInstall() async throws {
+        let rig = try UpdateRig()
+        let harness = try await stageBackgroundInstall(rig: rig, obstructed: true)
+        XCTAssertTrue(harness.router.updates.saveAutomaticInstallChoice(false))
+        harness.obstructed = false
+        harness.router.noteBackgroundInstallSurfaceChanged()
+        await settle()
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertFalse(harness.relaunchQuit)
+        XCTAssertFalse(harness.router.isUnattendedInstall)
+        XCTAssertEqual(harness.routes, [.softwareUpdate])
+        if case .staged = harness.router.updates.state {} else {
+            XCTFail("turning automatic install off leaves the staged download for the ready window")
+        }
+    }
+
+    func testManualInstallDoesNotWaitForTheBackgroundGate() async throws {
+        let rig = try UpdateRig()
+        let harness = Harness(service: rig.service, timing: timing(), automaticInstall: true)
+        harness.router.configureUpdateInstallation(adapter: rig.adapter)
+        harness.obstructed = true
+        harness.router.backgroundInstallObstruction = { [weak harness] in harness?.obstructed == true }
+        harness.router.armUpdateRelaunch = { [weak harness] in
+            harness?.relaunched = true
+            return true
+        }
+        harness.router.onMaintenanceHandoff = { [weak harness] in harness?.relaunchQuit = true }
+        harness.router.notePresentationReady()
+        XCTAssertTrue(harness.router.checkForUpdatesFromMenu(presentationID: harness.router.beginMenuSetupPresentation()))
+        await wait { harness.relaunchQuit && rig.driver.launchCount == 1 }
+        XCTAssertTrue(harness.obstructed)
+        XCTAssertTrue(harness.relaunched)
+        XCTAssertEqual(rig.driver.stageCount, 1)
+        XCTAssertEqual(rig.driver.replacementCount, 1)
+        XCTAssertEqual(harness.routes.first, .softwareUpdate)
+    }
+
+    func testAutomaticCheckWithholdsABuildOutsideTheSignedCohort() async throws {
+        let rig = try UpdateRig()
+        try rig.publish(build: 2, rollout: stagedRollout())
+        rig.adapter.rolloutBucket = 50
+        rig.adapter.rolloutNow = { Date(timeIntervalSince1970: 1_700_000_000) }
+        let harness = Harness(service: rig.service, timing: timing(interval: 80), automaticInstall: true)
+        harness.router.configureUpdateInstallation(adapter: rig.adapter)
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 0)
+        await settle()
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertEqual(rig.driver.stageCount, 0)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertTrue(harness.routes.isEmpty)
+        XCTAssertEqual(harness.router.updates.state, .idle)
+        XCTAssertFalse(harness.router.upToDatePresented)
+        XCTAssertFalse(harness.router.couldntCheckPresented)
+        XCTAssertEqual(harness.scheduler.nextDelay, 80)
+
+        let offered = Harness(service: rig.service, timing: timing(), automaticInstall: false)
+        XCTAssertTrue(offered.router.checkForUpdatesFromMenu(presentationID: offered.router.beginMenuSetupPresentation()))
+        await settle()
+        XCTAssertEqual(offered.routes, [.softwareUpdate])
+        XCTAssertEqual(offered.router.updates.state, .available(version: "2"))
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertEqual(rig.driver.stageCount, 0)
+    }
+
+    func testAdmittedRolloutStillRefusesAnUntrustedSilentInstall() async throws {
+        let rig = try UpdateRig()
+        try rig.publish(build: 2, rollout: stagedRollout(critical: false))
+        rig.adapter.rolloutBucket = 0
+        rig.adapter.rolloutNow = { Date(timeIntervalSince1970: 1_700_000_000) }
+        if let release = rig.source.release {
+            var signature = release.signature
+            signature[0] ^= 0xff
+            rig.source.release = SignedUpdate(payload: release.payload, signature: signature)
+        }
+        let rejected = try await installAutomatically(rig: rig, helperChanged: true)
+        await settle()
+        XCTAssertEqual(rig.driver.launchCount, 0)
+        XCTAssertEqual(rig.driver.stageCount, 0)
+        XCTAssertEqual(rig.driver.replacementCount, 0)
+        XCTAssertEqual(rejected.router.updates.state, .failed(.untrustedIdentity, nil))
+        XCTAssertTrue(rejected.routes.isEmpty)
+    }
+
+    private func stagedRollout(critical: Bool = false) -> UpdateRollout {
+        UpdateRollout(basis: 1_700_000_000, interval: 86_400, steps: [1, 2, 5, 10, 20, 50, 100],
+                      paused: false, percent: 1, critical: critical, halted: false)
+    }
+
+    private func stageBackgroundInstall(rig: UpdateRig, obstructed: Bool, panelOpen: Bool = false,
+                                        settingsOpen: Bool = false, ready: Bool = true) async throws -> Harness {
+        let harness = Harness(service: rig.service, timing: timing(), automaticInstall: true)
+        harness.obstructed = obstructed
+        harness.router.configureUpdateInstallation(adapter: rig.adapter)
+        harness.router.backgroundInstallObstruction = { [weak harness] in harness?.obstructed == true }
+        harness.router.statusPanelPresented = panelOpen
+        harness.router.armUpdateRelaunch = { [weak harness] in
+            harness?.relaunched = true
+            return true
+        }
+        harness.router.onMaintenanceHandoff = { [weak harness] in harness?.relaunchQuit = true }
+        harness.router.captureUpdateInterface = { [weak harness] in
+            guard let harness else { return }
+            let snapshot = UpdateInterfaceSnapshot(panelOpen: harness.router.statusPanelPresented,
+                                                   settingsOpen: settingsOpen)
+            try? UpdateInterfaceStore.write(snapshot, to: harness.storage)
+        }
+        if ready { harness.router.notePresentationReady() }
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 0)
+        await wait {
+            switch harness.router.updates.state {
+            case .staged, .completed, .failed: return true
+            default: return false
+            }
+        }
+        return harness
+    }
+
     private func installAutomatically(rig: UpdateRig, helperChanged: Bool) async throws -> Harness {
         let harness = Harness(service: rig.service, timing: timing(), automaticInstall: true)
         harness.router.configureUpdateInstallation(adapter: rig.adapter)
@@ -395,6 +587,8 @@ private final class Harness {
     let coordinator: AutomaticUpdateCoordinator
     var routes: [AppDestination] = []
     var relaunchQuit = false
+    var relaunched = false
+    var obstructed = false
 
     init(service: any UpdateService, timing: AutomaticUpdateTiming, checksEnabled: Bool = true,
          automaticInstall: Bool = false, jitter: any UpdateJitter = FixedJitter(values: [0.5])) {
@@ -513,11 +707,11 @@ private final class UpdateRig {
         try publish(build: 2)
     }
 
-    func publish(build: UInt64) throws {
+    func publish(build: UInt64, rollout: UpdateRollout? = nil) throws {
         source.bytes = Data("watt-update-\(build)".utf8)
         let payload = try JSONEncoder().encode(UpdateManifest(identity: "test.watt", build: build,
                                                               sha256: Data(SHA256.hash(data: source.bytes)),
-                                                              minimumSystemVersion: "13.0"))
+                                                              minimumSystemVersion: "13.0", rollout: rollout))
         source.release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
     }
 }
