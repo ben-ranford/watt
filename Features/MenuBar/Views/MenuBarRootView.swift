@@ -53,6 +53,7 @@ struct MenuBarRootView: View {
             NSApplication.shared.terminate(nil)
         }
         .background(StatusPanelFitHost())
+        .wattThemeEnvironment(preferences)
         #if DEBUG
         .background { if J111FixtureLaunch.requested || J32FixtureLaunch.requested || J18FixtureLaunch.requested { J18PanelCaptureView() } }
         #endif

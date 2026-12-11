@@ -26,6 +26,10 @@ enum AboutPanel {
     static var presentWhatsNew: () -> Void = {}
 
     static func show() {
+        if WattThemeCenter.theme == .platinum {
+            PlatinumAboutWindow.show()
+            return
+        }
         NSApplication.shared.orderFrontStandardAboutPanel(options: [
             .credits: credits()
         ])

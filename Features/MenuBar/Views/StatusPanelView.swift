@@ -310,12 +310,23 @@ struct StatusPanelView: View {
     let onSettings: () -> Void
     let onQuit: () -> Void
     @Environment(\.wattMotionSuppressed) private var motionSuppressed
+    @Environment(\.wattTheme) private var theme
     @State private var surfaceVisible = false
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
     private var accessibilityPrefix: String { setupIncomplete ? "J5.2" : model.hasNoReading ? "J8.1" : model.hasInsufficientCharger ? "J6.4" : model.hasFullOnAdapter ? "J6.3" : model.hasOptimisedChargingHold ? "J6.2" : !includesComponents ? (reading.batteryState == .discharging ? "J6.5" : "J6.1") : model.isDesktop ? "J4.3" : reading.batteryState == .discharging ? "C02" : "C01" }
     private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
 
     var body: some View {
+        if theme == .platinum {
+            PlatinumStatusPanel(model: model, reading: reading, accessibilityPrefix: accessibilityPrefix,
+                                onContinueSetup: onContinueSetup, onRetry: onRetry, isRetrying: isRetrying,
+                                onInstallHelper: onInstallHelper, onSettings: onSettings, onQuit: onQuit)
+        } else {
+            standardBody
+        }
+    }
+
+    private var standardBody: some View {
         column
             .wattAnimate(.settle, value: model.structure, enabled: motionEnabled)
             .frame(width: WattSpacing.panelWidth, height: model.panelHeight)

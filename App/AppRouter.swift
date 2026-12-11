@@ -1183,7 +1183,7 @@ struct HelperNotApprovedPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content.alert(HelperNotApprovedAlert.title, isPresented: Binding(
-            get: { router.helperNotApprovedPresented && router.failureOrigin == origin },
+            get: { router.helperNotApprovedPresented && router.failureOrigin == origin && preferences.theme != .platinum },
             set: { if !$0 && router.failureOrigin == origin { router.helperNotApprovedPresented = false } }
         )) {
             Button(HelperNotApprovedAlert.primary) {
@@ -1195,6 +1195,10 @@ struct HelperNotApprovedPresentation: ViewModifier {
             }
         } message: {
             Text(HelperNotApprovedAlert.message)
+        }
+        .onChange(of: router.helperNotApprovedPresented && router.failureOrigin == origin && preferences.theme == .platinum) { presented in
+            guard presented else { return }
+            PlatinumDeniedAlert.present(router: router, preferences: preferences)
         }
         .onDisappear {
             router.settingsHelperSetup.approvals.close(origin)

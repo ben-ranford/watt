@@ -65,7 +65,7 @@ enum RemovalOutcome: Equatable, Sendable {
     case adminRequired(OperationReceipt), handoffAccepted(OperationReceipt)
 }
 enum NotificationAuthorization: String, Sendable { case notDetermined, denied, authorized }
-enum OnboardingCheckpoint: String, Codable, Sendable { case welcome, picker, helperOffer, approval, preview, allSet, coachMark, livePanel, welcomeClosed, runningDefaults }
+enum OnboardingCheckpoint: String, Codable, CaseIterable, Sendable { case welcome, picker, helperOffer, approval, preview, allSet, coachMark, livePanel, welcomeClosed, runningDefaults }
 struct OnboardingState: Equatable, Codable, Sendable {
     var checkpoint: OnboardingCheckpoint = .welcome
     var completed = false
@@ -143,6 +143,9 @@ private struct StoredPreferences: Codable {
     // Optional so a preferences file written before the battery menu-bar options still decodes.
     var batteryPercentageStyle: MenuBarBatteryPercentageStyle? = nil
     var menuBarIcon: MenuBarIconChoice? = nil
+    // Optional so a preferences file written before themes still decodes.
+    var theme: WattTheme? = nil
+    var platinumAccent: PlatinumAccent? = nil
 }
 
 @MainActor
@@ -155,6 +158,8 @@ final class PreferencesStore: ObservableObject {
     @Published var showSymbol = true { didSet { save() } }
     @Published var batteryPercentageStyle: MenuBarBatteryPercentageStyle = .off { didSet { save() } }
     @Published var menuBarIcon: MenuBarIconChoice = .bolt { didSet { save() } }
+    @Published var theme: WattTheme = .standard { didSet { WattThemeCenter.apply(theme: theme, accent: platinumAccent); save() } }
+    @Published var platinumAccent: PlatinumAccent = .blue { didSet { WattThemeCenter.apply(theme: theme, accent: platinumAccent); save() } }
     @Published var updateInterval = "Every 2 seconds" { didSet { save() } }
     @Published var smoothReadings = true { didSet { save() } }
     @Published var componentReadings = true { didSet { save() } }
@@ -276,6 +281,9 @@ final class PreferencesStore: ObservableObject {
             displayMode = p.displayMode; showSymbol = p.showSymbol; updateInterval = p.updateInterval
             batteryPercentageStyle = p.batteryPercentageStyle ?? .off
             menuBarIcon = p.menuBarIcon ?? .bolt
+            theme = p.theme ?? .standard
+            platinumAccent = p.platinumAccent ?? .blue
+            WattThemeCenter.apply(theme: theme, accent: platinumAccent)
             smoothReadings = p.smoothReadings; componentReadings = p.componentReadings
             chargerNotification = p.chargerNotification; fullyChargedNotification = p.fullyChargedNotification
             lowBatteryNotification = p.lowBatteryNotification ?? false
@@ -316,7 +324,8 @@ final class PreferencesStore: ObservableObject {
                                   insufficientChargerMinutes: insufficientChargerMinutes, fullyChargedPercentage: fullyChargedPercentage,
                                   openAtLogin: openAtLogin, checkForUpdatesAutomatically: checkForUpdatesAutomatically,
                                   selectedComponents: selectedComponents, onboarding: onboarding,
-                                  batteryPercentageStyle: batteryPercentageStyle, menuBarIcon: menuBarIcon)
+                                  batteryPercentageStyle: batteryPercentageStyle, menuBarIcon: menuBarIcon,
+                                  theme: theme, platinumAccent: platinumAccent)
     }
 
     private func persist(_ p: StoredPreferences) -> Bool {

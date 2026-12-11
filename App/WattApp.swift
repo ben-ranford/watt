@@ -65,9 +65,14 @@ enum InstalledHelperAdoption {
 enum WattEntry {
     static func main() {
         let harness = LaunchMode.isHarness(ProcessInfo.processInfo.arguments)
-        if MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .menuBarExtra {
+        let menuBarExtra = MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .menuBarExtra
+        // SceneBuilder cannot branch. macOS 15 window modifiers live on their
+        // own App, chosen before SwiftUI builds the scene graph.
+        if #available(macOS 15, *) {
+            if menuBarExtra { WattHarnessApp15.main() } else { WattApp15.main() }
+        } else if menuBarExtra {
             WattHarnessApp.main()
-        } else if MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .appKit {
+        } else {
             WattApp.main()
         }
     }
@@ -572,6 +577,27 @@ struct WattApp: App {
     }
 }
 
+@available(macOS 15, *)
+private struct WattApp15: App {
+    @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
+    @StateObject private var router: AppRouter
+    @StateObject private var powerStore: PowerReadingStore
+    @StateObject private var preferences: PreferencesStore
+
+    init() {
+        let launch = WattApp.make()
+        let appPowerStore = launch.powerStore
+        _router = StateObject(wrappedValue: launch.router)
+        _powerStore = StateObject(wrappedValue: appPowerStore)
+        _preferences = StateObject(wrappedValue: launch.preferences)
+        launch.finish(applicationDelegate)
+    }
+
+    var body: some Scene {
+        WattWindowScenes15(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
 struct WattHarnessApp: App {
     @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
     @StateObject private var router: AppRouter
@@ -587,15 +613,51 @@ struct WattHarnessApp: App {
         launch.finish(applicationDelegate)
     }
 
+    var body: some Scene {
+        HarnessMenuBarScene(router: router, powerStore: powerStore, preferences: preferences,
+                            applicationDelegate: applicationDelegate)
+        WattWindowScenes(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
+@available(macOS 15, *)
+private struct WattHarnessApp15: App {
+    @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
+    @StateObject private var router: AppRouter
+    @StateObject private var powerStore: PowerReadingStore
+    @StateObject private var preferences: PreferencesStore
+
+    init() {
+        let launch = WattApp.make()
+        let appPowerStore = launch.powerStore
+        _router = StateObject(wrappedValue: launch.router)
+        _powerStore = StateObject(wrappedValue: appPowerStore)
+        _preferences = StateObject(wrappedValue: launch.preferences)
+        launch.finish(applicationDelegate)
+    }
+
+    var body: some Scene {
+        HarnessMenuBarScene(router: router, powerStore: powerStore, preferences: preferences,
+                            applicationDelegate: applicationDelegate)
+        WattWindowScenes15(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
+private struct HarnessMenuBarScene: Scene {
+    let router: AppRouter
+    let powerStore: PowerReadingStore
+    let preferences: PreferencesStore
+    let applicationDelegate: WattApplicationDelegate
+
     private var menuBarExtraInserted: Binding<Bool> {
+        // Evaluated only when the harness scene below is built. A normal launch
+        // does not build MenuBarExtra. Fixture launches that opt out still use
+        // this binding.
         #if DEBUG
         if J124FixtureLaunch.requested { return .constant(false) }
         if J42FixtureLaunch.requested || J41FixtureLaunch.requested || J33FixtureLaunch.requested || J31FixtureLaunch.requested || J25FixtureLaunch.requested || J24FixtureLaunch.requested || J23FixtureLaunch.requested || J17FixtureLaunch.requested || J16FixtureLaunch.requested || J15FixtureLaunch.requested || J14FixtureLaunch.requested || J13FixtureLaunch.requested || J12FixtureLaunch.requested || J11FixtureLaunch.requested || C05FixtureLaunch.requested { return .constant(false) }
         if C041FixtureLaunch.captureRequested || C042FixtureLaunch.captureRequested || C043FixtureLaunch.captureRequested || C044FixtureLaunch.captureRequested || C045FixtureLaunch.captureRequested || C046FixtureLaunch.captureRequested || C047FixtureLaunch.captureRequested || C048FixtureLaunch.captureRequested || C049FixtureLaunch.captureRequested || C0410FixtureLaunch.captureRequested || C0411FixtureLaunch.captureRequested || C0412FixtureLaunch.captureRequested { return .constant(false) }
         #endif
-        // Evaluated only when the harness scene below is built. A normal launch
-        // does not build MenuBarExtra. Fixture launches that opt out still use
-        // this binding.
         return .constant(WattApp.isHarnessLaunch)
     }
 
@@ -637,12 +699,133 @@ struct WattHarnessApp: App {
                 }
         }
         .menuBarExtraStyle(.window)
-
-        WattWindowScenes(router: router, powerStore: powerStore, preferences: preferences)
     }
 }
 
 private struct WattWindowScenes: Scene {
+    let router: AppRouter
+    let powerStore: PowerReadingStore
+    let preferences: PreferencesStore
+
+    private var settingsMenuBarExcerpt: Bool {
+        #if DEBUG
+        J73FixtureLaunch.requested
+        #else
+        false
+        #endif
+    }
+
+    private var settingsRelaunchExcerpt: Bool {
+        #if DEBUG
+        J83FixtureLaunch.requested
+        #else
+        false
+        #endif
+    }
+
+    private var settingsConfirmUninstallExcerpt: Bool {
+        #if DEBUG
+        J122FixtureLaunch.requested || J113FixtureLaunch.requested
+        #else
+        false
+        #endif
+    }
+
+    private var settingsUninstallExcerpt: Bool {
+        #if DEBUG
+        (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
+        #else
+        false
+        #endif
+    }
+
+    private var settingsRemovedExcerpt: Bool {
+        #if DEBUG
+        J92FixtureLaunch.requested
+        #else
+        false
+        #endif
+    }
+
+    private var settingsRemovalExcerpt: Bool {
+        #if DEBUG
+        J91FixtureLaunch.requested || J125FixtureLaunch.requested
+        #else
+        false
+        #endif
+    }
+
+    var body: some Scene {
+        onboardingWindow
+        softwareUpdateWindow
+        updateWindow
+        whatsNewWindow
+
+        Settings {
+            SettingsRootView(menuBarExcerpt: settingsMenuBarExcerpt,
+                             relaunchExcerpt: settingsRelaunchExcerpt, removalExcerpt: settingsRemovalExcerpt,
+                             removedExcerpt: settingsRemovedExcerpt,
+                             uninstallExcerpt: settingsUninstallExcerpt,
+                             confirmUninstallExcerpt: settingsConfirmUninstallExcerpt)
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: SettingsRootView.title)
+        }
+        .windowResizability(.contentSize)
+    }
+
+    private var onboardingWindow: some Scene {
+        Window("", id: "onboarding") {
+            OnboardingFlowView()
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "")
+                .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+    }
+
+    private var softwareUpdateWindow: some Scene {
+        Window("Software Update", id: "software-update") {
+            UpdateRootView(softwareUpdate: true)
+                .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Software Update")
+        }
+        .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
+        .windowResizability(.contentSize)
+    }
+
+    private var updateWindow: some Scene {
+        Window("Watt? Update", id: "update") {
+            UpdateRootView()
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Watt? Update")
+                .frame(minWidth: 360, idealWidth: 420, minHeight: 180)
+        }
+    }
+
+    private var whatsNewWindow: some Scene {
+        Window("What’s New", id: "whats-new") {
+            WhatsNewScene()
+                .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "What’s New")
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+/// Same windows as `WattWindowScenes`, with launch and restoration turned off.
+/// SceneBuilder cannot apply these macOS 15 modifiers behind an availability
+/// check, so this scene is its own type and `WattEntry` selects it.
+@available(macOS 15, *)
+private struct WattWindowScenes15: Scene {
     let router: AppRouter
     let powerStore: PowerReadingStore
     let preferences: PreferencesStore
@@ -701,31 +884,45 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "")
                 .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         Window("Software Update", id: "software-update") {
             UpdateRootView(softwareUpdate: true)
                 .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Software Update")
         }
         .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
         .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         Window("Watt? Update", id: "update") {
             UpdateRootView()
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Watt? Update")
                 .frame(minWidth: 360, idealWidth: 420, minHeight: 180)
         }
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         Window("What’s New", id: "whats-new") {
             WhatsNewScene()
                 .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "What’s New")
         }
         .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         Settings {
             SettingsRootView(menuBarExcerpt: settingsMenuBarExcerpt,
@@ -736,6 +933,7 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: SettingsRootView.title)
         }
         .windowResizability(.contentSize)
     }
