@@ -2,6 +2,7 @@
 .omx-state-locks/
 .omx-state-locks.identity.json
 .build/
+idle-sample.txt
 .codex/*
 !.codex/agents/
 !.codex/agents/**

@@ -183,6 +183,12 @@ public enum UpdateInstallRelaunch {
     public static let predecessorArgument = "--watt-predecessor-pid"
     public static let shell = "/bin/sh"
     public static let open = "/usr/bin/open"
+    /// Gap between checks that the process being replaced has exited.
+    /// A 50 ms sleep cannot coalesce, so the waiter wakes twenty times a second.
+    public static let predecessorWaitInterval: TimeInterval = 0.25
+    /// The waiter stops here and opens the new copy anyway. An open loop would
+    /// keep waking for as long as the old process stayed alive.
+    public static let predecessorWaitLimit: TimeInterval = 30
 
     /// Nil for a path this updater must not open: not a bundle, a privacy-protected
     /// folder, or a translocated copy. The caller then stays running.
@@ -191,7 +197,9 @@ public enum UpdateInstallRelaunch {
         if LaunchPathPolicy.isPrivacyProtected(bundle, home: home) || LaunchPathPolicy.isTranslocated(bundle) {
             return nil
         }
-        let script = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.05; done; exec \(open) -n \"$2\" --args \(predecessorArgument) \"$1\" \(argument)"
+        let pauses = max(1, Int(predecessorWaitLimit / predecessorWaitInterval))
+        let pause = String(format: "%.2f", predecessorWaitInterval)
+        let script = "i=0; while kill -0 \"$1\" 2>/dev/null; do i=$((i+1)); if [ \"$i\" -ge \(pauses) ]; then break; fi; sleep \(pause); done; exec \(open) -n \"$2\" --args \(predecessorArgument) \"$1\" \(argument)"
         return DetachedRelaunchCommand(
             executable: shell,
             arguments: ["-c", script, "sh", String(predecessorPID), bundle.path],
