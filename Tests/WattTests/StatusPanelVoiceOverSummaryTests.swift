@@ -8,6 +8,52 @@ final class StatusPanelVoiceOverSummaryTests: XCTestCase {
                        "Charging, +42.1 W, Into battery · 64% · full in 38 min")
     }
 
+    func testChargerRowAnnouncesMeasuredPowerRatingConnectorAndSerial() {
+        let panel = chargerPanel()
+        XCTAssertEqual(panel.chargerSubtitle, "96 W Apple · MagSafe")
+        XCTAssertEqual(panel.chargerConnector, .magSafe)
+        let row = panel.accessibilityRows.first
+        XCTAssertEqual(row?.label, "Charger input")
+        XCTAssertEqual(row?.value, "65.0 W")
+        XCTAssertEqual(row?.serialLine, "Serial Fixture-VoiceOver")
+        XCTAssertEqual(row?.spokenValue, "65.0 W, 96 W Apple · MagSafe, Serial Fixture-VoiceOver")
+    }
+
+    func testChargerRowOmitsMissingIdentityAndSpellsOutUnavailableMeasuredPower() {
+        let noIdentity = chargerPanel(connector: nil, serial: nil)
+        XCTAssertNil(noIdentity.chargerConnector)
+        XCTAssertEqual(noIdentity.chargerAccessibilityRow.spokenValue, "65.0 W, 96 W charger")
+        let noSerial = chargerPanel(connector: .usbC, serial: nil)
+        XCTAssertEqual(noSerial.chargerSubtitle, "96 W USB-C charger")
+        XCTAssertEqual(noSerial.chargerConnector, .usbC)
+        let noLiveWatts = chargerPanel(capability: .unsupported, watts: nil)
+        XCTAssertEqual(noLiveWatts.chargerAccessibilityRow.spokenValue,
+                       "Unavailable, 96 W Apple · MagSafe, Serial Fixture-VoiceOver")
+        let noRating = chargerPanel(rating: nil)
+        XCTAssertEqual(noRating.chargerAccessibilityRow.spokenValue,
+                       "65.0 W, MagSafe, Serial Fixture-VoiceOver")
+    }
+
+    func testChargerRowOmitsCachedIdentityAfterDisconnectOrExpiry() {
+        for panel in [chargerPanel(capability: .disconnected), chargerPanel(freshness: .stale)] {
+            XCTAssertNil(panel.chargerConnector)
+            XCTAssertNil(panel.chargerSubtitle)
+            XCTAssertNil(panel.chargerSerial)
+        }
+    }
+
+    private func chargerPanel(connector: ChargerConnector? = .magSafe, serial: String? = "Fixture-VoiceOver",
+                              capability: Capability = .available, freshness: ReadingFreshness = .fresh,
+                              watts: Double? = 65, rating: Int? = 96) -> StatusPanelModel {
+        let reading = PowerReading(
+            mode: .charging, watts: 42.1, batteryState: .charging,
+            capabilities: .init(battery: .available, charger: capability, systemDraw: .available),
+            freshness: freshness, source: .fixture, chargerWatts: watts, systemWatts: 22.9,
+            adapterRatedWatts: rating, adapterName: "USB-C charger", adapterSerial: serial,
+            chargerConnector: connector, adapterSerialRatedWatts: serial == nil ? nil : rating)
+        return StatusPanelModel(reading: reading)
+    }
+
     #if DEBUG || SWIFT_PACKAGE
     func testDischargingPreservesOnBatteryPhrase() {
         XCTAssertEqual(StatusPanelModel(reading: .sampleOnBattery).voiceOverSummary,

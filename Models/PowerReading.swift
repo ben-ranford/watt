@@ -71,6 +71,11 @@ struct ComponentEstimatePair: Equatable, Sendable {
     }
 }
 
+enum ChargerConnector: String, Sendable {
+    case usbC = "USB-C"
+    case magSafe = "MagSafe"
+}
+
 struct PowerReading: Equatable, Sendable {
     let mode: PowerMode
     let watts: Double?
@@ -91,6 +96,12 @@ struct PowerReading: Equatable, Sendable {
     let adapterRatedWatts: Int?
     /// Short adapter name. The panel combines this with the rated wattage.
     let adapterName: String?
+    /// Serial from one current Apple adapter record.
+    let adapterSerial: String?
+    /// Physical power-input port on the Mac.
+    let chargerConnector: ChargerConnector?
+    /// Rating from the verified serial's own record.
+    let adapterSerialRatedWatts: Int?
 
     init(mode: PowerMode, watts: Double?, batteryPercentage: Int? = nil,
          detail: String? = nil, components: [PowerComponent] = [],
@@ -100,7 +111,9 @@ struct PowerReading: Equatable, Sendable {
          chargingHoldReason: BatteryChargingHoldReason? = nil,
          chargerThreshold: ChargerThresholdProvenance? = nil,
          componentEstimate: ComponentEstimatePair? = nil,
-         adapterRatedWatts: Int? = nil, adapterName: String? = nil) {
+         adapterRatedWatts: Int? = nil, adapterName: String? = nil,
+         adapterSerial: String? = nil, chargerConnector: ChargerConnector? = nil,
+         adapterSerialRatedWatts: Int? = nil) {
         self.mode = mode
         self.watts = watts
         self.batteryPercentage = batteryPercentage
@@ -118,6 +131,9 @@ struct PowerReading: Equatable, Sendable {
         self.componentEstimate = componentEstimate
         self.adapterRatedWatts = adapterRatedWatts
         self.adapterName = adapterName
+        self.adapterSerial = adapterSerial
+        self.chargerConnector = chargerConnector
+        self.adapterSerialRatedWatts = adapterSerialRatedWatts
     }
 
     /// Rated wattage and name for the charger row. Nil when the hardware did not report either.
@@ -183,7 +199,8 @@ struct PowerReading: Equatable, Sendable {
               batteryState != .discharging || (watts.map { $0 <= 0 } ?? true),
               batteryState != .noBattery || (watts == nil && batteryPercentage == nil),
               adapterRatedWatts.map({ (1...PowerSourceCopy.maximumRatedWatts).contains($0) }) ?? true,
-              adapterName.map({ PowerSourceCopy.normalizedAdapterName($0) == $0 }) ?? true
+              adapterName.map({ PowerSourceCopy.normalizedAdapterName($0) == $0 }) ?? true,
+              adapterSerialRatedWatts.map({ adapterSerial != nil && $0 == adapterRatedWatts }) ?? true
         else { throw ServiceFailure.invalidData }
     }
 
@@ -194,10 +211,13 @@ struct PowerReading: Equatable, Sendable {
         return .fresh
     }
 
-    /// Availability is evidence, not a presentation mode or a cached numeric payload.
+    /// A current observation can include metadata while measurements are unavailable.
+    var hasCurrentObservation: Bool {
+        source != .unavailable && freshness == .fresh && (try? validate()) != nil
+    }
+
     var hasCurrentSample: Bool {
-        mode != .noReading && source != .unavailable && freshness == .fresh
-            && (try? validate()) != nil
+        mode != .noReading && hasCurrentObservation
     }
 
     // A disconnected charger falls back to battery delta, never a fabricated zero input.
@@ -222,13 +242,17 @@ struct PowerReading: Equatable, Sendable {
         var capabilities = capabilities
         capabilities.components = pair == nil ? .unknown : .available
         let componentOnly = mode == .noReading && pair != nil
+        let carriesChargerIdentity = !componentOnly || hasCurrentObservation
         return PowerReading(mode: componentOnly ? .perComponent : mode, watts: watts,
             batteryPercentage: batteryPercentage, detail: detail, components: pair?.components ?? [],
             timestamp: componentOnly ? pair!.startedAt : timestamp, batteryState: batteryState,
             capabilities: capabilities, freshness: componentOnly ? .fresh : freshness,
             source: componentOnly ? .helper : source, chargerWatts: chargerWatts, systemWatts: systemWatts,
             chargingHoldReason: chargingHoldReason, chargerThreshold: chargerThreshold, componentEstimate: pair,
-            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName)
+            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
+            adapterSerial: carriesChargerIdentity ? adapterSerial : nil,
+            chargerConnector: carriesChargerIdentity ? chargerConnector : nil,
+            adapterSerialRatedWatts: carriesChargerIdentity ? adapterSerialRatedWatts : nil)
     }
 
     static let unavailable = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,

@@ -15,10 +15,11 @@ final class P01TelemetryTests: XCTestCase {
     }
 
     private func parseSnapshot(_ descriptions: [[String: Any]], source: String? = kIOPSACPowerValue,
-                               properties: [String: Any]? = nil, external: [String: Any]? = nil) throws -> PowerReading {
+                               properties: [String: Any]? = nil, external: [String: Any]? = nil,
+                               ports: [SystemChargerInput] = []) throws -> PowerReading {
         try SystemPowerSourceParser.parse(.init(
             descriptions: descriptions, providingSource: source, timestamp: time,
-            batteryProperties: properties, externalAdapter: external))
+            batteryProperties: properties, externalAdapter: external, chargerInputs: ports))
     }
 
     private func chargingTelemetry(description: String = "pd charger") -> [String: Any] {
@@ -431,9 +432,9 @@ final class P01TelemetryTests: XCTestCase {
         let panel = StatusPanelModel(reading: reading)
         XCTAssertEqual(panel.charger, "65.0 W")
         XCTAssertEqual(panel.battery, "+42.1 W")
-        XCTAssertEqual(panel.chargerSubtitle, "96 W USB-C charger")
+        XCTAssertEqual(panel.chargerSubtitle, "96 W charger")
         XCTAssertEqual(panel.subtitle, "64% · full in about 38 min")
-        XCTAssertEqual(panel.accessibilityRows.first?.subtitle, "96 W USB-C charger")
+        XCTAssertEqual(panel.accessibilityRows.first?.subtitle, "96 W charger")
         XCTAssertNotEqual(panel.charger, "96.0 W")
         XCTAssertNotEqual(panel.charger, "0.0 W")
         let presented = reading.presenting(nil)
@@ -523,7 +524,7 @@ final class P01TelemetryTests: XCTestCase {
         let fullPanel = StatusPanelModel(reading: full)
         XCTAssertEqual(fullPanel.subtitle, "100% · running straight off the charger")
         XCTAssertEqual(fullPanel.charger, "19.8 W")
-        XCTAssertEqual(fullPanel.chargerSubtitle, "96 W USB-C charger")
+        XCTAssertEqual(fullPanel.chargerSubtitle, "96 W charger")
         XCTAssertFalse(fullPanel.subtitle?.contains("0 min") ?? false)
 
         let calculating = try parseSnapshot([battery([
@@ -749,6 +750,204 @@ final class P01TelemetryTests: XCTestCase {
         XCTAssertEqual(conflicted.chargerSubtitle, "67 W charger")
         XCTAssertEqual(conflicted.battery, "+42.1 W")
         try reading.validate()
+    }
+
+    func testAppleUSBCKitUsesTheMacPortAndKeepsLiveWattsSeparate() throws {
+        // Shape of the observed Apple USB-C brick plus USB-C to MagSafe cable.
+        // The values identifying individual hardware are synthetic.
+        let adapter: [String: Any] = [
+            "Manufacturer": "Apple Inc.", "SerialString": "Fixture-Ab12",
+            "SerialNumber": 12345, "Watts": 96, "Description": "pd charger",
+            "Name": "96W USB-C Power Adapter", "FamilyCode": -536_854_518
+        ]
+        let magSafe = try chargerReading(adapter, ports: [Self.magSafePowerIn])
+        XCTAssertEqual(magSafe.chargerConnector, .magSafe)
+        XCTAssertEqual(magSafe.adapterSerial, "Fixture-Ab12")
+        XCTAssertEqual(magSafe.adapterName, "USB-C charger")
+        XCTAssertEqual(magSafe.adapterRatedWatts, 96)
+        XCTAssertEqual(magSafe.chargerWatts, 65)
+        let presented = magSafe.presenting(nil)
+        XCTAssertEqual(presented.adapterSerial, "Fixture-Ab12")
+        XCTAssertEqual(presented.chargerConnector, .magSafe)
+
+        let usbC = try chargerReading(adapter, ports: [Self.usbCPowerIn], measuredInput: nil)
+        XCTAssertEqual(usbC.chargerConnector, .usbC)
+        XCTAssertEqual(usbC.adapterSerial, "Fixture-Ab12")
+        XCTAssertEqual(usbC.adapterRatedWatts, 96)
+        XCTAssertNil(usbC.chargerWatts)
+        let unrated = try chargerReading(["Manufacturer": "Apple", "SerialNumber": 12345],
+                                         ports: [Self.usbCPowerIn])
+        XCTAssertEqual(unrated.adapterSerial, "12345")
+        XCTAssertEqual(unrated.chargerConnector, .usbC)
+        XCTAssertEqual(unrated.chargerWatts, 65)
+        XCTAssertNil(unrated.adapterRatedWatts)
+    }
+
+    func testAComponentOnlySampleCannotRefreshCachedChargerIdentity() {
+        let reading = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,
+            freshness: .stale, source: .system, adapterSerial: "Fixture-Stale", chargerConnector: .magSafe)
+        let pair = ComponentEstimatePair(acquisitionID: UUID(), startedAt: time, duration: 1,
+                                         cpuWatts: 9.8, gpuWatts: 4.1, provenance: "fixture")
+        let presented = reading.presenting(pair)
+        XCTAssertEqual(presented.mode, .perComponent)
+        XCTAssertNil(presented.adapterSerial)
+        XCTAssertNil(presented.chargerConnector)
+    }
+
+    func testOnlyCoherentCurrentAppleDetailsCanProvideTheSerial() throws {
+        let adapter: [String: Any] = ["Manufacturer": "Apple Inc.", "SerialString": "Fixture-Apple"]
+        XCTAssertEqual(try chargerReading(adapter).adapterSerial, "Fixture-Apple")
+        XCTAssertEqual(try chargerReading(nil, external: adapter).adapterSerial, "Fixture-Apple")
+        XCTAssertEqual(try chargerReading(adapter, external: ["Watts": 96]).adapterSerial, "Fixture-Apple")
+        XCTAssertNil(try chargerReading(adapter, external: ["Manufacturer": "Other", "Watts": 96]).adapterSerial)
+        XCTAssertNil(try chargerReading(adapter, external: ["Manufacturer": "Apple", "SerialNumber": 0]).adapterSerial)
+        XCTAssertNil(try chargerReading(["Manufacturer": "Other", "SerialString": "Fixture-Other"],
+                                        external: adapter).adapterSerial)
+        XCTAssertNil(try chargerReading(["Manufacturer": "Apple", "SerialString": "Fixture-Replacement"],
+                                        external: adapter).adapterSerial)
+        XCTAssertNil(try chargerReading(["Manufacturer": "Apple"],
+                                        external: ["SerialString": "Fixture-Other"]).adapterSerial)
+        XCTAssertNil(try chargerReading(["Manufacturer": "Apple", "CableSerialNumber": "Fixture-Cable"],
+                                        raw: [adapter, adapter] as [[String: Any]]).adapterSerial)
+        XCTAssertNil(try chargerReading(["Manufacturer": 1, "SerialString": "Fixture-Unknown"]).adapterSerial)
+        for invalid: Any in ["", "  ", "unknown", "0000", "Fixture\nSerial", String(repeating: "A", count: 100), true, 123] {
+            XCTAssertNil(try chargerReading(["Manufacturer": "Apple", "SerialString": invalid]).adapterSerial)
+        }
+        for invalid: Any in [0, -1, 1.5, true, "12345"] {
+            XCTAssertNil(try chargerReading(["Manufacturer": "Apple", "SerialNumber": invalid]).adapterSerial)
+        }
+    }
+
+    func testChargerSerialWaitsForAdapterMetadataToAgreeDuringASwap() throws {
+        let old: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-Old", "Watts": 140]
+        let new: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-New", "Watts": 96]
+        let oldSerial = try chargerReading(old, external: ["Watts": 96], ports: [Self.usbCPowerIn])
+        let newSerial = try chargerReading(["Watts": 140], external: new, ports: [Self.usbCPowerIn])
+        for pending in [oldSerial, newSerial] {
+            XCTAssertNil(pending.adapterSerial)
+            XCTAssertEqual(pending.adapterRatedWatts, 140)
+            XCTAssertEqual(pending.chargerConnector, .usbC)
+            XCTAssertEqual(pending.chargerWatts, 65)
+        }
+        XCTAssertEqual(try chargerReading(new, external: ["Watts": 96]).adapterSerial, "Fixture-New")
+        XCTAssertNil(try chargerReading(new.merging(["Name": "First adapter"]) { _, value in value },
+                                        external: ["Name": "Replacement adapter"]).adapterSerial)
+        XCTAssertNil(try chargerReading(new.merging(["AdapterID": 123]) { _, value in value },
+                                        external: ["AdapterID": 456]).adapterSerial)
+    }
+
+    func testVerifiedSerialIgnoresAnUnrepresentableSecondaryRating() throws {
+        let primary: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-Apple", "Watts": 96]
+        let reading = try chargerReading(["Watts": NSNumber(value: Int64.max)], external: primary,
+                                         ports: [Self.usbCPowerIn])
+        XCTAssertEqual(reading.adapterRatedWatts, 96)
+        XCTAssertEqual(reading.adapterSerial, "Fixture-Apple")
+        XCTAssertEqual(reading.adapterSerialRatedWatts, 96)
+        XCTAssertEqual(reading.chargerWatts, 65)
+    }
+
+    func testVerifiedSerialKeepsAnUnrelatedAdapterRatingGeneric() throws {
+        let reading = try chargerReading(nil, external: ["Manufacturer": "Apple", "SerialString": "Fixture-Unrated"],
+                                         raw: ["Watts": 140], ports: [Self.magSafePowerIn])
+        XCTAssertEqual(reading.adapterSerial, "Fixture-Unrated")
+        XCTAssertNil(reading.adapterSerialRatedWatts)
+        XCTAssertEqual(reading.adapterRatedWatts, 140)
+        XCTAssertEqual(StatusPanelModel(reading: reading).chargerSubtitle, "140 W charger · MagSafe")
+    }
+
+    func testConflictingBatterySourceSuppressesChargerIdentityWithoutChangingWatts() throws {
+        let batterySource = battery([kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue])
+        let details: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-On-Battery", "Watts": 96]
+        let withWatts = try parseSnapshot([batterySource], properties: [
+            "AdapterDetails": details, "PowerTelemetryData": ["SystemLoad": 22_900, "SystemPowerIn": 65_000]
+        ], ports: [Self.magSafePowerIn])
+        XCTAssertEqual(withWatts.batteryState, .unknown)
+        XCTAssertEqual(withWatts.chargerWatts, 65)
+        XCTAssertEqual(withWatts.systemWatts, 22.9)
+        let withoutWatts = try parseSnapshot([batterySource], properties: ["AdapterDetails": details],
+                                             ports: [Self.magSafePowerIn])
+        for reading in [withWatts, withoutWatts] {
+            XCTAssertNil(reading.adapterSerial)
+            XCTAssertNil(reading.adapterSerialRatedWatts)
+            XCTAssertNil(reading.chargerConnector)
+        }
+    }
+
+    func testCurrentVerifiedIdentityRemainsVisibleWithoutAnyWattSamples() throws {
+        let reading = try parseSnapshot([battery([kIOPSIsChargingKey: false])], properties: [
+            "AdapterDetails": ["Manufacturer": "Apple", "SerialString": "Fixture-Without-Watts", "Watts": 96]
+        ])
+        XCTAssertEqual(reading.mode, .noReading)
+        let panel = StatusPanelModel(reading: reading)
+        XCTAssertTrue(panel.hasNoReading)
+        XCTAssertTrue(panel.showsPowerRows)
+        XCTAssertEqual(panel.accessibilityRows.map(\.label), ["Charger input"])
+        XCTAssertEqual(panel.chargerAccessibilityRow.spokenValue, "Unavailable, 96 W charger, Serial Fixture-Without-Watts")
+        XCTAssertFalse(StatusPanelModel(reading: .unavailable).showsPowerRows)
+    }
+
+    @MainActor func testChargerIdentityDisappearsOnReplacementDisconnectAndExpiry() throws {
+        let adapter: [String: Any] = ["Manufacturer": "Apple", "SerialString": "Fixture-First"]
+        let connected = try chargerReading(adapter, ports: [Self.magSafePowerIn])
+        let clock = FakeWattClock(now: connected.timestamp)
+        let store = PowerReadingStore(currentReading: connected, clock: clock)
+        XCTAssertEqual(store.statusReading.adapterSerial, "Fixture-First")
+        XCTAssertEqual(store.statusReading.chargerConnector, .magSafe)
+        clock.advance(by: PowerReadingStore.statusMaximumAge + 1)
+        XCTAssertNil(store.statusReading.adapterSerial)
+        XCTAssertNil(store.statusReading.chargerConnector)
+
+        let replacement = try chargerReading(["Watts": 65], ports: [Self.usbCPowerIn], timestamp: clock.now)
+        XCTAssertTrue(store.accept(replacement, generation: store.generation))
+        // The new reading has its own identity even when it has no serial.
+        XCTAssertNil(store.statusReading.adapterSerial)
+        XCTAssertEqual(store.statusReading.chargerConnector, .usbC)
+
+        clock.advance(by: 1)
+        let unplugged = try chargerReading(adapter, ports: [Self.magSafePowerIn], source: kIOPSBatteryPowerValue,
+                                           timestamp: clock.now)
+        XCTAssertTrue(store.accept(unplugged, generation: store.generation))
+        XCTAssertNil(store.statusReading.adapterSerial)
+        XCTAssertNil(store.statusReading.chargerConnector)
+    }
+
+    func testChargerConnectorNeedsOneCurrentTypedMacInput() throws {
+        let adapter: [String: Any] = ["Description": "magsafe 3", "FamilyCode": -536_854_518, "Watts": 140]
+        XCTAssertNil(try chargerReading(adapter).chargerConnector)
+        let ambiguous = try chargerReading(adapter, ports: [Self.magSafePowerIn, Self.usbCPowerIn])
+        XCTAssertNil(ambiguous.chargerConnector)
+        XCTAssertEqual(StatusPanelModel(reading: ambiguous).chargerAccessibilityRow.spokenValue, "65.0 W, 140 W charger")
+        XCTAssertNil(try chargerReading(adapter, ports: [
+            Self.magSafePowerIn, SystemChargerInput(portType: "USB-C", connectionActive: true, hasPowerOption: false)
+        ]).chargerConnector)
+        XCTAssertNil(try chargerReading(adapter, ports: [
+            SystemChargerInput(portType: "Thunderbolt", connectionActive: true, hasPowerOption: true)
+        ]).chargerConnector)
+        XCTAssertNil(try chargerReading(adapter, ports: [
+            SystemChargerInput(portType: "MagSafe 3", connectionActive: false, hasPowerOption: true)
+        ]).chargerConnector)
+        XCTAssertNil(try chargerReading(adapter, ports: [
+            SystemChargerInput(portType: "MagSafe 3", connectionActive: true, hasPowerOption: false)
+        ]).chargerConnector)
+    }
+
+    private static let magSafePowerIn = SystemChargerInput(
+        portType: "MagSafe 3", connectionActive: true, hasPowerOption: true)
+    private static let usbCPowerIn = SystemChargerInput(
+        portType: "USB-C", connectionActive: true, hasPowerOption: true)
+
+    private func chargerReading(_ adapter: [String: Any]?, external: [String: Any]? = nil,
+                                raw: Any? = nil, ports: [SystemChargerInput] = [],
+                                measuredInput: Int? = 65_000, source: String = kIOPSACPowerValue,
+                                timestamp: Date? = nil) throws -> PowerReading {
+        var telemetry = ["BatteryPower": 42_100, "SystemLoad": 22_900]
+        telemetry["SystemPowerIn"] = measuredInput
+        var properties: [String: Any] = ["PowerTelemetryData": telemetry]
+        properties["AdapterDetails"] = adapter
+        properties["AppleRawAdapterDetails"] = raw
+        return try SystemPowerSourceParser.parse(.init(
+            descriptions: [battery()], providingSource: source, timestamp: timestamp ?? time,
+            batteryProperties: properties, externalAdapter: external, chargerInputs: ports))
     }
 
     func testReleaseChargerCopyIsNotAFixtureString() throws {

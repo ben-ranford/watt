@@ -178,12 +178,43 @@ struct StatusPanelModel {
         return [reading.batteryPercentage.map { "\($0)%" }, reading.detail].compactMap { $0 }.joined(separator: " · ")
     }
     var chargerSubtitle: String? {
-        guard hasReading, reading.capabilities.charger != .disconnected else { return nil }
+        guard hasReading || hasVerifiedChargerIdentity, reading.capabilities.charger != .disconnected else { return nil }
         // Fixture launches pass a description. A system reading carries its own.
         if let chargerDescription {
             return available(reading.capabilities.charger) ? chargerDescription : nil
         }
-        return reading.adapterSubtitle
+        let connector = chargerConnector?.rawValue
+        if let connector, chargerSerial != nil, let watts = reading.adapterSerialRatedWatts {
+            return "\(watts) W Apple · \(connector)"
+        }
+        if let connector, reading.adapterName == "\(connector) charger" {
+            return reading.adapterSubtitle
+        }
+        // These generic names are aliases for adapter descriptions such as
+        // "pd charger". Only the observed Mac port may identify the connection.
+        let adapter: String?
+        switch reading.adapterName {
+        case "USB-C charger", "MagSafe charger":
+            adapter = PowerSourceCopy.chargerSubtitle(ratedWatts: reading.adapterRatedWatts, name: nil)
+        default:
+            adapter = reading.adapterSubtitle
+        }
+        let parts = [adapter, connector].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    private var hasVerifiedChargerIdentity: Bool {
+        (reading.chargerConnector != nil || reading.adapterSerial != nil)
+            && reading.capabilities.charger != .disconnected && reading.hasCurrentObservation
+    }
+    var chargerConnector: ChargerConnector? {
+        hasVerifiedChargerIdentity ? reading.chargerConnector : nil
+    }
+    var chargerSerial: String? {
+        hasVerifiedChargerIdentity ? reading.adapterSerial : nil
+    }
+    var showsPowerRows: Bool { !isDesktop && (!hasNoReading || hasVerifiedChargerIdentity) }
+    var chargerAccessibilityRow: StatusPanelAccessibilityRow {
+        StatusPanelAccessibilityRow(label: "Charger input", value: charger, subtitle: chargerSubtitle, serial: chargerSerial)
     }
     var title: String {
         if hasNoReading { return NoReadingPresentation.title }
@@ -232,12 +263,14 @@ struct StatusPanelModel {
 
     var accessibilityRows: [StatusPanelAccessibilityRow] {
         var rows: [StatusPanelAccessibilityRow] = []
-        if !isDesktop {
-            rows += [
-                StatusPanelAccessibilityRow(label: "Charger input", value: charger, subtitle: chargerSubtitle),
-                StatusPanelAccessibilityRow(label: "System draw", value: system),
-                StatusPanelAccessibilityRow(label: "Battery", value: battery)
-            ]
+        if showsPowerRows {
+            rows.append(chargerAccessibilityRow)
+            if !hasNoReading {
+                rows += [
+                    StatusPanelAccessibilityRow(label: "System draw", value: system),
+                    StatusPanelAccessibilityRow(label: "Battery", value: battery)
+                ]
+            }
         }
         if showsComponentSection {
             if !components.isEmpty {
@@ -276,15 +309,19 @@ struct StatusPanelAccessibilityRow: Equatable {
     let label: String
     let value: String
     let subtitle: String?
+    let serial: String?
 
-    init(label: String, value: String, subtitle: String? = nil) {
+    init(label: String, value: String, subtitle: String? = nil, serial: String? = nil) {
         self.label = label
         self.value = value
         self.subtitle = subtitle
+        self.serial = serial
     }
 
+    var serialLine: String? { serial.map { "Serial \($0)" } }
+
     var spokenValue: String {
-        [value == "—" ? "Unavailable" : value, subtitle]
+        [value == "—" ? "Unavailable" : value, subtitle, serialLine]
             .compactMap { $0 }
             .joined(separator: ", ")
     }
@@ -400,11 +437,14 @@ struct StatusPanelView: View {
                             .accessibilityIdentifier("J8.1.retry")
                     }
                     .wattFade(.state, when: model.hasNoReading, enabled: motionEnabled)
-                } else if !model.isDesktop {
+                }
+                if model.showsPowerRows {
                     Section {
-                        row("Charger input", value: model.charger, number: model.chargerNumber, subtitle: model.chargerSubtitle)
-                        row("System draw", value: model.system, number: model.systemNumber)
-                        row("Battery", value: model.battery, number: model.batteryNumber)
+                        row(model.chargerAccessibilityRow, number: model.chargerNumber, connector: model.chargerConnector)
+                        if !model.hasNoReading {
+                            row("System draw", value: model.system, number: model.systemNumber)
+                            row("Battery", value: model.battery, number: model.batteryNumber)
+                        }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Power")
@@ -497,20 +537,48 @@ struct StatusPanelView: View {
     }
 
     private func row(_ label: String, value: String, number: Double? = nil, subtitle: String? = nil) -> some View {
+        row(StatusPanelAccessibilityRow(label: label, value: value, subtitle: subtitle), number: number)
+    }
+
+    private func row(_ content: StatusPanelAccessibilityRow, number: Double?,
+                     connector: ChargerConnector? = nil) -> some View {
         LabeledContent {
-            Text(value).foregroundStyle(.secondary).monospacedDigit()
-                .wattTextMotion(displayed: value, number: number, enabled: motionEnabled)
+            Text(content.value).foregroundStyle(.secondary).monospacedDigit()
+                .wattTextMotion(displayed: content.value, number: number, enabled: motionEnabled)
         } label: {
             VStack(alignment: .leading, spacing: WattSpacing.xxs) {
-                Text(label)
-                if let subtitle {
-                    Text(subtitle).font(WattTypography.subheadline).foregroundStyle(.secondary)
+                Text(content.label)
+                if let subtitle = content.subtitle {
+                    Group {
+                        if let connector {
+                            HStack(spacing: WattSpacing.xxs) {
+                                ChargerConnectorIcon(connector: connector)
+                                Text(subtitle)
+                            }
+                        } else {
+                            Text(subtitle)
+                        }
+                    }
+                    .font(WattTypography.subheadline)
+                    .foregroundStyle(.secondary)
                 }
+                if let serial = content.serialLine {
+                    Text(serial)
+                        .font(WattTypography.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .alignmentGuide(.firstTextBaseline) { dimensions in
+                let first = dimensions[.firstTextBaseline]
+                guard connector != nil || content.serial != nil else { return first }
+                return (first + dimensions[.lastTextBaseline]) / 2
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(StatusPanelAccessibilityRow(label: label, value: value, subtitle: subtitle).spokenValue)
+        .accessibilityLabel(content.label)
+        .accessibilityValue(content.spokenValue)
     }
 }
 
