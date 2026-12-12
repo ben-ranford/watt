@@ -1221,6 +1221,7 @@ final class SettingsHelperSetup: ObservableObject {
         ComponentDiagnostics.preference(on: false, reason: "helper removed")
         helperUpdateOutstanding = false
         launchUpdate.stop()
+        installResult = nil
         installPresence = presenceProbe()
         close()
         state = .notDetermined
