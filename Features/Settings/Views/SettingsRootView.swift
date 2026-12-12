@@ -144,7 +144,7 @@ struct SettingsRootView: View {
     }
     static let removeHelperTitle = "Remove the helper?"
     static let removeHelperMessage = "Components stop and the menu bar switches to Delta. Turn it back on any time."
-    static let helperRemovalNeedsAdministrator = "Removing the helper needs your administrator password. The helper is still on."
+    static let helperRemovalNeedsAdministrator = "Removing the helper needs Touch ID or your administrator password. The helper is still on."
     static let componentsSubtitle = "Two fit."
     static let componentSelectionSubtitle = "Two fit. More crowd the menu bar."
     static let fullSettingsComponentSubtitle = "In Components mode. Two fit; more crowd the menu bar."
@@ -1227,6 +1227,7 @@ final class SettingsHelperSetup: ObservableObject {
         ComponentDiagnostics.preference(on: false, reason: "helper removed")
         helperUpdateOutstanding = false
         launchUpdate.stop()
+        installResult = nil
         installPresence = presenceProbe()
         close()
         state = .notDetermined

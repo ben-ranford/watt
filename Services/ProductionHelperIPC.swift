@@ -154,7 +154,13 @@ final class ProductionHelperIPC: HelperIPCTransport {
                        onReply: @escaping @Sendable (Data) -> Void) {
         pending[request.id] = continuation
         deadlines[request.id] = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(request.command == .diagnosticCapture || request.command == .sample ? 5 : 3)) }
+            let seconds: TimeInterval
+            switch request.command {
+            case .diagnosticCapture, .sample: seconds = 5
+            case .removeHelper, .updateHelper: seconds = HelperAdministrationRight.installerReplySeconds
+            case .ping, .prepareUpdate, .prepareAdministration: seconds = 3
+            }
+            do { try await Task.sleep(for: .seconds(seconds)) }
             catch { return }
             self?.finish(request.id, result: .failure(Failure.timedOut))
             self?.invalidate()

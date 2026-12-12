@@ -259,7 +259,9 @@ struct ProductionHelperComposition {
                                                               generation: record.generation, cdhash: hash), protocolVersion: 1)
             }
             let peer = try verify()
-            let driver = ProtectedHelperLifecycle(record: record, candidate: verify)
+            let driver = ProtectedHelperLifecycle(record: record, candidate: verify, helperRemoval: {
+                await HelperAdministrationCoordinator.attemptRemoval(record: record, transport: transport)
+            })
             return Self(service: HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer),
                         transport: transport, removalReceipt: { OperationReceipt(createdAt: Date()) },
                         updateReceipt: { OperationReceipt(createdAt: Date()) }, hasPendingUpdate: { false })
@@ -377,17 +379,21 @@ final class ProtectedHelperLifecycle: HelperLifecycleDriver {
     private let recordPresent: () -> Bool
     private let helperAbsent: () throws -> Bool
     private let administrator: (HelperBundleInstall.Command) async -> Result<String, ServiceFailure>
+    private let helperRemoval: (@MainActor () async -> HelperAdministrationFollowUp)?
     init(record: ProtectedHelperRecord, candidate: @escaping () throws -> HelperPeer,
          recordPresent: @escaping () -> Bool = { FileManager.default.fileExists(atPath: ProtectedHelperRecord.publicURL.path) },
          helperAbsent: @escaping () throws -> Bool = { try MaintenanceRemovalPlan.fixedHelperAbsent() },
-         administrator: @escaping (HelperBundleInstall.Command) async -> Result<String, ServiceFailure> = HelperBundleInstall.run) {
+         administrator: @escaping (HelperBundleInstall.Command) async -> Result<String, ServiceFailure> = HelperBundleInstall.run,
+         helperRemoval: (@MainActor () async -> HelperAdministrationFollowUp)? = nil) {
         self.record = record; self.candidate = candidate
         self.recordPresent = recordPresent; self.helperAbsent = helperAbsent; self.administrator = administrator
+        self.helperRemoval = helperRemoval
     }
 
     /// The root-owned installer in the protected copy removes the helper, its launchd
-    /// plist and its pins, and keeps the application generations. macOS asks for an
-    /// administrator password first.
+    /// plist and its pins, and keeps the application generations. When the helper
+    /// route is available, macOS asks with Touch ID or the administrator password
+    /// and the helper checks that grant. Otherwise macOS asks for the password.
     static func removalCommand(for record: ProtectedHelperRecord) -> HelperBundleInstall.Command {
         HelperBundleInstall.Command(
             executable: record.applicationURL.appendingPathComponent("Contents/MacOS/WattHelperInstaller").path,
@@ -420,6 +426,15 @@ final class ProtectedHelperLifecycle: HelperLifecycleDriver {
     func register(receipt: OperationReceipt) async throws { throw ServiceFailure.adminRequired }
     func update(receipt: OperationReceipt) async throws { throw ServiceFailure.adminRequired }
     func unregister(receipt: OperationReceipt) async throws {
+        if let helperRemoval {
+            switch await helperRemoval() {
+            case .success: return
+            case .cancelled: throw ServiceFailure.cancelled
+            case .refused: throw ServiceFailure.adminRequired
+            case .failedAfterStart: throw ServiceFailure.unknownStatus
+            case .fallBackOnce: break
+            }
+        }
         switch await administrator(Self.removalCommand(for: record)) {
         case .success: return
         case .failure(let failure): throw failure

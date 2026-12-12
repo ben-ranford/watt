@@ -437,6 +437,7 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
     try launchctl(["bootstrap", "system", plistURL.path])
     journal.phase = "complete"; try persistJournal(journal)
     guard unlink(journalURL.path) == 0 else { throw InstallerError.interrupted }
+    _ = unlink(lockPath.path)
     print("Installed protected generation \(record.generation). Application: \(applicationURL(record).path)")
 }
 

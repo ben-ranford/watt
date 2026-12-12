@@ -534,7 +534,11 @@ struct WattApp: App {
                         plan: launchPlan,
                         update: {
                             appRouter.settingsHelperSetup.noteLaunchHelperUpdateStarted()
-                            let failure = await LaunchHelperUpdate.install(bundle: bundleURL)
+                            let failure = await LaunchHelperUpdate.install(
+                                bundle: bundleURL,
+                                administration: LaunchHelperAdministration(
+                                    facts: { await HelperAdministrationCoordinator.launchFacts() },
+                                    update: { await HelperAdministrationCoordinator.attemptUpdate() }))
                             appRouter.settingsHelperSetup.noteLaunchHelperUpdateFinished()
                             return failure
                         },

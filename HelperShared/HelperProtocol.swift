@@ -11,6 +11,14 @@ public enum HelperLimits {
 
 public enum HelperCommand: String, Codable, Sendable {
     case ping, sample, diagnosticCapture, prepareUpdate
+    /// Rewrites the Watt? authorization right's dialog text. It does not run the installer.
+    case prepareAdministration
+    case removeHelper, updateHelper
+}
+
+/// Which fixed administration the helper may perform. The client cannot supply a path or a sentence.
+public enum HelperAdministrationOperation: String, Codable, Sendable {
+    case remove, update
 }
 
 public struct HelperRequest: Codable, Equatable, Sendable {
@@ -20,19 +28,39 @@ public struct HelperRequest: Codable, Equatable, Sendable {
     public let generation: UUID
     public let receipt: UUID?
     public let command: HelperCommand
+    /// The 32-byte `AuthorizationExternalForm` for `removeHelper` and `updateHelper`.
+    /// `id` is the operation UUID those commands are replay-guarded on.
+    public let authorizationForm: Data?
+    public let administration: HelperAdministrationOperation?
 
-    public init(command: HelperCommand, id: UUID = UUID(), generation: UUID, receipt: UUID? = nil) {
+    public init(command: HelperCommand, id: UUID = UUID(), generation: UUID, receipt: UUID? = nil,
+                authorizationForm: Data? = nil, administration: HelperAdministrationOperation? = nil) {
         self.version = Self.currentVersion
         self.id = id
         self.generation = generation
         self.receipt = receipt
         self.command = command
+        self.authorizationForm = authorizationForm
+        self.administration = administration
     }
 
     /// `prepareUpdate` stops the privileged sampler. The app always binds that
     /// command to an update receipt; a request without one is not admitted.
+    /// Administration commands admit only a fixed operation and, for the work
+    /// itself, a 32-byte external form. They never admit a path or a command line.
     public var isAdmitted: Bool {
-        command != .prepareUpdate || receipt != nil
+        switch command {
+        case .prepareUpdate:
+            return receipt != nil
+        case .prepareAdministration:
+            return administration != nil && authorizationForm == nil
+        case .removeHelper, .updateHelper:
+            // 32 bytes is AuthorizationExternalForm. Kept literal so this file does not
+            // depend on the administration type, which the installer target does not compile.
+            return authorizationForm?.count == 32
+        case .ping, .sample, .diagnosticCapture:
+            return true
+        }
     }
 }
 
@@ -67,6 +95,14 @@ public struct HelperCapture: Codable, Equatable, Sendable {
 
 public enum HelperReplyStatus: String, Codable, Sendable {
     case ready, sourceUnvalidated, preparingUpdate, busy, unavailable
+    /// The helper finished the administration, or published the right for the dialog.
+    case administrationComplete
+    /// Refused before the installer ran. The app must not show a second prompt.
+    case administrationRefused
+    /// Failed before any installer work. The app may use the password prompt once.
+    case administrationNotStarted
+    /// The installer was started. The app must not try a second route.
+    case administrationFailed
 }
 
 public struct HelperReply: Codable, Equatable, Sendable {
@@ -107,7 +143,7 @@ public enum HelperWire {
 
     public static func decodeRequest(_ data: Data) throws -> HelperRequest {
         try checkObject(data, limit: HelperLimits.requestBytes,
-                        keys: ["version", "id", "generation", "receipt", "command"])
+                        keys: ["version", "id", "generation", "receipt", "command", "authorizationForm", "administration"])
         let request = try JSONDecoder().decode(HelperRequest.self, from: data)
         guard request.version == HelperRequest.currentVersion else { throw HelperProtocolError.unsupportedVersion }
         return request
@@ -137,7 +173,8 @@ public enum HelperWire {
         // A cpu_power,gpu_power plist is larger than the short reply budget once it is JSON-encoded.
         switch command {
         case .diagnosticCapture, .sample: return HelperLimits.diagnosticReplyBytes
-        case .ping, .prepareUpdate: return HelperLimits.replyBytes
+        case .ping, .prepareUpdate, .prepareAdministration, .removeHelper, .updateHelper:
+            return HelperLimits.replyBytes
         }
     }
 

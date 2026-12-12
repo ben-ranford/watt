@@ -132,6 +132,14 @@ final class J23SettingsTurnOnTests: XCTestCase {
         XCTAssertTrue(setup.canTurnOn)
     }
 
+    func testResetAfterVerifiedRemovalClearsStaleInstallResult() {
+        let setup = SettingsHelperSetup(service: FakeHelperService())
+        setup.installResult = "Helper setup could not be verified. Try again."
+        setup.resetAfterVerifiedRemoval()
+        XCTAssertNil(setup.installResult)
+        XCTAssertEqual(setup.state, .notDetermined)
+    }
+
     func testPreviewAndPersistedOptInCannotClaimHelperOnWithoutService() async throws {
         let prefs = preferences(); prefs.componentReadings = true
         let preview = PowerReadingStore.preview
