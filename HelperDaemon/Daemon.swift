@@ -65,7 +65,7 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
     let administration: HelperAdministrationEngine?
     private let lock = NSLock()
     private var connections: [UUID: NSXPCConnection] = [:]
-    init(policy: HelperTrustPolicy, administration: HelperAdministrationEngine?) {
+    init(policy: HelperTrustPolicy, administration: HelperAdministrationEngine? = nil) {
         self.policy = policy
         self.administration = administration
     }
