@@ -437,7 +437,11 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
     try launchctl(["bootstrap", "system", plistURL.path])
     journal.phase = "complete"; try persistJournal(journal)
     guard unlink(journalURL.path) == 0 else { throw InstallerError.interrupted }
-    _ = unlink(lockPath.path)
+    // The transaction lock belongs to the root. Only the production root carries the stale
+    // lock that blocks removal; test roots keep theirs so parallel suites can still coordinate.
+    if root.path == ProtectedHelperRecord.directory.path {
+        _ = unlink(lockPath.path)
+    }
     print("Installed protected generation \(record.generation). Application: \(applicationURL(record).path)")
 }
 
