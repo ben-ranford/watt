@@ -3,6 +3,7 @@ import CryptoKit
 import XCTest
 @testable import Watt
 #if SWIFT_PACKAGE
+import WattHelperShared
 import WattMaintenanceShared
 #endif
 
@@ -518,6 +519,9 @@ final class LaunchHelperUpdateTests: XCTestCase {
         expect("same build with different bytes does not rotate or open a mismatched copy",
                facts(launching: 1_003_002, helperBuild: 1_003_002, protectedPins: false, runningPins: false),
                .stay)
+        expect("same build number does not start an automatic upgrade",
+               facts(launching: 1_004_005, helperBuild: 1_004_005, protectedPins: false, runningPins: false),
+               .stay)
         expect("unreadable builds still hand over when both copies match the pins",
                facts(launching: nil, helperBuild: nil, protectedPins: true, runningPins: true),
                .handOver(managed))
@@ -843,16 +847,30 @@ final class LaunchHelperUpdateWaitTests: XCTestCase {
 
     func testADifferentCopyStaysOtherCopyWhenNoUpdateIsOutstanding() async {
         let setup = preparedSetup()
+        setup.installBuildsProbe = { HelperInstallBuilds(candidate: 1_004_005, installed: 1_004_005) }
         setup.installPresence = .otherCopy
         await setup.refreshStatus()
         XCTAssertEqual(setup.statusTitle, "Other copy")
         XCTAssertEqual(setup.statusSubtitle, "The helper is set up for a different copy of Watt?. Install it again to use it with this copy.")
+        XCTAssertTrue(setup.canInstallHelper)
         XCTAssertEqual(setup.helperInstallButtonTitle, "Install Helper…")
         XCTAssertFalse(setup.canRetryHelperUpdate)
         XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.otherCopy), .needsUpdate)
         XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.unfinished), .needsUpdate)
         XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.notInstalled), .notInstalled)
         XCTAssertEqual(HelperInstallPresence.whileUpdateOutstanding(.needsUpdate), .needsUpdate)
+    }
+
+    func testAnOlderCopyDoesNotOfferTheReinstallTheInstallerRefuses() async {
+        let setup = preparedSetup()
+        setup.installBuildsProbe = { HelperInstallBuilds(candidate: 1_004_004, installed: 1_004_005) }
+        await setup.refreshStatus()
+        XCTAssertEqual(setup.statusTitle, "Other copy")
+        XCTAssertFalse(setup.canInstallHelper)
+        XCTAssertFalse(setup.statusSubtitle.contains("Install it again"))
+        XCTAssertTrue(setup.statusSubtitle.contains("older"))
+        XCTAssertFalse(setup.statusSubtitle.contains("\u{2014}"))
+        XCTAssertFalse(HelperReplacementPolicy.explicitReinstallAccepted(candidate: 1_004_004, installed: 1_004_005))
     }
 
     func testAFinishedUpdateDoesNotKeepTheNeedsUpdateLabel() {
