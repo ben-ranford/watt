@@ -67,4 +67,23 @@ final class WhatsNewTests: XCTestCase {
         router.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
         XCTAssertEqual(routes, [])
     }
+
+    func testBlankCurrentAndAPresentedVersionStayQuiet() throws {
+        XCTAssertEqual(WhatsNewCenter.evaluate(current: "  ", record: nil).action, .suppress)
+        XCTAssertNil(WhatsNewCenter.evaluate(current: "", record: nil).persist)
+        let presented = WhatsNewRecord(launchedVersion: "1.2.0", presentedVersion: "1.4.0")
+        let evaluation = WhatsNewCenter.evaluate(current: "1.4.0", record: presented)
+        XCTAssertEqual(evaluation.action, .suppress)
+        XCTAssertEqual(evaluation.persist?.launchedVersion, "1.4.0")
+        XCTAssertEqual(evaluation.persist?.presentedVersion, "1.4.0")
+        let storage = InMemoryStorage()
+        try storage.write(Data("not-json".utf8), key: WhatsNewStore.storageKey)
+        let store = WhatsNewStore(storage: storage)
+        XCTAssertNil(store.record())
+        XCTAssertEqual(try store.launch("1.5.0"), .suppress)
+        storage.failWrites = true
+        XCTAssertThrowsError(try store.markAppeared(current: "1.5.0")) { error in
+            XCTAssertEqual(error as? ServiceFailure, .persistence)
+        }
+    }
 }

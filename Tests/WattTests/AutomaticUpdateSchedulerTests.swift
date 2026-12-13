@@ -105,6 +105,36 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertEqual(harness.scheduler.nextDelay ?? -1, 900, accuracy: 0.001)
     }
 
+    func testACancelledCheckUsesTheBusyRetryAndDoesNotAdvanceBackoff() async {
+        let service = ScriptedUpdateService([.failure(.cancelled), .failure(.network)])
+        let harness = Harness(service: service, timing: timing(backoff: 10, maximum: 40, busy: 7))
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 0)
+        await settle()
+        XCTAssertEqual(service.checks, 1)
+        XCTAssertEqual(harness.scheduler.nextDelay, 7)
+        harness.scheduler.advance(by: 7)
+        await settle()
+        XCTAssertEqual(service.checks, 2)
+        XCTAssertEqual(harness.scheduler.nextDelay, 10, "A cancelled attempt does not count as a failure")
+        harness.coordinator.start()
+        XCTAssertEqual(service.checks, 2)
+    }
+
+    func testTaskSchedulerRunsImmediatelyAndDropsACancelledDelay() async {
+        let scheduler = TaskUpdateScheduler()
+        let ran = expectation(description: "zero delay runs")
+        _ = scheduler.schedule(after: 0) { ran.fulfill() }
+        await fulfillment(of: [ran], timeout: 2)
+        let dropped = expectation(description: "cancelled delay does not run")
+        dropped.isInverted = true
+        let id = scheduler.schedule(after: 30) { dropped.fulfill() }
+        scheduler.cancel(id)
+        let huge = scheduler.schedule(after: 86_400 * 365) {}
+        scheduler.cancel(huge)
+        await fulfillment(of: [dropped], timeout: 0.4)
+    }
+
     func testNetworkFailureStaysSilentAndRetriesWithBackoffUntilSuccess() async {
         let service = ScriptedUpdateService([
             .failure(.network), .failure(.network), .failure(.timedOut), .success(nil)

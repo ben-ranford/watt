@@ -454,11 +454,11 @@ struct OfferComponentReadingsView: View {
                     .wattControlLabel("Turn On…")
                     .accessibilityIdentifier("onboarding.helper.turnOn")
                 } else if installOffered {
-                    Button { Task { await installHelper() } } label: { Text("Install Helper…") }
+                    Button { Task { await installHelper() } } label: { Text(router.settingsHelperSetup.helperInstallButtonTitle) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(router.settingsHelperSetup.isInstalling)
-                        .wattControlLabel("Install Helper…")
+                        .wattControlLabel(router.settingsHelperSetup.helperInstallButtonTitle)
                         .accessibilityIdentifier("onboarding.helper.install")
                 }
             }

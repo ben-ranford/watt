@@ -235,6 +235,43 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         }
     }
 
+    func testStatusAndRegisterFollowTheJournalWhenTheServiceIsAlreadyEnabled() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("watt-helper-journal-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("helper-lifecycle.json")
+        let receipt = OperationReceipt(createdAt: Date(timeIntervalSince1970: 40))
+        let planted = HelperLifecycleJournal(receipt: receipt, action: .register, targetBuild: "2", phase: .registering)
+        try JSONEncoder().encode(planted).write(to: url)
+        let system = System()
+        system.registrationStatus = .notRegistered
+        let life = try make(system, url: url)
+        guard case .absent = try await life.status() else { return XCTFail("A missing registration is absence") }
+        let failed = try JSONDecoder().decode(HelperLifecycleJournal.self, from: Data(contentsOf: url))
+        XCTAssertEqual(failed.phase, .registerFailed)
+
+        let enabled = System()
+        enabled.registrationStatus = .enabled
+        let fresh = root.appendingPathComponent("enabled.json")
+        let registered = try make(enabled, url: fresh)
+        let created = OperationReceipt(createdAt: Date(timeIntervalSince1970: 41))
+        try await registered.register(receipt: created)
+        XCTAssertEqual(enabled.registrations, 0, "An already enabled helper is not registered again")
+        let applied = try await registered.updateApplied(receipt: created)
+        XCTAssertFalse(applied, "A register receipt is not proof that an update was applied")
+        let replay = OperationReceipt(id: created.id, createdAt: created.createdAt.addingTimeInterval(1))
+        do {
+            try await registered.register(receipt: replay)
+            XCTFail("A reused receipt id with a different time is not the same operation")
+        } catch {
+            XCTAssertEqual(error as? ServiceFailure, .invalidData)
+        }
+        guard case .enabled = try ProductionHelperLifecycle.map(.enabled) else { return XCTFail() }
+        let minted = registered.removalReceipt()
+        XCTAssertNotEqual(minted.id, created.id)
+        XCTAssertTrue(minted.createdAt.timeIntervalSince1970.isFinite)
+    }
+
     func testProcessStringsRejectMalformedOrUnterminatedUTF8() {
         XCTAssertEqual(HelperProcessInventory.terminatedUTF8([110, 111, 100, 101, 0]), "node")
         XCTAssertNil(HelperProcessInventory.terminatedUTF8([110, 111]))
