@@ -55,12 +55,15 @@ private final class ConnectionBag: @unchecked Sendable {
 /// Helper endpoint that either answers or stays silent. The delegate is not main-actor isolated:
 /// XPC calls it on the connection queue.
 private final class ScriptedHelper: NSObject, WattHelperXPC, @unchecked Sendable {
-    enum Behavior: Sendable { case silent, echo, garbage, status(HelperReplyStatus) }
+    enum Behavior: Sendable { case silent, echo, legacy, garbage, status(HelperReplyStatus) }
     let behavior: Behavior
     let arrival: Arrival
     private let exchanges = NSLock()
     private var exchangeTotal = 0
     var exchangeCount: Int { exchanges.lock(); defer { exchanges.unlock() }; return exchangeTotal }
+    let sampleArrival = Arrival()
+    let sampleRelease = Arrival()
+    private let instance = UUID()
     init(_ behavior: Behavior, arrival: Arrival) {
         self.behavior = behavior
         self.arrival = arrival
@@ -74,11 +77,34 @@ private final class ScriptedHelper: NSObject, WattHelperXPC, @unchecked Sendable
             return
         case .garbage:
             reply(Data("not-a-reply".utf8))
+        case .legacy:
+            exchangeLegacy(data, reply: reply)
         case .echo:
             reply(ready(data, status: .ready))
         case .status(let status):
             reply(ready(data, status: status))
         }
+    }
+
+    private func exchangeLegacy(_ data: Data, reply: @escaping @Sendable (Data) -> Void) {
+        guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
+        switch request.command {
+        case .lowPowerModeCapability, .setLowPowerMode:
+            reply(Data())
+            return
+        case .sample:
+            sampleArrival.signal()
+            Task {
+                guard await sampleRelease.wait() else { return }
+                let result = HelperReply(request: request, build: "fixture", daemonInstance: instance,
+                                         status: .sourceUnvalidated)
+                reply((try? HelperWire.encode(result)) ?? Data())
+            }
+            return
+        default: break
+        }
+        let result = HelperReply(request: request, build: "fixture", daemonInstance: instance, status: .ready)
+        reply((try? HelperWire.encode(result)) ?? Data())
     }
 
     private func ready(_ data: Data, status: HelperReplyStatus) -> Data {
@@ -104,6 +130,8 @@ private final class ListenerFixture: NSObject, NSXPCListenerDelegate, @unchecked
     var exchangeCount: Int { helper.exchangeCount }
 
     func close() {
+        helper.sampleArrival.cancel()
+        helper.sampleRelease.cancel()
         held.drop()
         listener.invalidate()
     }
@@ -124,6 +152,23 @@ private final class ListenerFixture: NSObject, NSXPCListenerDelegate, @unchecked
             return sawRequest
         }
     }
+
+    func waitForSample() async -> Bool {
+        let arrival = helper.sampleArrival
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await arrival.wait() }
+            group.addTask {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return false }
+                arrival.cancel()
+                return false
+            }
+            let sawSample = await group.next() ?? false
+            group.cancelAll()
+            return sawSample
+        }
+    }
+
+    func releaseSample() { helper.sampleRelease.signal() }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: WattHelperXPC.self)
@@ -221,6 +266,30 @@ final class ProductionHelperIPCTests: XCTestCase {
         XCTAssertEqual(reply.command, .ping)
         XCTAssertEqual(ipc.proxyErrorEntries, 0)
         XCTAssertEqual(ipc.connectionHandlerEntries, 0)
+    }
+
+    func testOldHelperRejectsFeatureProbeWhileLegacySampleRemainsInFlight() async throws {
+        let fixture = ListenerFixture(behavior: .legacy)
+        defer { fixture.close() }
+        let legacy = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        let isolated = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        let feature = LowPowerModeHelper(transport: isolated, registrationAvailable: { true })
+        try await legacy.handshake()
+        let request = HelperRequest(command: .sample, generation: UUID())
+        let sample = Task { try await legacy.request(request) }
+        defer { sample.cancel() }
+        let arrived = await fixture.waitForSample()
+        XCTAssertTrue(arrived)
+        let available = await feature.probe()
+        XCTAssertEqual(available, .requiresUpdate)
+        XCTAssertNil(isolated.daemonInstance)
+        XCTAssertTrue(legacy.isResponding)
+        fixture.releaseSample()
+        let result = try await sample.value
+        XCTAssertEqual(result.command, .sample)
+        XCTAssertEqual(result.requestID, request.id)
+        XCTAssertEqual(result.status, .sourceUnvalidated)
+        XCTAssertEqual(result.daemonInstance, legacy.daemonInstance)
     }
 
     func testSendRequiresAPreparingUpdateReplyAndKeepsTheCallersMessage() async throws {

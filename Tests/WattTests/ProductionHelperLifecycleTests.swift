@@ -2,6 +2,78 @@ import XCTest
 import ServiceManagement
 import Darwin
 @testable import Watt
+#if SWIFT_PACKAGE
+@testable import WattMaintenanceShared
+#endif
+
+@MainActor
+final class HarmlessMaintenanceWriter {
+    let executable: String
+    let pid: pid_t
+    private let input: FileHandle
+    private let launcher: Process
+
+    init(directory: URL, reparent: Bool = false) throws {
+        let source = directory.appendingPathComponent("held-writer.c")
+        executable = directory.appendingPathComponent("held-writer").path
+        try "#include <unistd.h>\nint main(void) { char byte; return read(0, &byte, 1) < 0; }"
+            .write(to: source, atomically: true, encoding: .utf8)
+        let compiler = Process()
+        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
+        compiler.arguments = [source.path, "-o", executable]
+        try compiler.run()
+        compiler.waitUntilExit()
+        guard compiler.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
+
+        let pipe = Pipe()
+        input = pipe.fileHandleForWriting
+        launcher = Process()
+        launcher.standardInput = pipe
+        launcher.standardError = FileHandle.nullDevice
+        if reparent {
+            let report = Pipe()
+            launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
+            launcher.arguments = ["-c", "exec 3<&0; \"$1\" <&3 >/dev/null & echo \"$!\"", "sh", executable]
+            launcher.standardOutput = report
+            try launcher.run()
+            launcher.waitUntilExit()
+            let output = String(decoding: report.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            pid = try XCTUnwrap(pid_t(output.trimmingCharacters(in: .whitespacesAndNewlines)))
+        } else {
+            launcher.executableURL = URL(fileURLWithPath: executable)
+            launcher.standardOutput = FileHandle.nullDevice
+            try launcher.run()
+            pid = launcher.processIdentifier
+        }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while Self.path(of: pid) != executable, ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        guard Self.path(of: pid) == executable else {
+            try? input.close()
+            throw CocoaError(.executableLoad)
+        }
+    }
+
+    static func path(of pid: pid_t) -> String? {
+        var bytes = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
+        guard proc_pidpath(pid, &bytes, UInt32(bytes.count)) > 0 else { return nil }
+        return HelperProcessInventory.terminatedUTF8(bytes)
+    }
+
+    func provesStopped(helperPath: String) -> Bool {
+        MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helperPath, owner: geteuid(),
+                                                          executable: executable, pids: [pid])
+    }
+
+    func release() {
+        try? input.close()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while Self.path(of: pid) == executable, ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+    }
+}
 
 @MainActor
 final class ProductionHelperLifecycleTests: XCTestCase {
@@ -13,12 +85,14 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         var failRegistration = false
         var unregisterInFlight = false
         var timeoutWithPendingCallback = false
+        var beforeUnregister: (() -> Void)?
         func register() throws {
             registrations += 1
             if failRegistration { throw ServiceFailure.denied }
             registrationStatus = .requiresApproval
         }
         func unregister() async throws {
+            beforeUnregister?()
             removals += 1
             if timeoutWithPendingCallback {
                 unregisterInFlight = true
@@ -95,6 +169,84 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         XCTAssertTrue(applied)
         XCTAssertEqual(system.removals, 1)
         XCTAssertEqual(system.registrations, 1)
+    }
+
+    func testCertificateReplacementWaitsForHeldMutationAcrossRestart() async throws {
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".watt-writer-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let child = try HarmlessMaintenanceWriter(directory: directory)
+        defer { child.release() }
+        let helper = try XCTUnwrap(HarmlessMaintenanceWriter.path(of: getpid()))
+        let provesStopped = { child.provesStopped(helperPath: helper) }
+        XCTAssertTrue(child.provesStopped(helperPath: directory.appendingPathComponent("WattHelper").path))
+        let unavailableChildPath: (pid_t) -> String? = { pid in
+            if pid == child.pid { errno = ESRCH; return nil }
+            return HarmlessMaintenanceWriter.path(of: pid)
+        }
+        // A failed path lookup still recognizes the live writer by name and lineage.
+        XCTAssertFalse(MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helper, owner: geteuid(),
+            executable: child.executable, pids: [child.pid], pathForPID: unavailableChildPath))
+        // With both lookups unavailable, BSD info still shows a live matching UID.
+        XCTAssertFalse(MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helper, owner: geteuid(),
+            executable: child.executable, pids: [child.pid], pathForPID: unavailableChildPath,
+            nameForPID: { _ in errno = ESRCH; return nil }))
+        XCTAssertEqual(HarmlessMaintenanceWriter.path(of: child.pid), child.executable)
+        let system = System(); system.registrationStatus = .enabled
+        let receipt = OperationReceipt(createdAt: Date())
+        let journalURL = directory.appendingPathComponent("lifecycle.json")
+        let driver = try make(system, url: journalURL, absent: provesStopped)
+        do { try await driver.update(receipt: receipt); XCTFail("Held child must block registration") } catch { }
+        XCTAssertEqual(system.registrations, 0)
+        XCTAssertEqual(driver.journal?.phase, .unregistered)
+        let restarted = try make(system, url: journalURL, absent: provesStopped)
+        guard case .unknown = try await restarted.status() else { return XCTFail("Held child must block absence") }
+        child.release()
+        try await restarted.update(receipt: receipt)
+        XCTAssertEqual(system.removals, 1)
+        XCTAssertEqual(system.registrations, 1)
+    }
+
+    final class UpdateTransport: HelperIPCTransport {
+        enum Drain { case acknowledged, unsupported, offline }
+        let peer = HelperPeer(identifier: "helper", team: "TEAM", protocolVersion: 1)
+        var messages: [HelperMessage] = []
+        let drain: Drain
+        init(drain: Drain) { self.drain = drain }
+        func connect() async throws -> HelperPeer {
+            if drain == .offline { throw ServiceFailure.disconnected }
+            return peer
+        }
+        func send(_ request: HelperMessage) async throws -> HelperMessage {
+            messages.append(request)
+            if request.command == .prepareUpdate, drain == .unsupported { throw ServiceFailure.incompatibleVersion }
+            return request
+        }
+        func invalidate() { }
+    }
+
+    func testOwnedUpdateOffersDrainAndKeepsOldPeerRecovery() async throws {
+        for drain in [UpdateTransport.Drain.acknowledged, .unsupported, .offline] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let system = System(); system.registrationStatus = .enabled
+            let driver = try make(system, url: url)
+            let transport = UpdateTransport(drain: drain)
+            let service = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: transport.peer)
+            let receipt = OperationReceipt(createdAt: Date())
+            system.beforeUnregister = {
+                if drain == .offline {
+                    XCTAssertTrue(transport.messages.isEmpty)
+                } else {
+                    XCTAssertEqual(transport.messages.first?.command, .prepareUpdate)
+                    XCTAssertEqual(transport.messages.first?.receiptID, receipt.id)
+                }
+            }
+            let result = await service.update(receipt: receipt)
+            guard case .success(.awaitingApproval) = result else { return XCTFail("Replacement must support old helpers") }
+            XCTAssertEqual(system.removals, 1)
+            XCTAssertEqual(system.registrations, 1)
+        }
     }
     func testFailedRegisterCanRetryAfterRestart() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
