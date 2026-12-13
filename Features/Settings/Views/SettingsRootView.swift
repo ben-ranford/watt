@@ -158,9 +158,31 @@ struct SettingsRootView: View {
     @State private var removing = false
     @State private var uninstallPresentation: UUID?
     @State private var surfaceVisible = false
+    @State private var historyWindow = PowerHistoryWindow.hours
     @Environment(\.wattMotionSuppressed) private var motionSuppressed
     @FocusState private var focusedControl: FocusedControl?
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
+
+    private var historySection: some View {
+        Section {
+            Picker(PowerHistoryCopy.range, selection: $historyWindow) {
+                ForEach(PowerHistoryWindow.allCases) { window in
+                    Text(window.title).tag(window)
+                }
+            }
+            .accessibilityIdentifier("settings.history.range")
+            PowerHistoryChartView(
+                samples: powerStore.history?.samples ?? [],
+                window: historyWindow,
+                failure: powerStore.history?.failure)
+                .wattFade(.reveal, when: historyWindow, enabled: motionEnabled)
+        } header: {
+            Text(PowerHistoryCopy.sectionTitle)
+        } footer: {
+            Text(PowerHistoryCopy.footer)
+                .accessibilityIdentifier("settings.history.privacy")
+        }
+    }
 
     var body: some View {
         let intent = router.uninstallIntent
@@ -287,6 +309,9 @@ struct SettingsRootView: View {
                         }
                         .accessibilityIdentifier("settings.smoothReadings")
                     }
+                }
+                if !helperExcerpt && !menuBarExcerpt {
+                    historySection
                 }
                 if !menuBarExcerpt {
                     SettingsHelperRows(setup: router.settingsHelperSetup,
