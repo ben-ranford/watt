@@ -441,6 +441,11 @@ struct SettingsRootView: View {
         .onAppear {
             removing = false
             uninstallPresentation = router.beginUninstallPresentation()
+            router.refreshLoginItemStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            guard let window = notification.object as? NSWindow, window.title == Self.title else { return }
+            router.refreshLoginItemStatus()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
             guard let window = notification.object as? NSWindow,
@@ -487,6 +492,20 @@ struct SettingsRootView: View {
         Section("General") {
             Toggle("Open at login", isOn: $preferences.openAtLogin)
                 .accessibilityIdentifier("settings.openAtLogin")
+            if let loginItem = router.loginItem, preferences.persistenceFailure == nil {
+                if loginItem.needsSystemSettings {
+                    LabeledContent {
+                        Button("Open Login Items", action: router.openApprovalSettings)
+                    } label: {
+                        Text("Watt? needs macOS approval to open at login.")
+                    }
+                } else if loginItem.desiredEnabled && !loginItem.effectiveEnabled {
+                    Text("Watt? could not register to open at login.").foregroundStyle(.secondary)
+                } else if !loginItem.desiredEnabled &&
+                            (loginItem.effectiveEnabled || loginItem.status == .requiresApproval) {
+                    Text("Watt? could not remove its login item.").foregroundStyle(.secondary)
+                }
+            }
             if !confirmUninstallExcerpt {
                 Toggle("Check for updates automatically", isOn: $preferences.checkForUpdatesAutomatically)
                     .accessibilityIdentifier("settings.automaticUpdates")
