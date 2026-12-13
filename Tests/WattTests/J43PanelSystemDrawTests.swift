@@ -14,6 +14,8 @@ final class J43PanelSystemDrawTests: XCTestCase {
         try reading.validate()
         let model = StatusPanelModel(reading: reading)
         XCTAssertTrue(model.isDesktop)
+        XCTAssertFalse(model.showsPowerRows)
+        XCTAssertEqual(model.accessibilityRows.map(\.label), ["CPU", "GPU", "SSD", "Other"])
         XCTAssertEqual(model.title, "Drawing")
         XCTAssertEqual(model.headlineValue, "38.2 W")
         XCTAssertEqual(model.subtitle, "Mac Studio · no battery, so it’s all draw")
@@ -137,7 +139,7 @@ final class J43PanelSystemDrawTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"))
-        for token in ["if !model.isDesktop", "Text(model.headlineValue)", ".accessibilityLabel(model.summaryLabel)",
+        for token in ["Text(model.headlineValue)", ".accessibilityLabel(model.summaryLabel)",
                       "Form {", ".formStyle(.grouped)", "LabeledContent", ".buttonStyle(.borderless)"] {
             XCTAssertTrue(source.contains(token), token)
         }

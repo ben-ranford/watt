@@ -20,6 +20,8 @@ final class J62ChargingHoldTests: XCTestCase {
         XCTAssertEqual(model.system, "21.4 W")
         XCTAssertEqual(model.battery, "0.0 W")
         XCTAssertEqual(model.accessibilitySummary, "Holding at 80%, 0.0 W, Because Optimised Battery Charging is on. Charging resumes before you usually unplug.")
+        XCTAssertEqual(model.accessibilityRows.map(\.label), ["Charger input", "System draw", "Battery"])
+        XCTAssertEqual(model.accessibilityRows.first?.spokenValue, "21.4 W, 96 W USB-C charger")
         XCTAssertFalse(model.showsComponents)
         XCTAssertFalse(model.componentsOff, "Hiding this section must not imply the helper is off")
         XCTAssertNil(model.panelHeight)
@@ -185,7 +187,7 @@ final class J62ChargingHoldTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
         for token in ["Form {", ".formStyle(.grouped)", "LabeledContent", "if model.showsComponents",
-                      "row(\"Charger input\"", "row(\"System draw\"", "row(\"Battery\"",
+                      "row(\"System draw\"", "row(\"Battery\"",
                       "Button(\"Settings…\", action: onSettings)", "Button(\"Quit Watt?\", action: onQuit)",
                       ".buttonStyle(.borderless)"] {
             XCTAssertTrue(source.contains(token), token)
