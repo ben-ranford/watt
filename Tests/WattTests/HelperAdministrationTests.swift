@@ -265,6 +265,20 @@ final class HelperAdministrationTests: XCTestCase {
         XCTAssertEqual(commands, [expected])
     }
 
+    func testProtectedRemovalConfirmsAbsenceAfterHelperConnectionEnds() async throws {
+        let installed = try record()
+        var recordChecks = 0
+        var absenceChecks = 0
+        let lifecycle = ProtectedHelperLifecycle(record: installed, candidate: { throw ServiceFailure.untrustedIdentity },
+                                                recordPresent: { recordChecks += 1; return recordChecks == 1 },
+                                                helperAbsent: { absenceChecks += 1; return absenceChecks > 1 },
+                                                administrator: { _ in XCTFail("Never install twice"); return .failure(.unknownStatus) },
+                                                helperRemoval: { .failedAfterStart })
+        try await lifecycle.unregister(receipt: OperationReceipt(createdAt: Date()))
+        XCTAssertEqual(recordChecks, 3)
+        XCTAssertEqual(absenceChecks, 2)
+    }
+
     func testLaunchUpdateUsesTheHelperOnlyForThePinnedCopy() async {
         let bundle = URL(fileURLWithPath: "/Applications/Watt.app")
         let pinned = HelperAdministrationRouteFacts(protectedRecordExists: true, helperAnswersPing: true, runningAppIsPinnedCopy: true)

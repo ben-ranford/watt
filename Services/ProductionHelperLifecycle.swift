@@ -431,7 +431,16 @@ final class ProtectedHelperLifecycle: HelperLifecycleDriver {
             case .success: return
             case .cancelled: throw ServiceFailure.cancelled
             case .refused: throw ServiceFailure.adminRequired
-            case .failedAfterStart: throw ServiceFailure.unknownStatus
+            case .failedAfterStart:
+                // The installer stops the daemon that owns the XPC reply.
+                // Confirm removal independently without running another installer.
+                let clock = ContinuousClock()
+                let deadline = clock.now.advanced(by: .seconds(5))
+                repeat {
+                    if !recordPresent(), (try? helperAbsent()) == true { return }
+                    try await Task.sleep(for: .milliseconds(100))
+                } while clock.now < deadline
+                throw ServiceFailure.unknownStatus
             case .fallBackOnce: break
             }
         }

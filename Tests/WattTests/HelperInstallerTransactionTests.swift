@@ -93,6 +93,23 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
         XCTAssertEqual(try Data(contentsOf: unrelated), Data("preserve".utf8))
     }
+    func testRemovalRecreatesAndKeepsMissingInstallationLock() throws {
+        let directory = try fixture()
+        defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
+        let source = try app(directory, build: 1)
+        try install(source: source, approval: approve(source, in: directory), rotate: false)
+        let installed = try record()
+        let lock = installerEnvironment.root.appendingPathComponent("installer.lock")
+        try FileManager.default.removeItem(at: lock)
+
+        try removeHelper(installation: installed.installationID, generation: installed.generation)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
+        XCTAssertEqual(try JSONDecoder().decode(ProtectedHelperRecord.self, from: Data(contentsOf: lock)), installed)
+        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: lock.path)[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    }
+
     func testInterruptedPlacementRetainsOldPinsAndRecoveryActivatesOneGeneration() throws {
         let directory = try fixture()
         defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }

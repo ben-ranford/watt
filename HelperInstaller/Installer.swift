@@ -437,11 +437,6 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
     try launchctl(["bootstrap", "system", plistURL.path])
     journal.phase = "complete"; try persistJournal(journal)
     guard unlink(journalURL.path) == 0 else { throw InstallerError.interrupted }
-    // The transaction lock belongs to the root. Only the production root carries the stale
-    // lock that blocks removal; test roots keep theirs so parallel suites can still coordinate.
-    if root.path == ProtectedHelperRecord.directory.path {
-        _ = unlink(lockPath.path)
-    }
     print("Installed protected generation \(record.generation). Application: \(applicationURL(record).path)")
 }
 
@@ -461,11 +456,37 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
 
 @MainActor private func withInstallationLock(_ body: () throws -> Void) throws {
     guard geteuid() == installerEnvironment.owner else { throw ProtectedTrustError.administratorRequired }
-    let fd = try protectedFile(root.appendingPathComponent("installer.lock"))
+    let lockURL = root.appendingPathComponent("installer.lock")
+    let fd: Int32
+    if itemExists(lockURL.path) {
+        fd = try protectedFile(lockURL)
+    } else {
+        // A prior production build deleted the transaction lock after install.
+        // Only a validated installation in the protected directory can recreate it.
+        _ = try readRecord()
+        fd = open(lockURL.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw InstallerError.unsafeFile }
+    }
     defer { close(fd) }
     var information = stat()
-    guard fstat(fd, &information) == 0, information.st_mode & 0o077 == 0,
-          flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw InstallerError.interrupted }
+    guard fstat(fd, &information) == 0, information.st_uid == installerEnvironment.owner,
+          information.st_mode & S_IFMT == S_IFREG, information.st_nlink == 1,
+          information.st_mode & 0o077 == 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        throw InstallerError.interrupted
+    }
+    if information.st_size == 0, itemExists(publicURL.path) {
+        let binding = try JSONEncoder.sorted.encode(readRecord())
+        // The normal lock descriptor is read-only. Keep it locked while filling
+        // the binding used by recovery after the public record has been removed.
+        let writer = open(lockURL.path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard writer >= 0 else { throw InstallerError.unsafeFile }
+        defer { close(writer) }
+        var writableLock = stat()
+        guard fstat(writer, &writableLock) == 0, writableLock.st_dev == information.st_dev,
+              writableLock.st_ino == information.st_ino,
+              binding.withUnsafeBytes({ pwrite(writer, $0.baseAddress, $0.count, 0) }) == binding.count,
+              fsync(writer) == 0 else { throw InstallerError.interrupted }
+    }
     try body()
 }
 
