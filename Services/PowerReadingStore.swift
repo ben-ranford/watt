@@ -1780,7 +1780,9 @@ final class SystemLoginItemService: LoginItemService {
     func setEnabled(_ enabled: Bool) async -> ServiceOutcome<Bool> {
         guard !Task.isCancelled else { return .failure(.cancelled) }
         let before = driver.status
-        guard before != .unknown, before != .notFound else { return .failure(.unknownStatus) }
+        // An explicit opt-in can try registration when no service was found.
+        // That status cannot verify that removing a service succeeded.
+        guard before != .unknown, enabled || before != .notFound else { return .failure(.unknownStatus) }
         if enabled && before == .enabled { unresolvedTarget = nil; return .success(true) }
         if !enabled && before == .notRegistered { unresolvedTarget = nil; return .success(false) }
         if enabled && before == .requiresApproval { unresolvedTarget = nil; return .success(false) }

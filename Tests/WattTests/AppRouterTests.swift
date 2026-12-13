@@ -1826,15 +1826,55 @@ final class P03NotificationLoginTests: XCTestCase {
         driver.status = .enabled // externally approved state is freshly read
         assertSuccess(await service.effectiveEnabled(), true)
     }
-    func testLoginUnknownAndMissingFailClosed() async {
+    func testLoginUnknownFailsClosedAndMissingDoesNotProveAbsence() async {
         for status in [LoginRegistrationStatus.unknown, .notFound] {
             let driver = P03LoginDriver(); driver.status = status
             let service = SystemLoginItemService(driver: driver)
-            assertFailure(await service.setEnabled(true), .unknownStatus)
             assertFailure(await service.remove(), .unknownStatus)
             assertFailure(await service.effectiveEnabled(), .unknownStatus)
             XCTAssertEqual(driver.registers + driver.removes, 0)
         }
+        let driver = P03LoginDriver(); driver.status = .unknown
+        let service = SystemLoginItemService(driver: driver)
+        assertFailure(await service.setEnabled(true), .unknownStatus)
+        XCTAssertEqual(driver.registers, 0)
+    }
+    func testLoginWiringRegistersAtLaunchAndAppliesPersistedToggleChanges() async {
+        let storage = InMemoryStorage()
+        let previous = PreferencesStore(storage: storage)
+        previous.openAtLogin = true
+        let preferences = PreferencesStore(storage: storage)
+        XCTAssertTrue(preferences.openAtLogin)
+
+        let driver = P03LoginDriver()
+        driver.status = .notFound
+        let router = AppRouter()
+        let registered = expectation(description: "register previously checked preference at launch")
+        let failedWrite = expectation(description: "keep registration after a failed opt-out write")
+        let unregistered = expectation(description: "unregister after persisted opt-out")
+        let observation = router.$loginItem.sink { state in
+            guard let state else { return }
+            if state.desiredEnabled && state.effectiveEnabled { registered.fulfill() }
+            if !state.desiredEnabled && state.effectiveEnabled { failedWrite.fulfill() }
+            if !state.desiredEnabled && state.status == .notRegistered { unregistered.fulfill() }
+        }
+
+        router.configureLoginItem(service: SystemLoginItemService(driver: driver), preferences: preferences)
+        await fulfillment(of: [registered], timeout: 2)
+        XCTAssertEqual(driver.registers, 1)
+
+        storage.failWrites = true
+        preferences.openAtLogin = false
+        await fulfillment(of: [failedWrite], timeout: 2)
+        XCTAssertEqual(driver.removes, 0)
+        XCTAssertTrue(PreferencesStore(storage: storage).openAtLogin)
+
+        storage.failWrites = false
+        preferences.openAtLogin = false
+        await fulfillment(of: [unregistered], timeout: 2)
+        XCTAssertEqual(driver.removes, 1)
+        XCTAssertFalse(PreferencesStore(storage: storage).openAtLogin)
+        observation.cancel()
     }
     func testLoginFailureNeverPersistsEffectiveSuccessOrBlindlyRetries() async {
         let driver = P03LoginDriver(); driver.failure = .denied

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import ServiceManagement
 import SwiftUI
 import UserNotifications
 #if SWIFT_PACKAGE
@@ -511,6 +512,14 @@ struct WattApp: App {
             applicationDelegate.onReopen = { [weak appRouter] in
                 appRouter?.reopen(preferences: appPreferences)
             }
+            if !Self.isHarnessLaunch, !protectedFolder, bundleURL.pathExtension == "app",
+               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                applicationDelegate.onLaunch = { [weak appRouter = appRouter] in
+                    let driver = NativeLoginRegistrationDriver(service: .mainApp)
+                    appRouter?.configureLoginItem(service: SystemLoginItemService(driver: driver),
+                                                  preferences: appPreferences)
+                }
+            }
             // This is the only production status item. A harness launch does
             // not install it, because that launch builds MenuBarExtra instead.
             if !Self.isHarnessLaunch,
@@ -941,6 +950,7 @@ private struct WattWindowScenes15: Scene {
 
 @MainActor
 final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
+    var onLaunch: (() -> Void)?
     var onReopen: (() -> Void)?
     var onTerminate: (() -> Void)?
     private(set) var isTerminating = false
@@ -1043,6 +1053,9 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let launch = onLaunch
+        onLaunch = nil
+        launch?()
         let install = pendingFallbackInstall
         pendingFallbackInstall = nil
         if let install {
