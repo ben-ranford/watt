@@ -311,7 +311,7 @@ final class J17CoachMarkTests: XCTestCase {
         XCTAssertNotNil(deferred.onboarding.deferredSetupID)
     }
 
-    func testCoachMarkWaitsUntilTheStatusButtonHasAWindow() {
+    func testCoachMarkWaitsUntilTheStatusButtonHasAWindow() async {
         let storage = InMemoryStorage()
         let preferences = PreferencesStore(storage: storage)
         preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
@@ -320,22 +320,34 @@ final class J17CoachMarkTests: XCTestCase {
         let button = NSButton(frame: NSRect(x: 0, y: 0, width: 28, height: 22))
         let attempt = CoachMarkShowAttempt()
         defer { attempt.cancel() }
+        let retriedWithoutWindow = expectation(description: "retried while the button had no window")
+        let presented = expectation(description: "presented after the button reached a window")
+        var lookups = 0
         var shown: NSPopover?
         attempt.start(preferences: preferences, router: router,
-                      button: { button },
+                      button: {
+                          lookups += 1
+                          if lookups == 2 { retriedWithoutWindow.fulfill() }
+                          return button
+                      },
                       existing: { shown },
-                      assign: { shown = $0 })
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
+                      assign: { popover in
+                          shown = popover
+                          if popover?.isShown == true { presented.fulfill() }
+                      })
+        await fulfillment(of: [retriedWithoutWindow], timeout: 5)
         XCTAssertNil(shown)
         XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
 
         let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 120, height: 40),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = button
+        let host = NSView(frame: window.contentView?.bounds ?? .zero)
+        host.addSubview(button)
+        window.contentView = host
         defer { shown?.close(); window.close() }
         window.orderFrontRegardless()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.45))
+        await fulfillment(of: [presented], timeout: 5)
         XCTAssertEqual(shown?.isShown, true)
         XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
         XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
