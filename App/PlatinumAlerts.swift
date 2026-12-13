@@ -201,6 +201,7 @@ struct PlatinumAboutView: View {
 struct PlatinumWhatsNewView: View {
     var version: String
     var notes: String?
+    var strikeAnchor: FinishSetupStrikeAnchor
     var onClose: () -> Void
     @Environment(\.platinumTokens) private var tokens
 
@@ -222,6 +223,7 @@ struct PlatinumWhatsNewView: View {
                 Spacer()
                 PlatinumPushButton(title: WhatsNewView.closeTitle, prominent: true, action: onClose)
                     .accessibilityIdentifier("whatsNew.done")
+                    .finishSetupStrikeAnchor(strikeAnchor)
             }
         }
         .padding(16)
