@@ -277,6 +277,23 @@ final class ProductionUpdateInstallationDriver: UpdateInstallationDriver {
         try removeDirectory(parent: parent, name: receipt.id.uuidString, remaining: &remaining)
         guard fsync(parent) == 0 else { throw ServiceFailure.persistence }
     }
+    /// Deletes this receipt's staging directory even after the live app is the replacement.
+    /// Refuses only when the running bundle itself is inside that directory.
+    func purgeStagedFiles(receipt: OperationReceipt) throws {
+        let live = application.standardizedFileURL.path
+        let staging = directory(receipt).standardizedFileURL.path
+        guard live != staging, !live.hasPrefix(staging + "/") else { throw ServiceFailure.interruptedUpdate }
+        var info = stat()
+        if lstat(directory(receipt).path, &info) != 0 {
+            guard errno == ENOENT else { throw ServiceFailure.persistence }
+            return
+        }
+        let parent = try BoundedUSTAR.openDirectory(root)
+        defer { close(parent) }
+        var remaining = BoundedUSTAR.maximumEntries + 16
+        try removeDirectory(parent: parent, name: receipt.id.uuidString, remaining: &remaining)
+        guard fsync(parent) == 0 else { throw ServiceFailure.persistence }
+    }
     func stagingAbsent(receipt: OperationReceipt) throws -> Bool {
         if try storage.read(key: key(receipt)) != nil { _ = try record(receipt) }
         var info = stat()
