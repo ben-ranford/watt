@@ -34,7 +34,8 @@ let package = Package(
                 "Watt.xcodeproj",
                 "scripts"
             ],
-            sources: ["App", "DesignSystem", "Features", "Models", "Services"]
+            sources: ["App", "DesignSystem", "Features", "Models", "Services"],
+            resources: [.copy("Resources/ChargerConnectors")]
         ),
         .target(name: "WattHelperShared", path: "HelperShared"),
         .target(name: "WattMaintenanceShared", dependencies: ["WattHelperShared"], path: "MaintenanceShared"),

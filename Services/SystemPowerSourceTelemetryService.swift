@@ -15,6 +15,7 @@ struct SystemPowerSourceSnapshot {
     /// `IOPSCopyExternalPowerAdapterDetails()`. Flat dictionary, often Watts only.
     /// Nil when no adapter is attached or the call returns nothing.
     let externalAdapter: [String: Any]?
+    let chargerInputs: [SystemChargerInput]
     /// SMC `PSTR` in watts, when that read was usable. Nil leaves the fallback order intact.
     let systemTotalWatts: Double?
     /// SMC `PDTR` in watts. Used only when the Mac has no battery and `PSTR` is absent.
@@ -22,12 +23,14 @@ struct SystemPowerSourceSnapshot {
 
     init(descriptions: [[String: Any]], providingSource: String?, timestamp: Date,
          batteryProperties: [String: Any]? = nil, externalAdapter: [String: Any]? = nil,
-         systemTotalWatts: Double? = nil, dcInputWatts: Double? = nil) {
+         systemTotalWatts: Double? = nil, dcInputWatts: Double? = nil,
+         chargerInputs: [SystemChargerInput] = []) {
         self.descriptions = descriptions
         self.providingSource = providingSource
         self.timestamp = timestamp
         self.batteryProperties = batteryProperties
         self.externalAdapter = externalAdapter
+        self.chargerInputs = chargerInputs
         self.systemTotalWatts = systemTotalWatts
         self.dcInputWatts = dcInputWatts
     }
@@ -144,6 +147,14 @@ enum SystemDrawResolver {
     }
 }
 
+/// One device power source below a Mac port's Power In service.
+struct SystemChargerInput {
+    let portType: String?
+    let connectionActive: Bool
+    let hasPowerOption: Bool
+    var physicalPortID: UInt64? = nil
+}
+
 // Pure parser: public IOPS keys determine state and time remaining. IORegistry
 // telemetry supplies measured watts. Adapter identity comes from AdapterDetails
 // or the external adapter dictionary. Missing and odd values stay hidden.
@@ -153,6 +164,7 @@ enum SystemPowerSourceParser {
         let present = batteries.filter { boolean($0[kIOPSIsPresentKey]) == true }
         guard present.count <= 1 else { throw ServiceFailure.invalidData }
         let battery = present.first
+        let batterySource = battery?[kIOPSPowerSourceStateKey] as? String
         let knownAbsent = batteries.allSatisfy { boolean($0[kIOPSIsPresentKey]) == false }
             && snapshot.descriptions.allSatisfy { ($0[kIOPSTypeKey] as? String).map {
                 $0 == kIOPSInternalBatteryType || $0 == kIOPSUPSType
@@ -161,12 +173,11 @@ enum SystemPowerSourceParser {
         if let battery {
             let charging = boolean(battery[kIOPSIsChargingKey])
             let charged = boolean(battery[kIOPSIsChargedKey])
-            let source = battery[kIOPSPowerSourceStateKey] as? String
-            if charging == true && charged != true && source == kIOPSACPowerValue {
+            if charging == true && charged != true && batterySource == kIOPSACPowerValue {
                 state = .charging
-            } else if charging == false && source == kIOPSBatteryPowerValue && charged != true {
+            } else if charging == false && batterySource == kIOPSBatteryPowerValue && charged != true {
                 state = .discharging
-            } else if charging == false && charged == true && source == kIOPSACPowerValue {
+            } else if charging == false && charged == true && batterySource == kIOPSACPowerValue {
                 state = .full
             }
             // Not charging on AC is not proof of an intentional charging hold.
@@ -179,6 +190,9 @@ enum SystemPowerSourceParser {
         }
         let identity = adapterIdentity(batteryProperties: snapshot.batteryProperties,
                                        externalAdapter: snapshot.externalAdapter)
+        let onAC = snapshot.providingSource == kIOPSACPowerValue
+        let canIdentifyCharger = onAC && batterySource != kIOPSBatteryPowerValue
+        let serial = canIdentifyCharger ? serialEvidence(in: snapshot, displayedRating: identity.watts) : nil
         let minutes = reportedMinutes(battery, state: state)
         let adapterSubtitle = PowerSourceCopy.chargerSubtitle(ratedWatts: identity.watts, name: identity.name)
         // A desktop has no charger row, so the adapter name has to live in the summary.
@@ -200,7 +214,7 @@ enum SystemPowerSourceParser {
         let systemWatts = draw.watts
         let chargerWatts = watts(telemetry?["SystemPowerIn"])
         let hasSystemDraw = systemWatts != nil
-        let hasChargerInput = chargerWatts != nil && snapshot.providingSource == kIOPSACPowerValue
+        let hasChargerInput = chargerWatts != nil && onAC
         // Battery state and power telemetry are independent. Keep a valid
         // charger/system sample visible while the battery state is briefly
         // unknown (and expose system draw on battery-less Macs).
@@ -223,12 +237,15 @@ enum SystemPowerSourceParser {
             source: .system, chargerWatts: hasChargerInput ? chargerWatts : nil,
             systemWatts: systemWatts,
             adapterRatedWatts: identity.watts, adapterName: identity.name,
+            adapterSerial: serial?.serial,
+            chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil,
+            adapterSerialRatedWatts: serial?.ratedWatts,
             systemDrawOrigin: draw.origin)
         try reading.validate()
         return reading
     }
 
-    private static func boolean(_ value: Any?) -> Bool? {
+    fileprivate static func boolean(_ value: Any?) -> Bool? {
         guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
         return number.boolValue
     }
@@ -260,6 +277,95 @@ enum SystemPowerSourceParser {
         return (watts, name)
     }
 
+    private static func serialEvidence(in snapshot: SystemPowerSourceSnapshot,
+                                       displayedRating: Int?) -> (serial: String, ratedWatts: Int?)? {
+        let batteryDetails = measurement(snapshot.batteryProperties?["AdapterDetails"])
+        let selected: [String: Any]?
+        let other: [String: Any]?
+        if let publicDetails = snapshot.externalAdapter, hasSerialField(publicDetails) {
+            selected = publicDetails
+            other = batteryDetails
+        } else {
+            selected = batteryDetails
+            other = snapshot.externalAdapter
+        }
+        // Authorize display using one record. IOPS can publish a ratings-only
+        // record or temporarily disagree with the live battery record during a swap.
+        guard let selected, isAppleManufacturer(selected["Manufacturer"]),
+              let serial = serial(in: selected) else { return nil }
+        let selectedRating = ratedWatts(selected[kIOPSPowerAdapterWattsKey])
+        guard !conflicts(selectedRating, displayedRating) else { return nil }
+        if let other {
+            if let manufacturer = other["Manufacturer"], !isAppleManufacturer(manufacturer) { return nil }
+            if hasSerialField(other), Self.serial(in: other) != serial { return nil }
+            if conflicts(selectedRating, ratedWatts(other[kIOPSPowerAdapterWattsKey])) { return nil }
+            if conflicts(positiveInteger(selected[kIOPSPowerAdapterIDKey]), positiveInteger(other[kIOPSPowerAdapterIDKey])) {
+                return nil
+            }
+            for key in ["Name", "Description"] {
+                let first = (selected[key] as? String).flatMap(PowerSourceCopy.normalizedAdapterName)?.lowercased()
+                let second = (other[key] as? String).flatMap(PowerSourceCopy.normalizedAdapterName)?.lowercased()
+                if conflicts(first, second) { return nil }
+            }
+        }
+        return (serial, selectedRating)
+    }
+
+    private static func conflicts<T: Equatable>(_ first: T?, _ second: T?) -> Bool {
+        guard let first, let second else { return false }
+        return first != second
+    }
+
+    private static func hasSerialField(_ details: [String: Any]) -> Bool {
+        details["SerialString"] != nil || details[kIOPSPowerAdapterSerialNumberKey] != nil
+    }
+
+    private static func isAppleManufacturer(_ value: Any?) -> Bool {
+        switch (value as? String)?.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "apple", "apple inc.": true
+        default: false
+        }
+    }
+
+    private static func serial(in details: [String: Any]) -> String? {
+        if let value = details["SerialString"] {
+            let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-")
+            guard let value = value as? String, (1...64).contains(value.utf8.count),
+                  value.unicodeScalars.allSatisfy(allowed.contains),
+                  value.contains(where: { $0 != "0" && $0 != "-" }),
+                  !["unknown", "none", "unavailable"].contains(value.lowercased()) else { return nil }
+            return value
+        }
+        // IOPSKeys.h documents SerialNumber as the integer adapter serial.
+        // Use it only when the same record has no SerialString.
+        return positiveInteger(details[kIOPSPowerAdapterSerialNumberKey]).map { String($0) }
+    }
+
+    private static func positiveInteger(_ value: Any?) -> UInt64? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let value = UInt64(number.stringValue), value > 0 else { return nil }
+        return value
+    }
+
+    private static func chargerConnector(in inputs: [SystemChargerInput]) -> ChargerConnector? {
+        let winners = inputs.filter(\.hasPowerOption)
+        guard winners.count == 1, let input = winners.first,
+              input.connectionActive else { return nil }
+        // One physical port can publish several source entries. Only coalesce
+        // entries that identify the same port and agree about its connection.
+        if inputs.count > 1 {
+            guard let physicalPortID = input.physicalPortID,
+                  inputs.allSatisfy({
+                      $0.physicalPortID == physicalPortID && $0.portType == input.portType && $0.connectionActive
+                  }) else { return nil }
+        }
+        switch input.portType {
+        case "USB-C": return .usbC
+        case "MagSafe", "MagSafe 3": return .magSafe
+        default: return nil
+        }
+    }
+
     private static func ratedWatts(_ value: Any?) -> Int? {
         guard let watts = wholeNumber(value), (1...PowerSourceCopy.maximumRatedWatts).contains(watts) else { return nil }
         return watts
@@ -288,10 +394,7 @@ enum SystemPowerSourceParser {
 
     private static func wholeNumber(_ value: Any?) -> Int? {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-        let value = number.doubleValue
-        guard value.isFinite, value.rounded() == value,
-              value >= Double(Int.min), value <= Double(Int.max) else { return nil }
-        return Int(value)
+        return Int(exactly: number.doubleValue)
     }
 
     fileprivate static func bridgedDictionary(_ value: Any?) -> [String: Any]? {
@@ -409,15 +512,64 @@ final class SystemPowerSourceTelemetryService: TelemetryService {
             else { return nil }
             descriptions.append(description)
         }
+        let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
         let external = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue()
         let sensor = SMCSystemPowerReader.read()
         return SystemPowerSourceSnapshot(descriptions: descriptions,
-                                         providingSource: IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?,
+                                         providingSource: source,
                                          timestamp: timestamp,
                                          batteryProperties: Self.smartBatteryProperties(),
                                          externalAdapter: SystemPowerSourceParser.bridgedDictionary(external),
                                          systemTotalWatts: sensor.systemTotal,
-                                         dcInputWatts: sensor.dcInput)
+                                         dcInputWatts: sensor.dcInput,
+                                         chargerInputs: source == kIOPSACPowerValue ? chargerInputs() : [])
+    }
+
+    /// Source entries are often unregistered. Start with the registered Power
+    /// In services and inspect their immediate children in the IOService plane.
+    private static func chargerInputs() -> [SystemChargerInput] {
+        var inputs: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOPortFeaturePowerIn"), &inputs)
+                == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(inputs) }
+
+        var candidates: [SystemChargerInput] = []
+        while case let input = IOIteratorNext(inputs), input != 0 {
+            defer { IOObjectRelease(input) }
+            var children: io_iterator_t = 0
+            guard IORegistryEntryGetChildIterator(input, kIOServicePlane, &children) == KERN_SUCCESS
+            else { return [] }
+            defer { IOObjectRelease(children) }
+
+            while case let child = IOIteratorNext(children), child != 0 {
+                defer { IOObjectRelease(child) }
+                guard IOObjectConformsTo(child, "IOPortFeaturePowerSource") != 0 else { continue }
+                candidates.append(chargerInput(source: child, powerIn: input))
+            }
+            guard IOIteratorIsValid(children) != 0 else { return [] }
+        }
+        return IOIteratorIsValid(inputs) != 0 ? candidates : []
+    }
+
+    private static func chargerInput(source: io_registry_entry_t, powerIn: io_registry_entry_t) -> SystemChargerInput {
+        var port: io_registry_entry_t = 0
+        guard IORegistryEntryGetParentEntry(powerIn, kIOServicePlane, &port) == KERN_SUCCESS else {
+            return SystemChargerInput(portType: nil, connectionActive: false, hasPowerOption: false)
+        }
+        defer { IOObjectRelease(port) }
+        let type = property("PortTypeDescription", on: port) as? String
+        let active = SystemPowerSourceParser.boolean(property("ConnectionActive", on: port)) == true
+        let winningOption = property("WinningPowerSourceOption", on: source) as? NSDictionary
+        var registryID: UInt64 = 0
+        let physicalPortID = IORegistryEntryGetRegistryEntryID(port, &registryID) == KERN_SUCCESS
+            ? registryID : nil
+        return SystemChargerInput(portType: type, connectionActive: active,
+                                  hasPowerOption: (winningOption?.count ?? 0) > 0,
+                                  physicalPortID: physicalPortID)
+    }
+
+    private static func property(_ key: String, on entry: io_registry_entry_t) -> CFTypeRef? {
+        IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
     }
 
     private static func smartBatteryProperties() -> [String: Any]? {
@@ -433,9 +585,7 @@ final class SystemPowerSourceTelemetryService: TelemetryService {
         var properties: [String: Any] = [:]
         for key in ["PowerTelemetryData", "AdapterDetails", "AppleRawAdapterDetails",
                     "Voltage", "InstantAmperage", "Amperage"] {
-            guard let value = IORegistryEntryCreateCFProperty(
-                service, key as CFString, kCFAllocatorDefault, 0
-            )?.takeRetainedValue() else { continue }
+            guard let value = property(key, on: service) else { continue }
             properties[key] = value
         }
         return properties.isEmpty ? nil : properties
