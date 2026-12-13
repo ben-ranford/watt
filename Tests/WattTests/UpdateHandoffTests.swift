@@ -724,18 +724,19 @@ final class LaunchHelperUpdateTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
         let plan = try XCTUnwrap(app.range(of: "LaunchHelperPolicy.plan(for: launchFacts)"))
+        let install = try XCTUnwrap(app.range(of: "await LaunchHelperUpdate.install"))
         let open = try XCTUnwrap(app.range(of: "ManagedCopyPolicy.openManagedCopy"))
-        let only = try XCTUnwrap(app.range(of: "SingleInstanceClaim.becomeOnlyInstance"))
-        XCTAssertLessThan(plan.lowerBound, open.lowerBound)
-        XCTAssertLessThan(open.lowerBound, only.lowerBound)
+        let claim = try XCTUnwrap(app.range(of: "await WattIntentSession.finishLaunchClaim()"))
+        XCTAssertLessThan(plan.lowerBound, install.lowerBound)
+        XCTAssertLessThan(install.lowerBound, open.lowerBound)
+        XCTAssertLessThan(open.lowerBound, claim.lowerBound)
         XCTAssertEqual(app.components(separatedBy: "LaunchHelperUpdate.install").count, 2,
                        "launch installs the helper once")
-        XCTAssertFalse(app[plan.lowerBound..<only.upperBound].contains("while "))
+        XCTAssertFalse(app[plan.lowerBound..<claim.upperBound].contains("while "))
         XCTAssertEqual(app.components(separatedBy: "ProductionHelperComposition.configured()").count, 2)
         XCTAssertEqual(app.components(separatedBy: "noteOlderHelperUpdateSucceeded()").count, 3,
                        "a finished update clears the needs-update state on both stay and handover")
         let noted = try XCTUnwrap(app.range(of: "noteOlderHelperNeedsUpdate()"))
-        let install = try XCTUnwrap(app.range(of: "LaunchHelperUpdate.install"))
         XCTAssertLessThan(noted.lowerBound, install.lowerBound)
     }
 }
