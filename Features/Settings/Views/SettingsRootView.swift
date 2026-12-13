@@ -630,35 +630,37 @@ struct SettingsHelperRows: View {
                     .wattTextMotion(displayed: setup.statusTitle, number: nil, enabled: motionEnabled)
             } label: {
                 Text(Self.statusTitle)
-                Text(setup.statusSubtitle)
-                    .wattTextMotion(displayed: setup.statusSubtitle, number: nil, enabled: motionEnabled)
+                if !setup.isRemoving {
+                    Text(setup.statusSubtitle)
+                        .wattTextMotion(displayed: setup.statusSubtitle, number: nil, enabled: motionEnabled)
+                }
             }
             LabeledContent {
-                if setup.state == .requiresApproval {
+                if setup.state == .requiresApproval && !setup.isRemoving {
                     Button(Self.openSettings) { router.openApprovalSettings() }
                         .buttonStyle(.borderedProminent)
                         .disabled(removing)
                         .accessibilityIdentifier("settings.helper.openSettings")
                         .wattFade(.state, when: setup.state, enabled: motionEnabled)
                 }
-                if setup.canRepairHelper {
+                if setup.canRepairHelper && !setup.isRemoving {
                     Button("Repair Helper…") { Task { await setup.repairHelper() } }
                         .disabled(removing || setup.isLoading)
                         .accessibilityIdentifier("settings.helper.repair")
                         .wattFade(.state, when: setup.canRepairHelper, enabled: motionEnabled)
                 }
-                if setup.canInstallHelper {
+                if setup.canInstallHelper && !setup.isRemoving {
                     Button(setup.helperInstallButtonTitle) { Task { await setup.installFromInterface(preferences: preferences) } }
                         .disabled(removing || setup.isInstalling)
                         .wattControlLabel(setup.helperInstallButtonTitle)
                         .accessibilityIdentifier("settings.helper.install")
                         .wattFade(.state, when: setup.helperInstallButtonTitle, enabled: motionEnabled)
-                } else if setup.canRemoveHelper {
+                } else if setup.canRemoveHelper || setup.isRemoving {
                     Button("Remove…", action: remove)
                         .buttonStyle(.bordered)
-                        .disabled(removing || setup.isLoading)
+                        .disabled(removing || setup.isLoading || setup.isRemoving)
                         .accessibilityIdentifier("settings.helper.remove")
-                        .wattFade(.state, when: setup.canRemoveHelper, enabled: motionEnabled)
+                        .wattFade(.state, when: setup.canRemoveHelper || setup.isRemoving, enabled: motionEnabled)
                 } else if !setup.helperServiceAvailable {
                     Text(setup.actionTitle)
                         .foregroundStyle(.secondary)
@@ -713,11 +715,11 @@ struct SettingsHelperRows: View {
                 Text(Self.reconnectNote).font(.footnote).foregroundStyle(.secondary)
                     .accessibilityIdentifier("settings.helper.reconnected")
                     .wattFade(.reveal, when: setup.reconnectedFromLastInstall, enabled: motionEnabled)
-            } else if setup.canInstallHelper {
+            } else if setup.canInstallHelper && !setup.isRemoving {
                 Text(HelperPurpose.explanation)
                     .accessibilityIdentifier("settings.helper.purpose")
             } else if setup.helperServiceAvailable && !setup.wasRemoved && !setup.helperOn
-                        && setup.state != .requiresApproval {
+                        && setup.state != .requiresApproval && !setup.isRemoving {
                 Text(Self.approvalNote)
                     .wattFade(.reveal, when: setup.state, enabled: motionEnabled)
             }
@@ -773,6 +775,17 @@ final class SettingsHelperSetup: ObservableObject {
     }
     /// Set only after the removal adapter has verified absence, never by a registration reply.
     @Published private(set) var wasRemoved = false
+    @Published private(set) var isRemoving = false
+
+    func beginRemoval() -> Bool {
+        guard !isRemoving else { return false }
+        isRemoving = true
+        return true
+    }
+
+    func endRemoval() {
+        isRemoving = false
+    }
     @Published private(set) var helperSwitchedOff = false
     @Published private(set) var reconnectedFromLastInstall = false
     func acceptVerifiedReconnect() {
@@ -942,6 +955,8 @@ final class SettingsHelperSetup: ObservableObject {
             return
         }
         ipcResponding = responding
+        // Removal deliberately drops IPC before asking macOS for authorization.
+        if isRemoving && !responding { return }
         // A working helper does not consult the "can't use it" disk check.
         // That check is for the off state, and it has to move while Watt is open.
         if !responding || !helperServiceAvailable { installPresence = displayedPresence(presenceProbe()) }
@@ -1087,6 +1102,7 @@ final class SettingsHelperSetup: ObservableObject {
     /// Sticky loss from an earlier session. A helper that is answering again is not off.
     var componentsHeldOff: Bool { helperSwitchedOff && !helperResponding }
     var statusTitle: String {
+        if isRemoving { return "Removing…" }
         guard helperServiceAvailable else {
             return unavailableReason == .installationRequired ? installPresence.statusTitle : "Unavailable"
         }
@@ -1113,7 +1129,7 @@ final class SettingsHelperSetup: ObservableObject {
         lifecycleObservation = nil
         guard let lifecycle = service as? HelperLifecycleAdapter else { return }
         lifecycleObservation = lifecycle.$state.sink { [weak self] updated in
-            guard let self, self.state == .connected, updated != .connected else { return }
+            guard let self, !self.isRemoving, self.state == .connected, updated != .connected else { return }
             // Adapter publishes on its MainActor, including disconnect/IPC failure/revocation.
             self.attempt = UUID()
             self.helperSwitchedOff = true // Loss stays visible even if withdrawing intent cannot persist.
@@ -1126,7 +1142,7 @@ final class SettingsHelperSetup: ObservableObject {
     // Refresh never registers or grants approval. Only a still-active Settings token may opt in.
     // HelperService has no event contract; query-only injected services refresh on appearance/activation.
     func refreshStatus(preferences: PreferencesStore? = nil) async {
-        guard !isLoading else { return }
+        guard !isLoading, !isRemoving else { return }
         if let preferences { activePreferences = preferences }
         let current = UUID(); attempt = current
         guard let service else {
@@ -1202,6 +1218,7 @@ final class SettingsHelperSetup: ObservableObject {
         }
     }
     var message: String? {
+        if isRemoving { return nil }
         if let installResult { return installResult }
         switch state {
         case .notDetermined: return nil
