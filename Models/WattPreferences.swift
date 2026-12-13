@@ -65,7 +65,7 @@ enum RemovalOutcome: Equatable, Sendable {
     case adminRequired(OperationReceipt), handoffAccepted(OperationReceipt)
 }
 enum NotificationAuthorization: String, Sendable { case notDetermined, denied, authorized }
-enum OnboardingCheckpoint: String, Codable, Sendable { case welcome, picker, helperOffer, approval, preview, allSet, coachMark, livePanel, welcomeClosed, runningDefaults }
+enum OnboardingCheckpoint: String, Codable, CaseIterable, Sendable { case welcome, picker, helperOffer, approval, preview, allSet, coachMark, livePanel, welcomeClosed, runningDefaults }
 struct OnboardingState: Equatable, Codable, Sendable {
     var checkpoint: OnboardingCheckpoint = .welcome
     var completed = false
