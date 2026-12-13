@@ -346,6 +346,24 @@ final class UpdateHandoffTests: XCTestCase {
         XCTAssertEqual(routes, [.update])
     }
 
+    func testIntentLaunchDoesNotStopOrReplaceTheRunningInstance() {
+        let registry = FakeInstances()
+        registry.currentVersion = 1_002_000
+        registry.versions = [20: 1_001_000, 21: 1_002_000]
+        registry.instances = [20, 21].map { AppInstance(processIdentifier: $0, bundleIdentifier: "io.github.ben-ranford.watt") }
+        let outcome = SingleInstanceClaim.becomeOnlyInstance(bundleIdentifier: "io.github.ben-ranford.watt",
+                                                             currentProcessIdentifier: 99, registry: registry,
+                                                             intentLaunch: true)
+        XCTAssertTrue(outcome.deferredForIntent)
+        XCTAssertTrue(outcome.stopped.isEmpty)
+        XCTAssertNil(outcome.activated)
+        XCTAssertFalse(outcome.terminatedSelf)
+        XCTAssertTrue(registry.requested.isEmpty)
+        XCTAssertTrue(registry.forced.isEmpty)
+        XCTAssertTrue(registry.activated.isEmpty)
+        XCTAssertFalse(registry.terminatedSelf)
+    }
+
     func testSingleInstanceDoesNothingWhenThisProcessIsAlone() {
         let registry = FakeInstances()
         registry.instances = [AppInstance(processIdentifier: 4, bundleIdentifier: "io.github.ben-ranford.watt")]
@@ -710,18 +728,19 @@ final class LaunchHelperUpdateTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
         let plan = try XCTUnwrap(app.range(of: "LaunchHelperPolicy.plan(for: launchFacts)"))
+        let install = try XCTUnwrap(app.range(of: "await LaunchHelperUpdate.install"))
         let open = try XCTUnwrap(app.range(of: "ManagedCopyPolicy.openManagedCopy"))
-        let only = try XCTUnwrap(app.range(of: "SingleInstanceClaim.becomeOnlyInstance"))
-        XCTAssertLessThan(plan.lowerBound, open.lowerBound)
-        XCTAssertLessThan(open.lowerBound, only.lowerBound)
+        let claim = try XCTUnwrap(app.range(of: "await WattIntentSession.finishLaunchClaim()"))
+        XCTAssertLessThan(plan.lowerBound, install.lowerBound)
+        XCTAssertLessThan(install.lowerBound, open.lowerBound)
+        XCTAssertLessThan(open.lowerBound, claim.lowerBound)
         XCTAssertEqual(app.components(separatedBy: "LaunchHelperUpdate.install").count, 2,
                        "launch installs the helper once")
-        XCTAssertFalse(app[plan.lowerBound..<only.upperBound].contains("while "))
+        XCTAssertFalse(app[plan.lowerBound..<claim.upperBound].contains("while "))
         XCTAssertEqual(app.components(separatedBy: "ProductionHelperComposition.configured()").count, 2)
         XCTAssertEqual(app.components(separatedBy: "noteOlderHelperUpdateSucceeded()").count, 3,
                        "a finished update clears the needs-update state on both stay and handover")
         let noted = try XCTUnwrap(app.range(of: "noteOlderHelperNeedsUpdate()"))
-        let install = try XCTUnwrap(app.range(of: "LaunchHelperUpdate.install"))
         XCTAssertLessThan(noted.lowerBound, install.lowerBound)
     }
 }

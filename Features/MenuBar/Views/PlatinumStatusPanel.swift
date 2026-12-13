@@ -377,7 +377,7 @@ final class PlatinumStatusPanelWindow: NSPanel {
                height: size.height)
     }
 
-    static func orderFront(content: NSViewController, anchoredTo anchor: NSView) -> PlatinumStatusPanelWindow {
+    static func orderFront(content: NSViewController, anchoredTo anchor: NSView?) -> PlatinumStatusPanelWindow {
         let panel = PlatinumStatusPanelWindow(
             contentRect: NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 200),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -402,7 +402,11 @@ final class PlatinumStatusPanelWindow: NSPanel {
             panel.setContentSize(size)
         }
         panel.anchor = anchor
-        panel.place(under: anchor)
+        if let anchor {
+            panel.place(under: anchor)
+        } else {
+            panel.center()
+        }
         panel.orderFrontRegardless()
         panel.makeKey()
         panel.armDismissal()

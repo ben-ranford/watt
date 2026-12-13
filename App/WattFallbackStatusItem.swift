@@ -11,13 +11,14 @@ import WattHelperShared
 /// the automatic Item-0 entry as hidden. This type uses the native status button
 /// and NSPopover; no custom menu-bar chrome or pixel drawing is introduced.
 @MainActor
-final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
+final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private let router: AppRouter
     private let powerStore: PowerReadingStore
     private let preferences: PreferencesStore
     private let owner = StatusItemOwner<NSStatusItem>()
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
+    private var statusPanelWindow: NSPanel?
     private var platinumPanel: PlatinumStatusPanelWindow?
     private var platinumCoachMark: PlatinumCoachMarkPanel?
     private var coachMark: NSPopover?
@@ -42,6 +43,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     }
 
     func install() {
+        guard WattIntentSession.role != .satellite else {
+            WattIntentLog.notice("status item skipped for the intent satellite pid=\(getpid())")
+            return
+        }
         guard item == nil else { return }
         // Clear stale automatic visibility before the status item exists.
         // AppKit assigns Item-0 at creation and would restore a hidden entry
@@ -55,12 +60,13 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         NSApp.setActivationPolicy(.accessory)
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         owner.claim(statusItem, decision: decision)
-        guard let button = item?.button else { return }
-        button.target = self
-        button.action = #selector(handleStatusClick)
-        button.sendAction(on: [.leftMouseUp])
-        button.font = MenuBarStatusFont.menuBar()
-        updateButton()
+        if let button = item?.button {
+            button.target = self
+            button.action = #selector(handleStatusClick)
+            button.sendAction(on: [.leftMouseUp])
+            button.font = MenuBarStatusFont.menuBar()
+            updateButton()
+        }
 
         // MenuBarExtra is not built on a production launch, so this item owns
         // sampling. Leaving the sampler only on the SwiftUI label would keep
@@ -116,7 +122,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         router.present = { [weak self] destination in
             if destination != .coachMark { self?.closeCoachMark() }
             switch destination {
-            case .statusPanel: self?.togglePanel()
+            case .statusPanel: _ = self?.showPanel()
             case .coachMark: self?.presentCoachMark()
             case .settings:
                 guard let self else { return }
@@ -161,6 +167,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                     .environmentObject(self.router))
             }
         }
+        WattIntentSession.statusPanelPresenter = { [weak self] in self?.showPanel() ?? false }
+        WattIntentSession.notePresenterReady()
 
         powerStore.objectWillChange
             .receive(on: RunLoop.main)
@@ -207,7 +215,6 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { [weak self] in
                     self?.closePanel()
-                    self?.closePlatinumPanel()
                 }
             }
             .store(in: &observations)
@@ -248,14 +255,11 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         powerStateObserver = nil
         if let contextMenuMonitor { NSEvent.removeMonitor(contextMenuMonitor) }
         contextMenuMonitor = nil
-        panel?.close()
-        panel = nil
+        closePanel()
+        WattIntentSession.statusPanelPresenter = nil
         closeCoachMark()
         fallbackWindow?.close()
         fallbackWindow = nil
-        closePlatinumPanel()
-        platinumCoachMark?.dismissWithoutAction()
-        platinumCoachMark = nil
         if let item { NSStatusBar.system.removeStatusItem(item) }
         owner.release()
     }
@@ -290,34 +294,124 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     }
 
     private func togglePanel() {
-        guard let button = item?.button else { return }
         closeCoachMark()
+        if panel?.isShown == true || statusPanelWindow?.isVisible == true || platinumPanel?.isVisible == true {
+            closePanel()
+            return
+        }
+        guard let button = item?.button else { return }
         if preferences.theme == .platinum {
-            togglePlatinumPanel(button)
+            _ = showPlatinumPanel(anchoredTo: button)
             return
         }
-        if let panel, panel.isShown {
-            panel.performClose(nil)
-            router.statusPanelPresented = false
-            powerStore.refreshComponentSamplingNeed()
-            return
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate(ignoringOtherApps: true)
+        _ = showPopover(anchoredTo: button)
+    }
+
+    /// Programmatic requests can arrive while the status item has no real
+    /// menu-bar slot. A native panel remains usable when AppKit declines the
+    /// popover. Repeated requests bring the current panel forward.
+    func showPanel() -> Bool {
+        closeCoachMark()
+        let button = onScreenStatusButton()
+        if preferences.theme == .platinum {
+            if panel != nil || statusPanelWindow != nil { closePanel() }
+            return showPlatinumPanel(anchoredTo: button)
         }
-        let popover = panel ?? NSPopover()
-        popover.behavior = .transient
-        popover.animates = false
-        popover.delegate = self
-        let host = NSHostingController(rootView:
+        if platinumPanel != nil { closePanel() }
+        if let panel, panel.isShown, let window = panel.contentViewController?.view.window,
+           isOnScreen(window) { return true }
+        if let window = statusPanelWindow, window.isVisible {
+            if !isOnScreen(window) { window.center() }
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+            return isOnScreen(window)
+        }
+        if let button, showPopover(anchoredTo: button, requireOnScreen: true) { return true }
+        panel?.close()
+        panel?.contentViewController = nil
+        panel = nil
+        return showPanelWindow()
+    }
+
+    private func onScreenStatusButton() -> NSStatusBarButton? {
+        guard let button = item?.button, let window = button.window else { return nil }
+        let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return !frame.isEmpty && NSScreen.screens.contains(where: { $0.frame.contains(frame) }) ? button : nil
+    }
+
+    private func makePanelContent() -> NSViewController {
+        NSHostingController(rootView:
             MenuBarRootView()
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences))
+    }
+
+    private func showPopover(anchoredTo button: NSStatusBarButton, requireOnScreen: Bool = false) -> Bool {
+        let popover = panel ?? NSPopover()
+        popover.behavior = .transient
+        popover.animates = false
+        popover.delegate = self
+        let host = makePanelContent()
         popover.contentViewController = host
         StatusPanelAnchor.register(popover)
         panel = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        let onScreen = host.view.window.map(isOnScreen) ?? false
+        guard popover.isShown, !requireOnScreen || onScreen else {
+            popover.close()
+            popover.contentViewController = nil
+            panel = nil
+            return false
+        }
         host.view.layoutSubtreeIfNeeded()
         StatusPanelMetrics.fit(host.view)
         router.statusPanelPresented = true
+        powerStore.refreshComponentSamplingNeed()
+        WattIntentLog.notice("status panel shown=true surface=popover pid=\(getpid())")
+        return true
+    }
+
+    private func showPanelWindow() -> Bool {
+        guard let screen = NSScreen.main else { return false }
+        let host = makePanelContent()
+        let size = StatusPanelMetrics.contentSize(fitting: host.view.fittingSize,
+                                                  visibleHeight: screen.visibleFrame.height - 48)
+        let window = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                             styleMask: [.titled, .closable, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.title = "Watt? Status Panel"
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.hidesOnDeactivate = false
+        window.isFloatingPanel = true
+        window.contentViewController = host
+        window.delegate = self
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        guard isOnScreen(window) else {
+            window.close()
+            WattIntentLog.notice("status panel shown=false surface=window pid=\(getpid())")
+            return false
+        }
+        statusPanelWindow = window
+        router.statusPanelPresented = true
+        powerStore.refreshComponentSamplingNeed()
+        WattIntentLog.notice("status panel shown=true surface=window pid=\(getpid())")
+        return true
+    }
+
+    private func isOnScreen(_ window: NSWindow) -> Bool {
+        window.isVisible && NSScreen.screens.contains { $0.visibleFrame.intersects(window.frame) }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard notification.object as? NSWindow === statusPanelWindow else { return }
+        statusPanelWindow = nil
+        router.statusPanelPresented = false
         powerStore.refreshComponentSamplingNeed()
     }
 
@@ -440,23 +534,29 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private func closePanel() {
         panel?.performClose(nil)
         panel = nil
-        closePlatinumPanel()
+        statusPanelWindow?.close()
+        statusPanelWindow = nil
+        platinumPanel?.dismiss()
+        platinumPanel = nil
         router.statusPanelPresented = false
+        powerStore.refreshComponentSamplingNeed()
     }
 
-    private func togglePlatinumPanel(_ button: NSStatusBarButton) {
+    private func showPlatinumPanel(anchoredTo button: NSStatusBarButton?) -> Bool {
         if let platinumPanel {
-            let wasVisible = platinumPanel.isVisible
-            closePlatinumPanel()
-            if wasVisible { return }
+            if isOnScreen(platinumPanel) {
+                platinumPanel.orderFrontRegardless()
+                platinumPanel.makeKey()
+                return isOnScreen(platinumPanel)
+            }
+            platinumPanel.dismiss()
         }
-        let host = NSHostingController(rootView:
-            MenuBarRootView()
-                .environmentObject(router)
-                .environmentObject(powerStore)
-                .environmentObject(preferences)
-                .wattThemeEnvironment(preferences))
-        let panel = PlatinumStatusPanelWindow.orderFront(content: host, anchoredTo: button)
+        guard NSScreen.main != nil else { return false }
+        let panel = PlatinumStatusPanelWindow.orderFront(content: makePanelContent(), anchoredTo: button)
+        guard isOnScreen(panel) else {
+            panel.dismiss()
+            return false
+        }
         panel.onDismiss = { [weak self] in
             guard let self else { return }
             self.platinumPanel = nil
@@ -468,15 +568,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         platinumPanel = panel
         router.statusPanelPresented = true
         powerStore.refreshComponentSamplingNeed()
-    }
-
-    private func closePlatinumPanel() {
-        platinumPanel?.dismiss()
-        platinumPanel = nil
-        if panel == nil {
-            router.statusPanelPresented = false
-            powerStore.refreshComponentSamplingNeed()
-        }
+        WattIntentLog.notice("status panel shown=true surface=platinum pid=\(getpid())")
+        return true
     }
 
     private func platinumStatusImage(_ label: MenuBarStatusLabel) -> NSImage {
