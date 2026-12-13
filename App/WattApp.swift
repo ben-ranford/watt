@@ -496,6 +496,7 @@ struct WattApp: App {
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
+        appPowerStore.setSmoothReadings { appPreferences.smoothReadings }
         // The delegate adaptor is applied after this function returns, once the
         // app's stored properties exist. Reopen routing stays on the AppKit
         // item and on the SwiftUI scene bridge used by harnesses.
