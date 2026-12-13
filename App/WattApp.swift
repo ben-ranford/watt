@@ -525,6 +525,7 @@ struct WattApp: App {
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
         appPowerStore.setSmoothReadings { appPreferences.smoothReadings }
+        WattIntentSession.install(router: appRouter, readings: appPowerStore, preferences: appPreferences)
         // The delegate adaptor is applied after this function returns, once the
         // app's stored properties exist. Reopen routing stays on the AppKit
         // item and on the SwiftUI scene bridge used by harnesses.
@@ -533,24 +534,32 @@ struct WattApp: App {
             applicationDelegate.onReopen = { [weak appRouter] in
                 appRouter?.reopen(preferences: appPreferences)
             }
-            if !Self.isHarnessLaunch, !protectedFolder, bundleURL.pathExtension == "app",
-               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-                applicationDelegate.onLaunch = { [weak appRouter = appRouter] in
-                    let driver = NativeLoginRegistrationDriver(service: .mainApp)
-                    appRouter?.configureLoginItem(service: SystemLoginItemService(driver: driver),
-                                                  preferences: appPreferences)
-                }
-            }
             // This is the only production status item. A harness launch does
             // not install it, because that launch builds MenuBarExtra instead.
             if !Self.isHarnessLaunch,
                MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
-                applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
-                                                                powerStore: appPowerStore,
-                                                                preferences: appPreferences)
+                // Only the keeper configures login registration and starts the menu bar.
+                WattIntentSession.onBecameKeeper = { [weak applicationDelegate] in
+                    applicationDelegate?.scheduleFallbackStatusItem(router: appRouter,
+                                                                     powerStore: appPowerStore,
+                                                                     preferences: appPreferences) {
+                        guard !protectedFolder, bundleURL.pathExtension == "app",
+                              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+                        let driver = NativeLoginRegistrationDriver(service: .mainApp)
+                        appRouter.configureLoginItem(service: SystemLoginItemService(driver: driver),
+                                                     preferences: appPreferences)
+                    }
+                }
             }
         }
         if !Self.isHarnessLaunch {
+            // A menu-bar process stays up after a shortcut ends. Automatic
+            // termination would quit it once the system decides it is idle.
+            ProcessInfo.processInfo.disableAutomaticTermination("Watt menu bar")
+            ProcessInfo.processInfo.disableSuddenTermination()
+            // Announce this process before the single-instance claim. LinkDaemon
+            // delivers perform() only after the running app has registered.
+            WattIntentSession.connectToShortcuts()
             let notificationBridge = SystemNotificationBridge(driver: NativeNotificationDriver(center: .current()))
             appRouter.notificationBridge = notificationBridge
             appRouter.powerNotificationEffects = PowerNotificationEffects(bridge: notificationBridge, preferences: appPreferences)
@@ -579,7 +588,7 @@ struct WattApp: App {
                     appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
                         failure, presence: HelperInstallPresence.current(), connectedAfterUpdate: true)
                 }
-                if !protectedFolder {
+                if !protectedFolder, !WattIntentSession.intentLaunchForClaim() {
                     let continuation = await LaunchHelperStartup.continuation(
                         plan: launchPlan,
                         update: {
@@ -615,7 +624,8 @@ struct WattApp: App {
                         }
                     }
                 }
-                SingleInstanceClaim.becomeOnlyInstance(managedBundle: managedPlacement == .managed ? bundleURL : nil)
+                WattIntentSession.managedBundle = managedPlacement == .managed ? bundleURL : nil
+                await WattIntentSession.finishLaunchClaim()
             }
         }
         return WattLaunchModels(router: appRouter, powerStore: appPowerStore, preferences: appPreferences, finish: finish)
@@ -976,7 +986,6 @@ private struct WattWindowScenes15: Scene {
 
 @MainActor
 final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
-    var onLaunch: (() -> Void)?
     var onReopen: (() -> Void)?
     var onTerminate: (() -> Void)?
     private(set) var isTerminating = false
@@ -997,8 +1006,8 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        UpdateHandoffQuit.reply(handoffRequiresQuit: Self.handoffRequiresQuit,
-                                confirmationAllowsQuit: !Self.handoffRequiresQuit)
+        if Self.handoffRequiresQuit { return .terminateNow }
+        return WattIntentSession.quitReply()
     }
     private var fallbackStatusItem: WattFallbackStatusItem?
     private var pendingFallbackInstall: (() -> Void)?
@@ -1020,11 +1029,15 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func scheduleFallbackStatusItem(router: AppRouter, powerStore: PowerReadingStore,
-                                    preferences: PreferencesStore) {
+                                    preferences: PreferencesStore,
+                                    configureLoginItem: @escaping @MainActor () -> Void) {
         pendingFallbackInstall = { [weak self] in
-            self?.installFallbackStatusItem(router: router, powerStore: powerStore,
-                                            preferences: preferences)
+            guard let self else { return }
+            configureLoginItem()
+            self.installFallbackStatusItem(router: router, powerStore: powerStore,
+                                           preferences: preferences)
         }
+        armFallbackInstall()
     }
 
     @MainActor
@@ -1066,6 +1079,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         cleanup?()
         fallbackStatusItem?.uninstall()
         fallbackStatusItem = nil
+        WattIntentBridge.stop()
         if let backgroundInstallSurfaceWatch {
             NotificationCenter.default.removeObserver(backgroundInstallSurfaceWatch)
             self.backgroundInstallSurfaceWatch = nil
@@ -1078,10 +1092,20 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     private let capture = NativeCaptureDelegate()
     #endif
 
+    private var didFinishLaunching = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let launch = onLaunch
-        onLaunch = nil
-        launch?()
+        didFinishLaunching = true
+        armFallbackInstall()
+        #if DEBUG
+        capture.applicationDidFinishLaunching(notification)
+        #endif
+    }
+
+    /// The status item waits until this process is the one that keeps the menu
+    /// bar. An intent satellite never schedules it, so it never starts a sampler.
+    private func armFallbackInstall() {
+        guard didFinishLaunching, pendingFallbackInstall != nil else { return }
         let install = pendingFallbackInstall
         pendingFallbackInstall = nil
         if let install {
@@ -1113,14 +1137,16 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
                     })
             }
         }
-        #if DEBUG
-        capture.applicationDidFinishLaunching(notification)
-        #endif
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard !isTerminating else { return false }
-        onReopen?()
+        // Finder and the Dock still open Settings. A Shortcuts action also
+        // delivers this reopen to an accessory app; that one must not.
+        WattIntentSession.handleReopen { [weak self] in
+            guard let self, !self.isTerminating else { return }
+            self.onReopen?()
+        }
         return false
     }
 

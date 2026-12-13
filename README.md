@@ -71,6 +71,10 @@ Charging feeling slow? [Here's how to tell why](https://ben-ranford.github.io/wa
 
 No. Watt just shows the numbers. If you want to cap your charge, use AlDente or the Charge Limit option in Battery settings.
 
+### Can I use it from Shortcuts?
+
+Yes. Shortcuts can read the current sample, open the panel or Settings, and change the menu-bar display. The manual check is [docs/shortcuts.md](docs/shortcuts.md).
+
 ### Why does it ask for a helper?
 
 Watt uses the optional helper for component power estimates and to change Low Power Mode. Setup asks for your password once and macOS may ask you to allow the helper in Login Items. You can skip setup or remove the helper in Settings.
