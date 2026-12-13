@@ -7,13 +7,16 @@ struct MenuBarStatusLabel: View {
     @ObservedObject var preferences: PreferencesStore
 
     var helperSwitchedOff = false
+    /// Set when the helper is answering even if the saved Components preference is still off.
+    var helperResponding = false
+    private var componentReadingsOn: Bool { preferences.componentReadings || helperResponding }
     private var effectiveMode: WattDisplayMode { helperSwitchedOff ? .delta : preferences.displayMode }
 
     var text: String? {
         switch effectiveMode {
         case .iconOnly: return nil
         case .components:
-            guard preferences.componentReadings, reading.hasCurrentSample,
+            guard componentReadingsOn, reading.hasCurrentSample,
                   reading.capabilities.components == .available,
                   (try? reading.validate()) != nil else { return "—" }
             let values = preferences.selectedComponents.map { id in

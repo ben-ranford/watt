@@ -4,7 +4,7 @@ import XCTest
 import WattHelperShared
 
 private final class EchoHelper: NSObject, WattHelperXPC {
-    func exchange(_ data: Data, withReply reply: @escaping (Data) -> Void) {
+    func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
         guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
         let result = HelperReply(request: request, build: "fixture", daemonInstance: UUID(), status: .ready)
         reply((try? HelperWire.encode(result)) ?? Data())
@@ -23,7 +23,13 @@ private final class EchoListenerDelegate: NSObject, NSXPCListenerDelegate {
 private final class XPCReplyBox: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Data?
-    func save(_ data: Data) { lock.withLock { stored = data } }
+    private let expectation: XCTestExpectation?
+    init(expectation: XCTestExpectation? = nil) { self.expectation = expectation }
+    func save(_ data: Data) {
+        lock.withLock { stored = data }
+        fulfill()
+    }
+    func fulfill() { expectation?.fulfill() }
     var data: Data? { lock.withLock { stored } }
 }
 
@@ -40,9 +46,11 @@ final class HelperXPCTests: XCTestCase {
         defer { connection.invalidate(); listener.invalidate() }
         let request = HelperRequest(command: .ping, generation: UUID())
         let received = expectation(description: "XPC reply")
-        let box = XPCReplyBox()
-        let proxy = try XCTUnwrap(connection.remoteObjectProxyWithErrorHandler { _ in received.fulfill() } as? WattHelperXPC)
-        proxy.exchange(try HelperWire.encode(request)) { response in box.save(response); received.fulfill() }
+        let box = XPCReplyBox(expectation: received)
+        let onError: @Sendable (Error) -> Void = { _ in box.fulfill() }
+        let proxy = try XCTUnwrap(connection.remoteObjectProxyWithErrorHandler(onError) as? WattHelperXPC)
+        let onReply: @Sendable (Data) -> Void = { response in box.save(response) }
+        proxy.exchange(try HelperWire.encode(request), withReply: onReply)
         wait(for: [received], timeout: 3)
         let response = try HelperWire.decodeReply(XCTUnwrap(box.data), for: request)
         XCTAssertEqual(response.status, .ready)

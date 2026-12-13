@@ -218,6 +218,32 @@ final class UpdateRolloutTests: XCTestCase {
         adapter.rolloutNow = { Date(timeIntervalSince1970: now) }
         return RolloutRig(adapter: adapter, source: source, storage: storage, trust: trust)
     }
+
+    @MainActor
+    func testRolloutValidationAndStoredBucketFailClosed() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var critical = sampleRollout()
+        critical.critical = true
+        critical.paused = true
+        XCTAssertEqual(critical.share(at: now), 100)
+        XCTAssertFalse(UpdateRolloutGate.admits(rollout: sampleRollout(), initiator: .automatic, bucket: 100, now: now))
+        XCTAssertFalse(UpdateRolloutGate.admits(rollout: sampleRollout(), initiator: .automatic, bucket: -1, now: now))
+        let storage = InMemoryStorage()
+        try storage.write(JSONEncoder().encode(150), key: RolloutBucket.storageKey)
+        let rewritten = try RolloutBucket.stableValue(in: storage)
+        XCTAssertTrue((0..<RolloutBucket.count).contains(rewritten))
+        XCTAssertEqual(try JSONDecoder().decode(Int.self, from: try XCTUnwrap(try storage.read(key: RolloutBucket.storageKey))), rewritten)
+        try storage.write(Data("nope".utf8), key: RolloutBucket.storageKey)
+        let replaced = try RolloutBucket.stableValue(in: storage)
+        XCTAssertTrue((0..<RolloutBucket.count).contains(replaced))
+
+        let halted = UpdateRollout(basis: 1, interval: 3_600, steps: [100], paused: false, percent: 0, critical: true, halted: true)
+        XCTAssertThrowsError(try JSONDecoder().decode(UpdateRollout.self, from: JSONEncoder().encode(halted)))
+        let short = UpdateRollout(basis: 1, interval: 10, steps: [100], paused: false, percent: 0, critical: false, halted: false)
+        XCTAssertThrowsError(try JSONDecoder().decode(UpdateRollout.self, from: JSONEncoder().encode(short)))
+        let open = UpdateRollout(basis: 1, interval: 3_600, steps: [50], paused: false, percent: 0, critical: false, halted: false)
+        XCTAssertThrowsError(try JSONDecoder().decode(UpdateRollout.self, from: JSONEncoder().encode(open)))
+    }
 }
 
 private struct LegacyUpdateManifest: Decodable {

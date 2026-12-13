@@ -605,7 +605,6 @@ struct J18PanelCaptureView: NSViewRepresentable {
         let voiceOrder = J111FixtureLaunch.requested
         let lost = J32FixtureLaunch.requested
         let off = lost || J22FixtureLaunch.requested
-        let height = Int(off ? WattSpacing.panelComponentsOffHeight : WattSpacing.panelHeight)
         let captureFlag = voiceOrder ? "--watt-j111-capture-directory" : lost ? "--watt-j32-capture-directory" : off ? "--watt-j22-capture-directory" : "--watt-j18-capture-directory"
         guard let index = arguments.firstIndex(of: captureFlag),
               index + 1 < arguments.count else { return view }
@@ -614,9 +613,10 @@ struct J18PanelCaptureView: NSViewRepresentable {
             do {
                 guard let view, let window = view.window, window.isVisible,
                       let content = window.contentView,
-                      view.bounds.size == NSSize(width: WattSpacing.panelWidth, height: CGFloat(height)) else { throw ServiceFailure.invalidData }
+                      view.bounds.width == WattSpacing.panelWidth, view.bounds.height > 1 else { throw ServiceFailure.invalidData }
                 content.layoutSubtreeIfNeeded()
                 let rect = view.convert(view.bounds, to: content)
+                let height = Int(view.bounds.height.rounded())
                 guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(WattSpacing.panelWidth),
                     pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                     isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)

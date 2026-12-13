@@ -789,6 +789,28 @@ final class P01TelemetryTests: XCTestCase {
         print("P01 HOST: battery=\(reading.batteryState.rawValue) percentage=\(String(describing: reading.batteryPercentage)) batteryWatts=\(String(describing: reading.watts)) chargerWatts=\(String(describing: reading.chargerWatts)) systemWatts=\(String(describing: reading.systemWatts)) adapter=\(reading.adapterSubtitle ?? "none") detail=\(reading.detail ?? "none") observedAt=\(reading.timestamp)")
     }
 
+    func testUnknownPositiveBatteryPowerAndNegativeSystemLoadStayHidden() throws {
+        var unclassified = battery()
+        unclassified[kIOPSIsChargingKey] = false
+        unclassified[kIOPSIsChargedKey] = false
+        unclassified[kIOPSPowerSourceStateKey] = "Unknown"
+        let positive = try parseSnapshot([unclassified], source: "Other", properties: [
+            "PowerTelemetryData": ["BatteryPower": 18_400, "SystemLoad": -5, "SystemPowerIn": 1_000]
+        ])
+        XCTAssertNil(positive.watts, "A positive magnitude without a classified state is not a rate")
+        XCTAssertNil(positive.systemWatts, "A negative system load is not a draw")
+        XCTAssertNil(positive.chargerWatts, "Charger input is recorded only while the source is AC")
+        XCTAssertEqual(positive.batteryState, .unknown)
+        XCTAssertNotEqual(positive.capabilities.battery, .unsupported)
+        var over = battery()
+        over[kIOPSCurrentCapacityKey] = 5
+        over[kIOPSMaxCapacityKey] = 8
+        XCTAssertEqual(try parse([over]).batteryPercentage, 63)
+        over[kIOPSCurrentCapacityKey] = 9
+        over[kIOPSMaxCapacityKey] = 8
+        XCTAssertNil(try parse([over]).batteryPercentage)
+    }
+
     private func assertFailure(_ outcome: ServiceOutcome<PowerReading>, _ expected: ServiceFailure, file: StaticString = #filePath, line: UInt = #line) {
         guard case .failure(let failure) = outcome else { return XCTFail("Expected failure", file: file, line: line) }
         XCTAssertEqual(failure, expected, file: file, line: line)

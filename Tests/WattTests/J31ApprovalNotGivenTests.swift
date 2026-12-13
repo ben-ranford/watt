@@ -65,7 +65,7 @@ final class J31ApprovalNotGivenTests: XCTestCase {
         router.skipUnapprovedHelper(preferences: preferences)
         helper.status = .connected
         await router.settingsHelperSetup.refreshStatus(preferences: preferences)
-        XCTAssertFalse(preferences.componentReadings)
+        XCTAssertTrue(preferences.componentReadings)
         XCTAssertFalse(router.helperNotApprovedPresented)
     }
 

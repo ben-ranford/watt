@@ -5,19 +5,103 @@ import UserNotifications
 #if SWIFT_PACKAGE
 import WattHelperShared
 #endif
+#if canImport(WattMaintenanceShared)
+import WattMaintenanceShared
+#endif
 
+/// Launch, including the process opened after a helper upgrade, asks the helper
+/// that is already installed. An answering helper stores Components on.
+@MainActor
+enum LaunchComponentsReconcile {
+    static func reconcile(setup: SettingsHelperSetup, preferences: PreferencesStore) async {
+        await setup.probeForMenuBar(preferences: preferences)
+    }
+}
+
+/// Connects a helper that was installed after this process started.
+@MainActor
+enum InstalledHelperAdoption {
+    static func adopt(into router: AppRouter, powerStore: PowerReadingStore?,
+                      preferences: PreferencesStore? = nil) async -> ServiceFailure? {
+        let helper: ProductionHelperComposition
+        do { helper = try ProductionHelperComposition.adoptInstalled() }
+        catch { return (error as? ServiceFailure) ?? .untrustedIdentity }
+        router.helperChangedAfterUpdate = helper.hasPendingUpdate
+        router.settingsHelperSetup.service = helper.service
+        router.settingsHelperSetup.configureRepair(receipt: helper.updateReceipt, pending: helper.hasPendingUpdate)
+        router.settingsHelperSetup.captureDiagnostic = {
+            await HelperDiagnosticExport.present(transport: helper.transport)
+        }
+        let previousRemoval = router.removeFromSettings
+        var helperRemovalReceipt: OperationReceipt?
+        router.removeFromSettings = { target in
+            guard target == .helper else { return await previousRemoval(target) }
+            let receipt = helperRemovalReceipt ?? helper.removalReceipt()
+            helperRemovalReceipt = receipt
+            let result = await helper.service.remove(receipt: receipt)
+            if case .verifiedAbsent = result { helperRemovalReceipt = nil }
+            return result
+        }
+        powerStore?.attachComponentTelemetry(ProductionHelperTelemetry(transport: helper.transport))
+        helper.transport.onInvalidated = { [weak powerStore, weak service = helper.service] in
+            service?.connectionLost()
+            powerStore?.invalidateComponents()
+        }
+        helper.transport.onResponsiveness = { [weak router] responding in
+            router?.settingsHelperSetup.noteHelperResponding(responding)
+        }
+        if let preferences {
+            router.settingsHelperSetup.armComponentsOptIn(preferences)
+        }
+        await router.settingsHelperSetup.refreshStatus(preferences: preferences)
+        return nil
+    }
+}
+
+/// SceneBuilder can omit a scene only for an availability check. A runtime
+/// branch has to be a different App, chosen before SwiftUI builds the graph.
+/// Production therefore never contains MenuBarExtra. Harness launches do.
 @main
+enum WattEntry {
+    static func main() {
+        let harness = LaunchMode.isHarness(ProcessInfo.processInfo.arguments)
+        if MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .menuBarExtra {
+            WattHarnessApp.main()
+        } else if MenuBarItemLaunch.plan(isHarnessLaunch: harness) == .appKit {
+            WattApp.main()
+        }
+    }
+}
+
+struct WattLaunchModels {
+    var router: AppRouter
+    var powerStore: PowerReadingStore
+    var preferences: PreferencesStore
+    /// Runs after the app's stored properties exist. The delegate adaptor is
+    /// part of that storage, so launch cannot touch it any earlier.
+    var finish: @MainActor (WattApplicationDelegate) -> Void
+}
+
 struct WattApp: App {
     @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
     @StateObject private var router: AppRouter
     @StateObject private var powerStore: PowerReadingStore
     @StateObject private var preferences: PreferencesStore
 
-    private static var isHarnessLaunch: Bool {
-        ProcessInfo.processInfo.arguments.dropFirst().contains { $0.hasPrefix("--watt-") && $0 != "--watt-update-handshake" }
+    fileprivate static var isHarnessLaunch: Bool {
+        LaunchMode.isHarness(ProcessInfo.processInfo.arguments)
     }
 
     init() {
+        let launch = Self.make()
+        let appPowerStore = launch.powerStore
+        _router = StateObject(wrappedValue: launch.router)
+        _powerStore = StateObject(wrappedValue: appPowerStore)
+        _preferences = StateObject(wrappedValue: launch.preferences)
+        launch.finish(applicationDelegate)
+    }
+
+    fileprivate static func make() -> WattLaunchModels {
         if Array(ProcessInfo.processInfo.arguments.dropFirst()) == ["--watt-update-handshake"] {
             do { try UpdateLaunchAcknowledgementService.acknowledge() }
             catch { exit(EXIT_FAILURE) }
@@ -40,7 +124,6 @@ struct WattApp: App {
             AboutPanel.presentWhatsNew = { [weak appRouter] in
                 appRouter?.showInstalledReleaseNotes()
             }
-            _router = StateObject(wrappedValue: appRouter)
             let fixturePowerStore = (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
                 ? J121FixtureLaunch.makeStore()
                 : J108FixtureLaunch.requested
@@ -102,7 +185,6 @@ struct WattApp: App {
                 : C02FixtureLaunch.requested
                     ? PowerReadingStore(currentReading: .sampleOnBattery, clock: FakeWattClock(now: PowerReading.sampleOnBattery.timestamp))
                     : PowerReadingStore.preview
-            _powerStore = StateObject(wrappedValue: fixturePowerStore)
             let fixturePreferences = (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
                 ? J121FixtureLaunch.makePreferences()
                 : J108FixtureLaunch.requested
@@ -194,7 +276,6 @@ struct WattApp: App {
                 fixturePreferences.showSymbol = !C047FixtureLaunch.requested
                 C03FixtureLaunch.preferences = fixturePreferences
             }
-            _preferences = StateObject(wrappedValue: fixturePreferences)
             if J18FixtureLaunch.requested {
                 // MenuBarExtra is intentionally not relied on as the launch
                 // trigger for this status-item fixture. Some macOS hosts do
@@ -236,7 +317,7 @@ struct WattApp: App {
                 // isolated helper fixture at composition time instead.
                 Task { await J112FixtureLaunch.prepare(router: appRouter) }
             }
-            return
+            return WattLaunchModels(router: appRouter, powerStore: fixturePowerStore, preferences: fixturePreferences, finish: { _ in })
         }
         #endif
         let bundleURL = Bundle.main.bundleURL
@@ -246,40 +327,60 @@ struct WattApp: App {
         // and no staged payload is touched.
         let protectedFolder = !Self.isHarnessLaunch && LaunchPathPolicy.isPrivacyProtected(bundleURL)
         // The helper's protected copy updates and removes itself. Another copy of the
-        // same pinned build hands launch over to it; any other copy says why updates are off.
+        // same pinned build hands launch over to it. A newer copy updates the helper
+        // before that handover. An older copy never downgrades the helper.
+        let launchFacts: LaunchHelperFacts = Self.isHarnessLaunch || protectedFolder
+            ? .inactive : LaunchHelperFacts.current()
         let managedPlacement: ManagedCopyPolicy.Placement = Self.isHarnessLaunch || protectedFolder
-            ? .noProtectedInstallation : ManagedCopyPolicy.current()
+            ? .noProtectedInstallation : LaunchHelperPolicy.placement(for: launchFacts, running: bundleURL)
+        // A missing feed is "not configured". A feed that cannot install from this
+        // folder is a different message, and Check for Updates stays off.
+        let updatesConfigured = !Self.isHarnessLaunch && !protectedFolder
+            && (try? UpdateConfiguration.configured()) != nil
+        let locationSupported = !Self.isHarnessLaunch && !protectedFolder
+            && UpdateInstallLocation.isSupported(bundleURL.standardizedFileURL)
         let productionUpdate: ProductionUpdateComposition?
         let updateFailure: ServiceFailure?
-        if Self.isHarnessLaunch || protectedFolder { productionUpdate = nil; updateFailure = protectedFolder ? .untrustedIdentity : nil }
-        else {
+        if Self.isHarnessLaunch || protectedFolder || !locationSupported {
+            productionUpdate = nil
+            updateFailure = Self.isHarnessLaunch ? nil
+                : (protectedFolder || updatesConfigured ? .untrustedIdentity : .invalidData)
+        } else {
             do { productionUpdate = try ProductionUpdateComposition.configured(); updateFailure = nil }
             catch { productionUpdate = nil; updateFailure = error as? ServiceFailure ?? .untrustedIdentity }
         }
+        let updateStorage = UserDefaultsStorage(defaults: .standard)
         #if DEBUG
         // The menu fixture shows an enabled Check for Updates… row. Keep
         // that deterministic fixture state without composing an updater into
         // the real app, which remains fail-closed until a trusted P04 service
         // is configured.
-        let updateStorage = UserDefaultsStorage(defaults: .standard)
         let appRouter = C03FixtureLaunch.requested
             ? AppRouter(updateService: FakeUpdateService(), whatsNewStorage: updateStorage)
             : AppRouter(updateService: productionUpdate?.adapter,
                 updates: UpdateStore(storage: updateStorage), updateConfigurationFailure: updateFailure,
                 whatsNewStorage: updateStorage)
         #else
-        let updateStorage = UserDefaultsStorage(defaults: .standard)
         let appRouter = AppRouter(updateService: productionUpdate?.adapter,
             updates: UpdateStore(storage: updateStorage), updateConfigurationFailure: updateFailure,
             whatsNewStorage: updateStorage)
         #endif
-        appRouter.updateUnavailableCause = protectedFolder
-            ? .privacyProtectedFolder : ManagedCopyPolicy.updateCause(for: managedPlacement)
+        let updateRelaunch = ProcessInfo.processInfo.arguments.contains(UpdateInstallRelaunch.argument)
+        if let snapshot = UpdateInterfaceStore.take(relaunch: updateRelaunch, from: updateStorage) {
+            appRouter.pendingUpdateInterface = snapshot
+        }
+        appRouter.updateUnavailableCause = UpdateUnavailableCause.resolving(
+            updatesConfigured: updatesConfigured, locationSupported: locationSupported,
+            privacyProtected: protectedFolder, placement: managedPlacement,
+            launchFacts: launchFacts) ?? .notConfigured
         AboutPanel.presentWhatsNew = { [weak appRouter] in
             appRouter?.showInstalledReleaseNotes()
         }
         if let update = productionUpdate {
             appRouter.configureUpdateInstallation(adapter: update.adapter)
+            // Before the first frame, so a stale staged receipt cannot grey out
+            // Check for Updates. The async recovery pass still runs afterwards.
+            appRouter.reconcilePersistedUpdate(adapter: update.adapter)
             Task {
                 await appRouter.recoverUpdateStartup(adapter: update.adapter)
                 UpdateLaunchAcknowledgementService.retireHandshakeEvidence()
@@ -337,14 +438,36 @@ struct WattApp: App {
             }
         }
         appRouter.onUninstalled = { NSApplication.shared.terminate(nil) }
+        appRouter.captureUpdateInterface = { [weak appRouter] in
+            guard let appRouter else { return }
+            let settingsOpen = NSApplication.shared.windows.contains {
+                $0.isVisible && $0.title == SettingsRootView.title
+            }
+            let snapshot = UpdateInterfaceSnapshot(panelOpen: appRouter.statusPanelPresented, settingsOpen: settingsOpen)
+            try? UpdateInterfaceStore.write(snapshot, to: updateStorage)
+        }
+        appRouter.armUpdateRelaunch = {
+            guard let command = UpdateInstallRelaunch.command(bundle: Bundle.main.bundleURL, predecessorPID: getpid()) else {
+                return false
+            }
+            do {
+                try UpdateInstallRelaunch.spawn(command)
+                productionUpdate?.releaseLaunchedProcess()
+                return true
+            } catch {
+                return false
+            }
+        }
         appRouter.onMaintenanceHandoff = { WattApplicationDelegate.quitAfterUpdateHandoff() }
-        _router = StateObject(wrappedValue: appRouter)
         let appPowerStore = PowerReadingStore(currentReading: .unavailable,
             telemetry: SystemPowerSourceTelemetryService(),
             componentTelemetry: productionHelper.map { ProductionHelperTelemetry(transport: $0.transport) })
         productionHelper?.transport.onInvalidated = { [weak appPowerStore, weak service = productionHelper?.service] in
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
+        }
+        productionHelper?.transport.onResponsiveness = { [weak appRouter] responding in
+            appRouter?.settingsHelperSetup.noteHelperResponding(responding)
         }
         if productionHelper == nil, !Self.isHarnessLaunch, !protectedFolder,
            appRouter.settingsHelperSetup.unavailableReason == .installationRequired {
@@ -357,57 +480,31 @@ struct WattApp: App {
                     if let failure = await HelperBundleInstall.install(installer: installer, source: source, rotate: rotate) {
                         return failure
                     }
-                    let helper: ProductionHelperComposition
-                    do { helper = try ProductionHelperComposition.adoptInstalled() }
-                    catch { return (error as? ServiceFailure) ?? .untrustedIdentity }
-                    appRouter.helperChangedAfterUpdate = helper.hasPendingUpdate
-                    appRouter.settingsHelperSetup.service = helper.service
-                    appRouter.settingsHelperSetup.configureRepair(receipt: helper.updateReceipt, pending: helper.hasPendingUpdate)
-                    appRouter.settingsHelperSetup.captureDiagnostic = {
-                        await HelperDiagnosticExport.present(transport: helper.transport)
-                    }
-                    let previousRemoval = appRouter.removeFromSettings
-                    var helperRemovalReceipt: OperationReceipt?
-                    appRouter.removeFromSettings = { target in
-                        guard target == .helper else { return await previousRemoval(target) }
-                        let receipt = helperRemovalReceipt ?? helper.removalReceipt()
-                        helperRemovalReceipt = receipt
-                        let result = await helper.service.remove(receipt: receipt)
-                        if case .verifiedAbsent = result { helperRemovalReceipt = nil }
-                        return result
-                    }
-                    appPowerStore?.attachComponentTelemetry(ProductionHelperTelemetry(transport: helper.transport))
-                    helper.transport.onInvalidated = { [weak appPowerStore, weak service = helper.service] in
-                        service?.connectionLost()
-                        appPowerStore?.invalidateComponents()
-                    }
-                    await appRouter.settingsHelperSetup.refreshStatus()
-                    return nil
+                    return await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore)
                 }
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
-        _powerStore = StateObject(wrappedValue: appPowerStore)
-        _preferences = StateObject(wrappedValue: appPreferences)
         WattIntentSession.install(router: appRouter, readings: appPowerStore, preferences: appPreferences)
-        // The fallback owns the visible production status item on hosts where
-        // MenuBarExtra does not materialise, so keep reopen routing alive there
-        // as well as in the SwiftUI scene bridge.
-        applicationDelegate.onReopen = { [weak appRouter] in
-            appRouter?.reopen(preferences: appPreferences)
+        // The delegate adaptor is applied after this function returns, once the
+        // app's stored properties exist. Reopen routing stays on the AppKit
+        // item and on the SwiftUI scene bridge used by harnesses.
+        let finish: @MainActor (WattApplicationDelegate) -> Void = { applicationDelegate in
+            applicationDelegate.onReopen = { [weak appRouter] in
+                appRouter?.reopen(preferences: appPreferences)
+            }
+            // This is the only production status item. A harness launch does
+            // not install it, because that launch builds MenuBarExtra instead.
+            if !Self.isHarnessLaunch,
+               MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
+                // Only the keeper installs the menu bar item and starts sampling.
+                WattIntentSession.onBecameKeeper = { [weak applicationDelegate] in
+                    applicationDelegate?.scheduleFallbackStatusItem(router: appRouter,
+                                                                     powerStore: appPowerStore,
+                                                                     preferences: appPreferences)
+                }
+            }
         }
-        // Shortcuts may launch a second process. That process must not install
-        // another status item or start another sampler. The claim below calls
-        // this only for the process that keeps the menu bar.
-        WattIntentSession.onBecameKeeper = { [weak applicationDelegate] in
-            applicationDelegate?.scheduleFallbackStatusItem(router: appRouter,
-                                                            powerStore: appPowerStore,
-                                                            preferences: appPreferences)
-        }
-        // MenuBarExtra is the preferred SwiftUI path, but it is not materialising
-        // an item on some macOS hosts (including the local verification host). Keep
-        // the user-facing app usable with the public AppKit status-item API while
-        // retaining MenuBarExtra for all fixture launches.
         if !Self.isHarnessLaunch {
             // A menu-bar process stays up after a shortcut ends. Automatic
             // termination would quit it once the system decides it is idle.
@@ -422,25 +519,84 @@ struct WattApp: App {
             Task { @MainActor in
                 appRouter.notificationAuthorization = await notificationBridge.authorization()
             }
+            // App.init can run before NSApplication has finished registering its
+            // status-bar scene. The delegate installs the public NSStatusItem
+            // from applicationDidFinishLaunching, after any predecessor from an
+            // update relaunch has exited.
             if protectedFolder { ApplicationsFolderGuidance.presentIfNeeded(bundleURL: bundleURL) }
             // After the handshake has returned, drop any older Watt that did
-            // not exit. An App Intents launch skips that claim so linkd's
-            // process stays alive and the menu-bar process stays in place.
-            // The next turn is late enough that this process is no longer
-            // inside a parent's launch wait.
+            // not exit. The next turn is late enough that this process is no
+            // longer inside the parent's launch wait. A newer helper is installed
+            // before that, so launch does not open an older protected copy.
+            let launchPlan = LaunchHelperPolicy.plan(for: launchFacts)
+            if case .updateInstalledHelper = launchPlan {
+                appRouter.settingsHelperSetup.noteOlderHelperNeedsUpdate()
+            }
             Task { @MainActor in
-                // A shortcut launch stays in this process so LinkDaemon gets its
-                // result. Any other launch hands over to the protected copy.
-                if case .sameBuildElsewhere(let managed) = managedPlacement,
-                   !WattIntentSession.intentLaunchForClaim(),
-                   await ManagedCopyPolicy.openManagedCopy(managed) {
-                    NSApplication.shared.terminate(nil)
-                    return
+                await LaunchComponentsReconcile.reconcile(setup: appRouter.settingsHelperSetup, preferences: appPreferences)
+                @MainActor func adoptUpdatedHelper() async {
+                    guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore,
+                                                                            preferences: appPreferences) else { return }
+                    appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
+                        failure, presence: HelperInstallPresence.current(), connectedAfterUpdate: true)
+                }
+                if !protectedFolder, !WattIntentSession.intentLaunchForClaim() {
+                    let continuation = await LaunchHelperStartup.continuation(
+                        plan: launchPlan,
+                        update: {
+                            appRouter.settingsHelperSetup.noteLaunchHelperUpdateStarted()
+                            let failure = await LaunchHelperUpdate.install(bundle: bundleURL)
+                            appRouter.settingsHelperSetup.noteLaunchHelperUpdateFinished()
+                            return failure
+                        },
+                        protectedCopyAfterUpdate: {
+                            LaunchHelperPolicy.sameBuildHandoverURL(ManagedCopyPolicy.current())
+                        })
+                    switch continuation {
+                    case .handOver(let managed, let helperUpdated):
+                        if await ManagedCopyPolicy.openManagedCopy(managed) {
+                            NSApplication.shared.terminate(nil)
+                            return
+                        }
+                        if helperUpdated {
+                            appRouter.settingsHelperSetup.noteOlderHelperUpdateSucceeded()
+                            await adoptUpdatedHelper()
+                        }
+                    case .stay(let helperUpdated, let failure):
+                        if let failure {
+                            appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
+                                failure, presence: HelperInstallPresence.current())
+                        } else if helperUpdated {
+                            appRouter.settingsHelperSetup.noteOlderHelperUpdateSucceeded()
+                            await adoptUpdatedHelper()
+                        }
+                    }
                 }
                 WattIntentSession.managedBundle = managedPlacement == .managed ? bundleURL : nil
                 await WattIntentSession.finishLaunchClaim()
             }
         }
+        return WattLaunchModels(router: appRouter, powerStore: appPowerStore, preferences: appPreferences, finish: finish)
+    }
+
+    var body: some Scene {
+        WattWindowScenes(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
+struct WattHarnessApp: App {
+    @NSApplicationDelegateAdaptor(WattApplicationDelegate.self) private var applicationDelegate
+    @StateObject private var router: AppRouter
+    @StateObject private var powerStore: PowerReadingStore
+    @StateObject private var preferences: PreferencesStore
+
+    init() {
+        let launch = WattApp.make()
+        let appPowerStore = launch.powerStore
+        _router = StateObject(wrappedValue: launch.router)
+        _powerStore = StateObject(wrappedValue: appPowerStore)
+        _preferences = StateObject(wrappedValue: launch.preferences)
+        launch.finish(applicationDelegate)
     }
 
     private var menuBarExtraInserted: Binding<Bool> {
@@ -449,16 +605,59 @@ struct WattApp: App {
         if J42FixtureLaunch.requested || J41FixtureLaunch.requested || J33FixtureLaunch.requested || J31FixtureLaunch.requested || J25FixtureLaunch.requested || J24FixtureLaunch.requested || J23FixtureLaunch.requested || J17FixtureLaunch.requested || J16FixtureLaunch.requested || J15FixtureLaunch.requested || J14FixtureLaunch.requested || J13FixtureLaunch.requested || J12FixtureLaunch.requested || J11FixtureLaunch.requested || C05FixtureLaunch.requested { return .constant(false) }
         if C041FixtureLaunch.captureRequested || C042FixtureLaunch.captureRequested || C043FixtureLaunch.captureRequested || C044FixtureLaunch.captureRequested || C045FixtureLaunch.captureRequested || C046FixtureLaunch.captureRequested || C047FixtureLaunch.captureRequested || C048FixtureLaunch.captureRequested || C049FixtureLaunch.captureRequested || C0410FixtureLaunch.captureRequested || C0411FixtureLaunch.captureRequested || C0412FixtureLaunch.captureRequested { return .constant(false) }
         #endif
-        // The normal launch uses the explicit AppKit status item fallback. SwiftUI
-        // MenuBarExtra remains the production fixture path and is still exercised
-        // by the visual/native evidence harnesses.
-        return .constant(Self.isHarnessLaunch)
+        // Evaluated only when the harness scene below is built. A normal launch
+        // does not build MenuBarExtra. Fixture launches that opt out still use
+        // this binding.
+        return .constant(WattApp.isHarnessLaunch)
     }
 
     private var statusLabel: MenuBarStatusLabel {
         MenuBarStatusLabel(reading: powerStore.statusReading, preferences: preferences,
-                           helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                           helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                           helperResponding: router.settingsHelperSetup.helperResponding)
     }
+
+    var body: some Scene {
+        MenuBarExtra(isInserted: menuBarExtraInserted) {
+            MenuBarRootView()
+                .environmentObject(router)
+                .environmentObject(powerStore)
+                .environmentObject(preferences)
+        } label: {
+            statusLabel
+                // The task identity is the preference value so changing the
+                // native Settings picker cancels the old sleep immediately and
+                // starts the sampler with the new cadence.
+                .task(id: preferences.updateInterval) {
+                    await powerStore.runSampling(interval: { preferences.updateIntervalSeconds })
+                }
+                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+                    guard powerStore.observesSystemWake else { return }
+                    powerStore.handleWake()
+                    Task { await powerStore.refresh() }
+                }
+                .onReceive(powerStore.$componentEstimate) { pair in
+                    if let pair { router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair)) }
+                }
+                .onReceive(powerStore.$currentReading) { reading in
+                    router.settingsHelperSetup.confirmRecoveredComponents(reading)
+                    Task { await PowerNotificationDelivery.deliver(store: powerStore, router: router) }
+                }
+                .background {
+                    ScenePresentationBridge(router: router, preferences: preferences, powerStore: powerStore,
+                                            applicationDelegate: applicationDelegate)
+                }
+        }
+        .menuBarExtraStyle(.window)
+
+        WattWindowScenes(router: router, powerStore: powerStore, preferences: preferences)
+    }
+}
+
+private struct WattWindowScenes: Scene {
+    let router: AppRouter
+    let powerStore: PowerReadingStore
+    let preferences: PreferencesStore
 
     private var settingsMenuBarExcerpt: Bool {
         #if DEBUG
@@ -509,38 +708,6 @@ struct WattApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra(isInserted: menuBarExtraInserted) {
-            MenuBarRootView()
-                .environmentObject(router)
-                .environmentObject(powerStore)
-                .environmentObject(preferences)
-        } label: {
-            statusLabel
-                // The task identity is the preference value so changing the
-                // native Settings picker cancels the old sleep immediately and
-                // starts the sampler with the new cadence.
-                .task(id: preferences.updateInterval) {
-                    await powerStore.runSampling(interval: { preferences.updateIntervalSeconds })
-                }
-                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
-                    guard powerStore.observesSystemWake else { return }
-                    powerStore.handleWake()
-                    Task { await powerStore.refresh() }
-                }
-                .onReceive(powerStore.$componentEstimate) { pair in
-                    if let pair { router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair)) }
-                }
-                .onReceive(powerStore.$currentReading) { reading in
-                    router.settingsHelperSetup.confirmRecoveredComponents(reading)
-                    Task { await PowerNotificationDelivery.deliver(store: powerStore, router: router) }
-                }
-                .background {
-                    ScenePresentationBridge(router: router, preferences: preferences, powerStore: powerStore,
-                                            applicationDelegate: applicationDelegate)
-                }
-        }
-        .menuBarExtraStyle(.window)
-
         Window("", id: "onboarding") {
             OnboardingFlowView()
                 .environmentObject(router)
@@ -555,6 +722,7 @@ struct WattApp: App {
             UpdateRootView(softwareUpdate: true)
                 .environmentObject(router)
         }
+        .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
         .windowResizability(.contentSize)
 
         Window("Watt? Update", id: "update") {
@@ -626,10 +794,31 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func installFallbackStatusItem(router: AppRouter, powerStore: PowerReadingStore,
                                    preferences: PreferencesStore) {
-        guard fallbackStatusItem == nil else { return }
+        guard !isTerminating, fallbackStatusItem == nil else { return }
         fallbackStatusItem = WattFallbackStatusItem(router: router, powerStore: powerStore,
                                                     preferences: preferences)
         fallbackStatusItem?.install()
+    }
+
+    /// Creates the menu bar item after launch has finished and, on a relaunch,
+    /// after the process that opened this copy has exited. The wait is async so
+    /// this process can finish launching: the predecessor is blocked in
+    /// `openApplication` until `applicationDidFinishLaunching` returns.
+    @MainActor
+    func installStatusItemAfterLaunch(
+        predecessorPID: Int32?,
+        maxPauses: Int,
+        isRunning: @escaping @MainActor (Int32) -> Bool,
+        pause: @escaping @MainActor () async -> Void,
+        install: @escaping @MainActor () -> Void
+    ) async {
+        await StatusItemLaunchSequence.run(
+            launchFinished: true,
+            predecessorPID: predecessorPID,
+            maxPauses: maxPauses,
+            isRunning: isRunning,
+            pause: pause,
+            install: install)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -666,15 +855,34 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         guard didFinishLaunching, pendingFallbackInstall != nil else { return }
         let install = pendingFallbackInstall
         pendingFallbackInstall = nil
-        // On some hosts NSStatusBar has a zero-height window during the
-        // applicationDidFinishLaunching callback. Defer one run-loop turn so
-        // the system menu bar has finished materialising before creating the
-        // public status item.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            // A second process only exists so Shortcuts can finish an action.
-            // The copy that is already running keeps the menu-bar item.
-            if WattIntentSession.role == .satellite { return }
-            install?()
+        if let install {
+            let predecessor = RelaunchPredecessor.pid(
+                in: Array(CommandLine.arguments),
+                currentPID: ProcessInfo.processInfo.processIdentifier)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.installStatusItemAfterLaunch(
+                    predecessorPID: predecessor,
+                    maxPauses: StatusItemLaunchTiming.predecessorPollAttempts,
+                    isRunning: ProcessLifetime.isRunning,
+                    pause: {
+                        try? await Task.sleep(nanoseconds: StatusItemLaunchTiming.predecessorPollNanoseconds)
+                    },
+                    install: { [weak self] in
+                        guard let self, !self.isTerminating else { return }
+                        // Accessory policy before the settle delay, then again
+                        // inside install, so the item is not created in the
+                        // same turn the policy changes or while launch is still
+                        // finishing. Some hosts keep a zero-height status bar
+                        // through applicationDidFinishLaunching.
+                        NSApp.setActivationPolicy(.accessory)
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(nanoseconds: StatusItemLaunchTiming.menuBarSettleNanoseconds)
+                            guard let self, !self.isTerminating else { return }
+                            install()
+                        }
+                    })
+            }
         }
     }
 

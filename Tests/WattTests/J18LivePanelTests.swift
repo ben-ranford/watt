@@ -41,7 +41,11 @@ final class J18LivePanelTests: XCTestCase {
         XCTAssertEqual(destinations, [.settings])
         XCTAssertEqual(quitCount, 1)
         let host = NSHostingView(rootView: panel)
-        XCTAssertEqual(host.fittingSize, NSSize(width: 320, height: 473))
+        let withoutComponents = NSHostingView(rootView: StatusPanelView(
+            reading: .sampleCharging, componentReadingsEnabled: false, onSettings: {}, onQuit: {}))
+        XCTAssertEqual(host.fittingSize.width, 320, accuracy: 1)
+        XCTAssertNil(StatusPanelModel(reading: .sampleCharging).panelHeight)
+        XCTAssertGreaterThan(host.fittingSize.height, withoutComponents.fittingSize.height)
     }
 
     func testGotItRoutesToLivePanelWithoutResettingPreferences() {
@@ -101,7 +105,10 @@ final class J22ComponentsOffTests: XCTestCase {
         XCTAssertNil(model.chargerSubtitle)
         XCTAssertEqual(model.system, "22.9 W")
         XCTAssertEqual(model.battery, "+42.1 W")
-        XCTAssertEqual(model.panelHeight, 347)
+        XCTAssertFalse(model.showsComponentSection)
+        XCTAssertNil(model.panelHeight)
+        XCTAssertTrue(model.usesIntrinsicPowerTableHeight)
+        XCTAssertFalse(model.accessibilityRows.contains { ["Components", "CPU", "GPU", "Display", "Other", "Off"].contains($0.label) })
     }
 
     func testUnavailableIsNotOffAndEnablingCannotFabricateReadings() {
@@ -127,22 +134,28 @@ final class J22ComponentsOffTests: XCTestCase {
         var quits = 0
         let panel = StatusPanelView(reading: .sampleCharging, componentReadingsEnabled: false,
             onSettings: { router.showSettings() }, onQuit: { quits += 1 })
-        panel.onSettings() // Turn On… and Settings… share the same navigation callback.
+        panel.onSettings() // Settings… stays available when the Components section is hidden.
         panel.onQuit()
         XCTAssertEqual(destinations, [.settings])
         XCTAssertEqual(quits, 1)
         XCTAssertFalse(PreferencesStore(storage: storage).componentReadings)
         XCTAssertEqual(preferences.displayMode, .charger)
-        XCTAssertEqual(NSHostingView(rootView: panel).fittingSize, NSSize(width: 320, height: 347))
+        let hidden = NSHostingView(rootView: StatusPanelView(
+            reading: .sampleCharging, includesComponents: false, onSettings: {}, onQuit: {}))
+        XCTAssertEqual(NSHostingView(rootView: panel).fittingSize.height, hidden.fittingSize.height, accuracy: 1)
     }
 
     func testNativeOffControlsAndProductionPreferenceWiring() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"), encoding: .utf8)
-        for token in ["Text(\"Off\")", "Approve the helper to see CPU/GPU estimates.",
-                      "Button(\"Turn On…\", action: onSettings)", ".buttonStyle(.bordered)",
-                      ".buttonStyle(.borderless)", "LabeledContent", "WattTypography.subheadline"] {
+        for token in [".buttonStyle(.bordered)", ".buttonStyle(.borderless)", "LabeledContent",
+                      "WattTypography.subheadline", "showsComponentSection"] {
             XCTAssertTrue(source.contains(token), token)
+        }
+        XCTAssertFalse(source.contains("Approve the helper to see CPU/GPU estimates."))
+        XCTAssertFalse(source.contains("Button(\"Turn On…\", action: onSettings)"))
+        for token in ["Text(\"Off\")", "J2.2.turnOn", "ScrollView"] {
+            XCTAssertFalse(source.contains(token), token)
         }
         for token in ["RoundedRectangle", "LinearGradient", ".shadow(", ".tint("] {
             XCTAssertFalse(source.contains(token), token)
@@ -153,5 +166,198 @@ final class J22ComponentsOffTests: XCTestCase {
             + String(contentsOf: root.appendingPathComponent("App/Fixtures/J2FixtureLaunches.swift"), encoding: .utf8)
         XCTAssertTrue(app.contains("if J22FixtureLaunch.requested"))
         XCTAssertTrue(app.contains("temporary native AppKit anchor"))
+    }
+}
+
+@MainActor
+final class StatusPanelComponentsLayoutTests: XCTestCase {
+    func testSectionIsHiddenWhenOffAndPresentWhenOn() {
+        let on = StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger")
+        XCTAssertTrue(on.showsComponentSection)
+        XCTAssertEqual(on.components.map(\.name), ["CPU", "GPU", "Display", "Other"])
+        XCTAssertEqual(
+            on.accessibilityRows.map(\.label).filter { ["CPU", "GPU", "Display", "Other"].contains($0) },
+            ["CPU", "GPU", "Display", "Other"])
+        XCTAssertNil(on.panelHeight)
+        XCTAssertTrue(on.usesIntrinsicPowerTableHeight)
+
+        let off = StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger",
+                                   componentReadingsEnabled: false)
+        XCTAssertFalse(off.showsComponentSection)
+        XCTAssertTrue(off.components.isEmpty)
+        XCTAssertFalse(off.accessibilityRows.contains {
+            $0.label == "Components" || $0.label == "Off" || $0.value == "Off"
+        })
+        XCTAssertNil(off.panelHeight)
+        XCTAssertTrue(off.usesIntrinsicPowerTableHeight)
+
+        let onHost = panelHost(componentReadingsEnabled: true)
+        let offHost = panelHost(componentReadingsEnabled: false)
+        let omitted = panelHost(includesComponents: false)
+        XCTAssertEqual(onHost.fittingSize.width, WattSpacing.panelWidth, accuracy: 1)
+        XCTAssertEqual(offHost.fittingSize.height, omitted.fittingSize.height, accuracy: 1)
+        XCTAssertGreaterThan(onHost.fittingSize.height, offHost.fittingSize.height)
+        let desktopOn = panelHost(reading: desktopReading)
+        let desktopOff = panelHost(componentReadingsEnabled: false, reading: desktopReading)
+        XCTAssertGreaterThan(desktopOn.fittingSize.height, desktopOff.fittingSize.height)
+        XCTAssertNil(StatusPanelModel(reading: desktopReading).panelHeight)
+        print("STATUS_PANEL_LAYOUT chargingOn=\(onHost.fittingSize.height) chargingOff=\(offHost.fittingSize.height) desktopOn=\(desktopOn.fittingSize.height) desktopOff=\(desktopOff.fittingSize.height)")
+        assertDoesNotScroll(onHost)
+        assertDoesNotScroll(offHost)
+        assertDoesNotScroll(desktopOn)
+    }
+
+    func testMoreComponentRowsGrowTheDropdownInsteadOfScrolling() {
+        let four = panelHost(reading: reading(count: 4))
+        let eight = panelHost(reading: reading(count: 8))
+        XCTAssertNil(StatusPanelModel(reading: reading(count: 8)).panelHeight)
+        XCTAssertTrue(StatusPanelModel(reading: reading(count: 8)).showsComponentSection)
+        XCTAssertGreaterThan(eight.fittingSize.height, four.fittingSize.height)
+        assertDoesNotScroll(eight)
+        print("STATUS_PANEL_LAYOUT rows4=\(four.fittingSize.height) rows8=\(eight.fittingSize.height)")
+    }
+
+    func testContentSizeMatchesThePanelUnlessTheScreenIsShorter() {
+        let fitted = CGSize(width: 300, height: 640)
+        XCTAssertEqual(StatusPanelMetrics.contentSize(fitting: fitted, visibleHeight: 900),
+                       NSSize(width: WattSpacing.panelWidth, height: 640))
+        XCTAssertFalse(StatusPanelMetrics.clampsToVisibleScreen(fitting: fitted, visibleHeight: 900))
+        XCTAssertEqual(StatusPanelMetrics.contentSize(fitting: fitted, visibleHeight: 480),
+                       NSSize(width: WattSpacing.panelWidth, height: 480))
+        XCTAssertTrue(StatusPanelMetrics.clampsToVisibleScreen(fitting: fitted, visibleHeight: 480))
+        XCTAssertEqual(StatusPanelMetrics.contentSize(fitting: fitted, visibleHeight: 0).height, 640)
+        XCTAssertFalse(StatusPanelMetrics.clampsToVisibleScreen(fitting: fitted, visibleHeight: 0))
+    }
+
+    func testOpenDropdownResizesWhenComponentsToggles() {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.completed = true
+        preferences.componentReadings = true
+        let store = PowerReadingStore.preview
+        let router = AppRouter()
+        let windowHost = NSHostingView(rootView: menu(preferences: preferences, store: store, router: router))
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 320, height: 200),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = windowHost
+        defer { window.close() }
+        window.orderFrontRegardless()
+        windowHost.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(windowHost)
+        let visible = StatusPanelMetrics.visibleHeight(for: windowHost)
+        let onFitted = windowHost.fittingSize
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).height,
+                       StatusPanelMetrics.contentSize(fitting: onFitted, visibleHeight: visible).height,
+                       accuracy: 1)
+
+        preferences.componentReadings = false
+        flushLayout()
+        windowHost.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(windowHost)
+        let offFitted = windowHost.fittingSize
+        XCTAssertGreaterThan(onFitted.height, offFitted.height)
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).height,
+                       StatusPanelMetrics.contentSize(fitting: offFitted, visibleHeight: visible).height,
+                       accuracy: 1)
+        assertDoesNotScroll(windowHost)
+
+        preferences.componentReadings = true
+        flushLayout()
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = false
+        let controller = NSHostingController(rootView: menu(preferences: preferences, store: store, router: router))
+        popover.contentViewController = controller
+        StatusPanelAnchor.register(popover)
+        let anchorWindow = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 320, height: 40),
+                                    styleMask: [.borderless], backing: .buffered, defer: false)
+        anchorWindow.isReleasedWhenClosed = false
+        let anchor = NSView(frame: NSRect(x: 280, y: 8, width: 24, height: 24))
+        anchorWindow.contentView = anchor
+        defer { popover.performClose(nil); anchorWindow.close() }
+        anchorWindow.orderFrontRegardless()
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        controller.view.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(controller.view)
+        let popoverVisible = StatusPanelMetrics.visibleHeight(for: controller.view)
+        let popoverOn = StatusPanelMetrics.fittedContentSize(of: controller) ?? controller.view.fittingSize
+        XCTAssertEqual(popover.contentSize.height,
+                       StatusPanelMetrics.contentSize(fitting: popoverOn, visibleHeight: popoverVisible).height,
+                       accuracy: 1)
+        preferences.componentReadings = false
+        flushLayout()
+        controller.view.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(controller.view)
+        let popoverOff = StatusPanelMetrics.fittedContentSize(of: controller) ?? controller.view.fittingSize
+        XCTAssertGreaterThan(popoverOn.height, popoverOff.height)
+        XCTAssertEqual(popover.contentSize.height,
+                       StatusPanelMetrics.contentSize(fitting: popoverOff, visibleHeight: popoverVisible).height,
+                       accuracy: 1)
+    }
+
+    private func menu(preferences: PreferencesStore, store: PowerReadingStore, router: AppRouter) -> some View {
+        MenuBarRootView()
+            .environmentObject(router)
+            .environmentObject(store)
+            .environmentObject(preferences)
+    }
+
+    private func panelHost(componentReadingsEnabled: Bool = true,
+                           includesComponents: Bool = true,
+                           reading: PowerReading = .sampleCharging) -> NSHostingView<StatusPanelView> {
+        let view = StatusPanelView(reading: reading, chargerDescription: "96 W USB-C charger",
+                                   componentReadingsEnabled: componentReadingsEnabled,
+                                   includesComponents: includesComponents,
+                                   onSettings: {}, onQuit: {})
+        let host = NSHostingView(rootView: view)
+        host.layoutSubtreeIfNeeded()
+        return host
+    }
+
+    private func reading(count: Int) -> PowerReading {
+        PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64, detail: "full in about 38 min",
+                     components: (0..<count).map { PowerComponent(name: "Part \($0)", watts: Double($0) + 1) },
+                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .charging,
+                     capabilities: .init(battery: .available, charger: .available,
+                                         systemDraw: .available, components: .available),
+                     source: .fixture, chargerWatts: 65, systemWatts: 22.9)
+    }
+
+    private var desktopReading: PowerReading {
+        PowerReading(mode: .systemDraw, watts: nil, detail: "No battery, so it’s all draw",
+                     components: [PowerComponent(id: "cpu", name: "CPU", watts: 14.6),
+                                  PowerComponent(id: "gpu", name: "GPU", watts: 11.2),
+                                  PowerComponent(id: "ssd", name: "SSD", watts: 1.9),
+                                  PowerComponent(id: "other", name: "Other", watts: 10.5)],
+                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .noBattery,
+                     capabilities: .init(battery: .unsupported, charger: .unsupported,
+                                         systemDraw: .available, components: .available),
+                     source: .fixture, systemWatts: 38.2)
+    }
+
+    private func assertDoesNotScroll(_ host: NSView) {
+        let fitted = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: fitted),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.frame = window.contentView?.bounds ?? .zero
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.close() }
+        host.layoutSubtreeIfNeeded()
+        func walk(_ candidate: NSView) {
+            if let scroll = candidate as? NSScrollView {
+                let content = scroll.documentView?.frame.height ?? 0
+                let visible = scroll.contentView.bounds.height
+                XCTAssertLessThanOrEqual(content, visible + 1,
+                                        "dropdown content scrolls by \(content - visible)")
+            }
+            candidate.subviews.forEach(walk)
+        }
+        walk(host)
+    }
+
+    private func flushLayout() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
     }
 }

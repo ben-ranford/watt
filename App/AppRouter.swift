@@ -29,6 +29,12 @@ final class AppRouter: ObservableObject {
     /// The app composition supplies native termination; unit tests observe without exiting.
     var onUninstalled: () -> Void = {}
     var onMaintenanceHandoff: () -> Void = {}
+    /// Writes the open panel or Settings window before this process quits for an update.
+    var captureUpdateInterface: () -> Void = {}
+    /// Arms the detached relaunch. False means this process must stay; the install did not come back.
+    var armUpdateRelaunch: () -> Bool = { true }
+    /// Set only when this process was opened by an update relaunch.
+    var pendingUpdateInterface: UpdateInterfaceSnapshot?
 
     /// P05 owns effects and evidence. No presentation-supplied paths or broad cleanup.
     func configureUninstall(coordinator: any UninstallCoordinator) {
@@ -168,7 +174,9 @@ final class AppRouter: ObservableObject {
     /// deadline is shorter, but a dropped completion never reaches it. Tests
     /// shorten this. Zero disables it.
     var updateCheckTimeout: TimeInterval = 75
-    private var updateCheckDeadline: DispatchWorkItem?
+    /// Production sleeps on the main actor. Tests advance a fake clock instead.
+    var updateCheckScheduler: any UpdateScheduling = TaskUpdateScheduler()
+    private var updateCheckDeadlineID: UUID?
     /// The Software Update window is on screen for this check, including a blank
     /// frame that has not drawn Checking yet. The timeout then shows couldn’t-check.
     private var updateCheckShowsResult = false
@@ -185,9 +193,9 @@ final class AppRouter: ObservableObject {
     var canScheduleAutomaticChecks: Bool {
         updateService != nil && updateConfigurationFailure == nil
     }
-    /// Why the updater is off. Launch sets this from where this copy runs.
+    /// Why the updater is off. Launch sets this from the feed and where this copy runs.
     var updateUnavailableCause: UpdateUnavailableCause = .notConfigured
-    /// Shown under the disabled Check for Updates button. A configured updater stays quiet.
+    /// Shown under the disabled Check for Updates button. A configured updater in a supported folder stays quiet.
     var updateUnavailableReason: String? {
         guard updateService == nil || updateConfigurationFailure != nil else { return nil }
         return updateUnavailableCause.message
@@ -316,26 +324,83 @@ final class AppRouter: ObservableObject {
     @Published private(set) var resumingProtectedUpdate = false
 
     func recoverUpdateStartup(adapter: UpdateAdapter) async {
+        reconcilePersistedUpdate(adapter: adapter)
         let pending = await adapter.recoverProtectedStartup()
-        let next = adapter.state
-        if updates.restoreVerifiedTransaction(next) {
-            if case .completed(let receipt) = next {
-                downloadVersion = nil
-                pendingProtectedReceipt = nil
+        switch adapter.state {
+        case .completed(let receipt):
+            downloadVersion = nil
+            pendingProtectedReceipt = nil
+            pendingReadyOffer = false
+            if updates.restoreVerifiedTransaction(.completed(receipt)) || updates.state == .completed(receipt) {
                 noteHelperFollowUp(receipt)
-                return
             }
-            if let item = pending.first {
+        case .staged(let receipt):
+            if let item = pending.first(where: { $0.receipt == receipt }) {
                 pendingProtectedReceipt = item.receipt
                 downloadVersion = item.version
+                _ = updates.restoreVerifiedTransaction(.staged(receipt))
+                pendingReadyOffer = true
+                showReadyUpdateIfPresentationAllows()
             }
+        default:
+            // The previous process quit after persisting completion. This process
+            // is the one that should offer the helper follow-up.
+            if case .completed(let receipt) = updates.state {
+                noteHelperFollowUp(receipt)
+            }
+        }
+    }
+
+    /// Launch and every manual check call this before trusting a saved receipt.
+    /// A stale staged update is dropped so Check for Updates can run. A newer
+    /// staged update is offered as Install.
+    func reconcilePersistedUpdate(adapter: UpdateAdapter, now: Date = Date()) {
+        let offers = adapter.reconcilePersistedReadyUpdates(now: now)
+        if let offer = offers.max(by: { $0.build < $1.build }) {
+            adoptReadyOffer(offer)
             return
         }
-        // The previous process quit after persisting completion. This process
-        // is the one that should offer the helper follow-up.
-        if case .completed(let receipt) = updates.state {
-            noteHelperFollowUp(receipt)
+        guard !adapter.hasUnresolvedUpdate() else { return }
+        releaseBlockingReceipt()
+    }
+
+    private var pendingReadyOffer = false
+
+    /// The Settings and menu controls offer Install instead of a disabled check.
+    var offersReadyInstall: Bool { readyReceipt != nil || pendingProtectedReceipt != nil }
+
+    private func adoptReadyOffer(_ offer: UpdateAdapter.PersistedReadyUpdate) {
+        if case .failed(_, .some(let blocking)) = updates.state, blocking != offer.receipt {
+            _ = updates.acknowledgeDiscard(blocking, generation: updates.generation)
         }
+        let adopted = updates.restoreVerifiedTransaction(.staged(offer.receipt))
+        guard adopted || updates.state == .staged(offer.receipt) else { return }
+        downloadVersion = offer.version
+        pendingReadyOffer = true
+        showReadyUpdateIfPresentationAllows()
+    }
+
+    private func showReadyUpdateIfPresentationAllows() {
+        guard pendingReadyOffer, presentationReady else { return }
+        pendingReadyOffer = false
+        present(.softwareUpdate)
+    }
+
+    /// A persisted receipt that reconciliation proved is not installable.
+    private func releaseBlockingReceipt() {
+        switch updates.state {
+        case .failed(_, .some(let receipt)):
+            _ = updates.acknowledgeDiscard(receipt, generation: updates.generation)
+        case .staged(let receipt), .installing(let receipt), .awaitingRelaunch(let receipt),
+             .handoffAccepted(let receipt), .adminRequired(let receipt):
+            let generation = updates.generation
+            guard updates.accept(.failed(.cancelled, receipt), generation: generation) else { return }
+            _ = updates.acknowledgeDiscard(receipt, generation: updates.generation)
+        default:
+            break
+        }
+        pendingReadyOffer = false
+        downloadVersion = nil
     }
 
     func resumeProtectedUpdate() async {
@@ -446,21 +511,40 @@ final class AppRouter: ObservableObject {
         return true
     }
 
-    /// The replacement process is already running. Record that, then quit.
-    /// A failed write still quits: leaving this process up is the stuck-handoff bug.
+    /// The replacement bundle is in place. Arm a relaunch that survives this
+    /// process, remember what was open, then quit. If the relaunch cannot be
+    /// armed, stay running.
     func finishLaunchedUpdate(_ next: UpdateState, receipt: OperationReceipt, generation: UUID) {
         switch next {
         case .completed(let completed) where completed == receipt:
             _ = updates.accept(.installing(receipt), generation: generation)
             _ = updates.accept(.awaitingRelaunch(receipt), generation: generation)
             _ = updates.accept(.completed(receipt), generation: generation)
+            guard armUpdateRelaunch() else {
+                readyIntent = nil
+                readyInstallFailure = ReadyInstallFailure(message: Self.readyInstallFailureMessage(.interruptedUpdate))
+                present(.softwareUpdate)
+                return
+            }
+            captureUpdateInterface()
         case .handoffAccepted(let accepted) where accepted == receipt:
             _ = updates.accept(.handoffAccepted(receipt), generation: generation)
+            captureUpdateInterface()
         default:
             return
         }
         readyInstallFailure = nil
         onMaintenanceHandoff()
+    }
+
+    /// Opens the panel or Settings that were up when the update began.
+    func applyPendingUpdateInterface() {
+        guard let snapshot = pendingUpdateInterface else { return }
+        pendingUpdateInterface = nil
+        // Settings closes the dropdown. Open it first, then the panel, so a
+        // panel that was up is still up when both were open.
+        if snapshot.settingsOpen { showSettings() }
+        if snapshot.panelOpen { showStatusPanel() }
     }
 
     private func failReadyInstall(_ reason: ServiceFailure, receipt: OperationReceipt, generation: UUID, presentation: UUID) {
@@ -820,7 +904,9 @@ final class AppRouter: ObservableObject {
     func showStatusPanel() { menuSetupPresentationID = nil; present(.statusPanel) }
     func showSettings() { menuSetupPresentationID = nil; present(.settings) }
     /// No production endpoint/trust composition is configured by default. Fail closed.
+    /// A folder the updater cannot replace keeps the check disabled.
     var canCheckForUpdates: Bool {
+        guard updateUnavailableCause != .unsupportedLocation else { return false }
         guard !upToDatePresented, updateService != nil, updateCheck == nil, downloadTask == nil, !cancellationPending else { return false }
         switch updates.state {
         case .idle, .completed, .failed(_, nil): return true
@@ -849,6 +935,7 @@ final class AppRouter: ObservableObject {
                                      finished: @escaping @MainActor (ServiceOutcome<String?>) -> Void) -> Bool {
         guard canScheduleAutomaticChecks, isEnabled(), canCheckForUpdates, let updateService else { return false }
         guard updates.accept(.checking, generation: updates.generation) else { return false }
+        UpdateDiagnostics.checkStarted("automatic")
         let generation = updates.renewGeneration()
         updateOfferIntent = nil
         offeredUpdateNotes = nil
@@ -944,6 +1031,10 @@ final class AppRouter: ObservableObject {
 
     func notePresentationReady() {
         presentationReady = true
+        if pendingReadyOffer {
+            pendingReadyOffer = false
+            present(.softwareUpdate)
+        }
         deliverHelperUpdateFollowUp()
     }
 
@@ -981,6 +1072,7 @@ final class AppRouter: ObservableObject {
     private func beginUpdateCheck() -> Bool {
         guard canCheckForUpdates, let updateService else { return false }
         guard updates.accept(.checking, generation: updates.generation) else { return false }
+        UpdateDiagnostics.checkStarted("manual")
         let generation = updates.renewGeneration()
         updateOfferIntent = nil
         offeredUpdateNotes = nil
@@ -1021,16 +1113,16 @@ final class AppRouter: ObservableObject {
         disarmUpdateCheckTimeout()
         let timeout = updateCheckTimeout
         guard timeout.isFinite, timeout > 0 else { return }
-        let item = DispatchWorkItem { [weak self] in
+        updateCheckDeadlineID = updateCheckScheduler.schedule(after: timeout) { [weak self] in
             self?.expireUpdateCheck(generation: generation)
         }
-        updateCheckDeadline = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: item)
     }
 
     private func disarmUpdateCheckTimeout() {
-        updateCheckDeadline?.cancel()
-        updateCheckDeadline = nil
+        if let updateCheckDeadlineID {
+            updateCheckScheduler.cancel(updateCheckDeadlineID)
+        }
+        updateCheckDeadlineID = nil
     }
 
     /// Moves a check that never finished out of `.checking`. A silent automatic
@@ -1053,13 +1145,22 @@ final class AppRouter: ObservableObject {
     }
 
     /// Invalidate before signalling cancellation, including non-cooperative services.
+    /// A saved cancel drops the in-flight task immediately so the next check is not
+    /// stuck behind a transport that never resumes.
     @discardableResult
     func cancelUpdateCheck() -> Bool {
         guard updates.state == .checking else { return false }
         let saved = updates.cancel()
-        updateCheck?.cancel()
-        updateCheckShowsResult = false
-        disarmUpdateCheckTimeout()
+        let task = updateCheck
+        if saved {
+            updateCheck = nil
+            updateCheckToken = nil
+            updateCheckShowsResult = false
+            disarmUpdateCheckTimeout()
+            UpdateDiagnostics.checkOutcome("cancelled")
+            SoftwareUpdateWindowMetrics.closePresentedWindow()
+        }
+        task?.cancel()
         return saved
     }
 

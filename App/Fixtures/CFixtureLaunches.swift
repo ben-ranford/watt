@@ -369,6 +369,7 @@ final class C0410PanelSelection: NSObject, NSPopoverDelegate {
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: MenuBarRootView()
             .environmentObject(router).environmentObject(store).environmentObject(preferences))
+        StatusPanelAnchor.register(popover)
         button.target = self
         button.action = #selector(togglePanel)
     }

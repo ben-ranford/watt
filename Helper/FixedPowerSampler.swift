@@ -36,6 +36,36 @@ public struct FixedPowerSampler: HelperCaptureRunning {
         await captureCommand(executable: "/bin/sh", arguments: ["-c", fixture.script])
     }
 
+    #if DEBUG
+    /// One fixed child, chosen by name. The name is not a path, a shell command, or an environment.
+    public static func debugFixture(_ name: String) async -> HelperCapture? {
+        let fixture: TestFixture?
+        switch name {
+        case "ignoresTermination": fixture = .ignoresTermination
+        case "overflowingStreams": fixture = .overflowingStreams
+        case "successful": fixture = .successful
+        default: fixture = nil
+        }
+        guard let fixture else { return nil }
+        return await captureFixture(fixture)
+    }
+    #endif
+
+    #if DEBUG
+    /// Tells a debug listener that `run` has a live child. Release builds omit this.
+    public final class HelperDebugSpawn: @unchecked Sendable {
+        public static let shared = HelperDebugSpawn()
+        private let lock = NSLock()
+        private var handler: (@Sendable () -> Void)?
+        public func arm(_ handler: @escaping @Sendable () -> Void) { lock.withLock { self.handler = handler } }
+        public func disarm() { lock.withLock { self.handler = nil } }
+        func signal() {
+            let handler = lock.withLock { self.handler }
+            handler?()
+        }
+    }
+    #endif
+
     private static func captureCommand(executable: String, arguments: [String]) async -> HelperCapture {
         let cancellation = CaptureCancellation()
         return await withTaskCancellationHandler {
@@ -99,6 +129,9 @@ public struct FixedPowerSampler: HelperCaptureRunning {
         close(out[1]); out[1] = -1
         close(err[1]); err[1] = -1
         guard spawnResult == 0 else { reaped = true; return result() }
+        #if DEBUG
+        HelperDebugSpawn.shared.signal()
+        #endif
         reaped = false
         status = .completed
         var ownsChild = true

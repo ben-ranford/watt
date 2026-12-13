@@ -29,7 +29,7 @@ final class NativeCaptureDelegate: NSObject, NSApplicationDelegate {
         )
         .environment(\.locale, Locale(identifier: "en_US"))
         .environment(\.colorScheme, c01 ? .dark : .light)
-        .frame(width: WattSpacing.panelWidth, height: c01 || c02 ? WattSpacing.panelHeight : nil)
+        .frame(width: WattSpacing.panelWidth)
         let hostingView = NSHostingView(rootView: panel)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: hostingView.fittingSize),
