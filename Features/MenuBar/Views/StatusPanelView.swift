@@ -331,6 +331,27 @@ struct StatusPanelAccessibilityRow: Equatable {
     }
 }
 
+struct StatusPanelLowPowerModePresentation {
+    struct Recovery {
+        let title: String
+        let message: String
+        let action: String
+        var feedback: String? = nil
+        var working = false
+        let perform: () -> Void
+
+        var buttonTitle: String { working ? "Working…" : action }
+    }
+
+    static let onLabel = "Low Power Mode on"
+    var isOn = false
+    var recovery: Recovery? = nil
+
+    func accessibilitySummary(_ base: String) -> String {
+        isOn ? base + ", " + Self.onLabel : base
+    }
+}
+
 struct StatusPanelView: View {
     let reading: PowerReading
     var chargerDescription: String? = nil
@@ -365,18 +386,23 @@ struct StatusPanelView: View {
     private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
 
     private var modeOn: Bool { lowPowerMode?.active == .low }
-    var panelAccessibilitySummary: String {
-        modeOn ? model.voiceOverSummary + ", Low Power Mode on" : model.voiceOverSummary
+    var lowPowerPresentation: StatusPanelLowPowerModePresentation {
+        StatusPanelLowPowerModePresentation(isOn: modeOn, recovery: recovery)
     }
-    private var recovery: (title: String, message: String, action: String, perform: () -> Void)? {
+    var panelAccessibilitySummary: String {
+        lowPowerPresentation.accessibilitySummary(model.voiceOverSummary)
+    }
+    private var recovery: StatusPanelLowPowerModePresentation.Recovery? {
         guard let lowPowerMode else { return nil }
         if lowPowerMode.showsSetup {
             let enabled = lowPowerMode.requestedEnabled ?? !modeOn
             let message = lowPowerMode.control == .helperUpdateRequired
                 ? "Update Watt’s helper to change Low Power Mode."
                 : "Set up Watt’s helper to change Low Power Mode."
-            return (enabled ? "Turn on Low Power Mode" : "Turn off Low Power Mode",
-                    message, lowPowerModeSetupAction, onLowPowerModeSetup)
+            return .init(title: enabled ? "Turn on Low Power Mode" : "Turn off Low Power Mode",
+                         message: message, action: lowPowerModeSetupAction,
+                         feedback: lowPowerModeSetupFeedback, working: lowPowerModeSetupBusy,
+                         perform: onLowPowerModeSetup)
         }
         if case .failed(let enabled) = lowPowerMode.control {
             let status: String
@@ -391,7 +417,8 @@ struct StatusPanelView: View {
             } else {
                 title = enabled ? "Couldn’t turn on Low Power Mode" : "Couldn’t turn off Low Power Mode"
             }
-            return (title, "\(status) Try again.", "Try Again", onLowPowerModeRetry)
+            return .init(title: title, message: "\(status) Try again.", action: "Try Again",
+                         perform: onLowPowerModeRetry)
         }
         return nil
     }
@@ -399,6 +426,7 @@ struct StatusPanelView: View {
     var body: some View {
         if theme == .platinum {
             PlatinumStatusPanel(model: model, reading: reading, accessibilityPrefix: accessibilityPrefix,
+                                lowPowerMode: lowPowerPresentation,
                                 onContinueSetup: onContinueSetup, onRetry: onRetry, isRetrying: isRetrying,
                                 onInstallHelper: onInstallHelper, onSettings: onSettings, onQuit: onQuit)
         } else {
@@ -475,7 +503,7 @@ struct StatusPanelView: View {
                         .wattFade(.state, when: model.structure.hasSubtitle, enabled: motionEnabled)
                 }
                 if modeOn {
-                    Label("Low Power Mode on", systemImage: "leaf")
+                    Label(StatusPanelLowPowerModePresentation.onLabel, systemImage: "leaf")
                         .font(WattTypography.subheadline)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("panel.lowPowerMode.on")
@@ -498,16 +526,15 @@ struct StatusPanelView: View {
                         .font(WattTypography.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if lowPowerMode?.showsSetup == true, let lowPowerModeSetupFeedback {
-                        Text(lowPowerModeSetupFeedback)
+                    if let feedback = recovery.feedback {
+                        Text(feedback)
                             .font(WattTypography.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(lowPowerMode?.showsSetup == true && lowPowerModeSetupBusy ? "Working…" : recovery.action,
-                           action: recovery.perform)
+                    Button(recovery.buttonTitle, action: recovery.perform)
                         .buttonStyle(.borderless)
-                        .disabled(lowPowerMode?.showsSetup == true && lowPowerModeSetupBusy)
+                        .disabled(recovery.working)
                         .wattControlLabel(recovery.action)
                         .accessibilityIdentifier("panel.lowPowerMode.recovery")
                 }

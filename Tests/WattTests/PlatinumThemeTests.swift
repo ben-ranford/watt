@@ -154,6 +154,40 @@ final class PlatinumThemeTests: XCTestCase {
         XCTAssertGreaterThan(standard.fittingSize.height, 0)
     }
 
+    func testPlatinumPanelUsesTheSharedLowPowerModeSummaryAndRecovery() throws {
+        let ordinary = StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {})
+        let enabled = StatusPanelView(reading: .sampleCharging,
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {})
+        var setupRequests = 0
+        let needsSetup = StatusPanelView(reading: .sampleCharging,
+            lowPowerMode: .init(active: .low, control: .helperUpdateRequired,
+                                showsSetup: true, requestedEnabled: false),
+            lowPowerModeSetupAction: "Update Helper…", onLowPowerModeSetup: { setupRequests += 1 },
+            onSettings: {}, onQuit: {})
+
+        XCTAssertEqual(enabled.panelAccessibilitySummary, ordinary.panelAccessibilitySummary + ", Low Power Mode on")
+        let recovery = try XCTUnwrap(needsSetup.lowPowerPresentation.recovery)
+        XCTAssertEqual(recovery.title, "Turn off Low Power Mode")
+        XCTAssertEqual(recovery.buttonTitle, "Update Helper…")
+        recovery.perform()
+        XCTAssertEqual(setupRequests, 1)
+
+        func size(for panel: StatusPanelView, tokens: PlatinumTokens, scheme: ColorScheme) -> NSSize {
+            let host = NSHostingView(rootView: themed(panel, tokens: tokens, scheme: scheme))
+            pump(host)
+            return host.fittingSize
+        }
+        for (mode, scheme): (PlatinumMode, ColorScheme) in [(.blueLight, .light), (.blueDark, .dark)] {
+            let tokens = PlatinumTokens.resolve(mode: mode, increaseContrast: false)
+            let ordinarySize = size(for: ordinary, tokens: tokens, scheme: scheme)
+            let enabledSize = size(for: enabled, tokens: tokens, scheme: scheme)
+            let recoverySize = size(for: needsSetup, tokens: tokens, scheme: scheme)
+            XCTAssertEqual(recoverySize.width, WattSpacing.panelWidth)
+            XCTAssertGreaterThan(enabledSize.height, ordinarySize.height)
+            XCTAssertGreaterThan(recoverySize.height, enabledSize.height)
+        }
+    }
+
     func testPlatinumRetryPanelRetainsConnectorAndSerialWhenWattsAreUnavailable() {
         func metadataOnly(connector: ChargerConnector?, serial: String?) -> PowerReading {
             PowerReading(mode: .noReading, watts: nil, source: .system,

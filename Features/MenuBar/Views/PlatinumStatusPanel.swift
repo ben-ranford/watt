@@ -6,6 +6,7 @@ struct PlatinumStatusPanel: View {
     var model: StatusPanelModel
     var reading: PowerReading
     var accessibilityPrefix: String
+    var lowPowerMode = StatusPanelLowPowerModePresentation()
     var onContinueSetup: () -> Void
     var onRetry: () -> Void
     var isRetrying: Bool
@@ -18,6 +19,10 @@ struct PlatinumStatusPanel: View {
         PlatinumSurface.statusPanel.style(tokens: tokens)
     }
 
+    private var panelHeight: CGFloat? {
+        lowPowerMode.isOn || lowPowerMode.recovery != nil ? nil : model.panelHeight
+    }
+
     var body: some View {
         let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
         VStack(alignment: .leading, spacing: 8) {
@@ -28,9 +33,12 @@ struct PlatinumStatusPanel: View {
             header(tokens)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(model.summaryLabel)
-                .accessibilityValue(model.voiceOverSummary)
+                .accessibilityValue(lowPowerMode.accessibilitySummary(model.voiceOverSummary))
                 .accessibilityIdentifier("\(accessibilityPrefix).summary")
             PlatinumSeparator()
+            if let recovery = lowPowerMode.recovery {
+                recoveryBlock(recovery, tokens: tokens)
+            }
             if model.hasNoReading {
                 HStack {
                     Text(NoReadingPresentation.retryLabel)
@@ -73,12 +81,12 @@ struct PlatinumStatusPanel: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 14)
-        .frame(width: WattSpacing.panelWidth, height: model.panelHeight, alignment: .top)
+        .frame(width: WattSpacing.panelWidth, height: panelHeight, alignment: .top)
         .background(tokens.color(tokens.menuBg))
         .overlay(Rectangle().strokeBorder(tokens.color(tokens.windowFrame), lineWidth: 1))
         .background(alignment: .bottomTrailing) {
             tokens.color(tokens.bevelDarkShadow)
-                .frame(width: WattSpacing.panelWidth, height: model.panelHeight ?? 8)
+                .frame(width: WattSpacing.panelWidth, height: panelHeight ?? 8)
                 .offset(x: PlatinumMetrics.menuShadow, y: PlatinumMetrics.menuShadow)
                 .zIndex(-1)
         }
@@ -104,6 +112,35 @@ struct PlatinumStatusPanel: View {
                     .foregroundStyle(tokens.color(tokens.textSecondary))
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if lowPowerMode.isOn {
+                Label(StatusPanelLowPowerModePresentation.onLabel, systemImage: "leaf")
+                    .font(PlatinumFontRegistration.font(.small))
+                    .foregroundStyle(tokens.color(tokens.textSecondary))
+                    .accessibilityIdentifier("panel.lowPowerMode.on")
+            }
+        }
+    }
+
+    private func recoveryBlock(_ recovery: StatusPanelLowPowerModePresentation.Recovery,
+                               tokens: PlatinumTokens) -> some View {
+        VStack(alignment: .leading, spacing: WattSpacing.xs) {
+            Text(recovery.title)
+                .font(PlatinumFontRegistration.font(.systemEmphasized))
+                .foregroundStyle(tokens.color(tokens.textPrimary))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(recovery.message)
+                .font(PlatinumFontRegistration.font(.small))
+                .foregroundStyle(tokens.color(tokens.textSecondary))
+                .fixedSize(horizontal: false, vertical: true)
+            if let feedback = recovery.feedback {
+                Text(feedback)
+                    .font(PlatinumFontRegistration.font(.small))
+                    .foregroundStyle(tokens.color(tokens.textSecondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            PlatinumPushButton(title: recovery.buttonTitle, enabled: !recovery.working, action: recovery.perform)
+                .accessibilityLabel(recovery.action)
+                .accessibilityIdentifier("panel.lowPowerMode.recovery")
         }
     }
 
