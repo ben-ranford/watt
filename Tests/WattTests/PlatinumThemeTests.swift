@@ -250,6 +250,41 @@ final class PlatinumThemeTests: XCTestCase {
         return NSScreen.screens.contains { $0.frame.contains(rect) }
     }
 
+    func testPlatinumHelperHidesStaleStatusDuringRemovalAndRestoresItOnCancel() async throws {
+        let router = AppRouter()
+        let setup = router.settingsHelperSetup
+        let helper = FakeHelperService()
+        helper.status = .connected
+        setup.service = helper
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        await setup.turnOn(preferences: preferences)
+        XCTAssertTrue(setup.canRemoveHelper)
+
+        func helperHeight() -> CGFloat {
+            let view = PlatinumHelperBlock(removing: false, remove: {}, message: nil)
+                .environmentObject(router)
+                .environmentObject(preferences)
+                .frame(width: 390)
+            let host = NSHostingView(rootView: view)
+            pump(host)
+            return host.fittingSize.height
+        }
+
+        let connectedHeight = helperHeight()
+        let cancelled: RemovalOutcome = .cancelled
+        router.removeFromSettings = { _ in
+            XCTAssertTrue(setup.isRemoving)
+            XCTAssertEqual(setup.statusTitle, "Removing…")
+            XCTAssertLessThan(helperHeight(), connectedHeight)
+            return cancelled
+        }
+        let result = await router.removeVerifiedHelper(preferences: preferences)
+        XCTAssertEqual(result, cancelled)
+        XCTAssertFalse(setup.isRemoving)
+        XCTAssertTrue(setup.canRemoveHelper)
+        XCTAssertEqual(helperHeight(), connectedHeight, accuracy: 1)
+    }
+
     func testPlatinumDocumentWindowHidesSystemButtons() {
         let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 480, height: 320),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],

@@ -325,31 +325,33 @@ struct PlatinumHelperBlock: View {
     var body: some View {
         let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
         VStack(alignment: .leading, spacing: 8) {
-            PlatinumSettingRow(title: SettingsHelperRows.statusTitle, detail: setup.statusSubtitle) {
+            PlatinumSettingRow(title: SettingsHelperRows.statusTitle,
+                               detail: setup.isRemoving ? nil : setup.statusSubtitle) {
                 Text(setup.statusTitle)
                     .font(PlatinumFontRegistration.font(.application))
                     .foregroundStyle(tokens.color(tokens.textSecondary))
                     .accessibilityIdentifier("settings.helper.status")
             }
-            if setup.state == .requiresApproval {
+            if setup.state == .requiresApproval && !setup.isRemoving {
                 PlatinumPushButton(title: SettingsHelperRows.openSettings, prominent: true, enabled: !removing) {
                     router.openApprovalSettings()
                 }
                 .accessibilityIdentifier("settings.helper.openSettings")
             }
-            if setup.canRepairHelper {
+            if setup.canRepairHelper && !setup.isRemoving {
                 PlatinumPushButton(title: "Repair Helper…", enabled: !removing && !setup.isLoading) {
                     Task { await setup.repairHelper() }
                 }
                 .accessibilityIdentifier("settings.helper.repair")
             }
-            if setup.canInstallHelper {
-                PlatinumPushButton(title: "Install Helper…", enabled: !removing && !setup.isInstalling) {
+            if setup.canInstallHelper && !setup.isRemoving {
+                PlatinumPushButton(title: setup.helperInstallButtonTitle, enabled: !removing && !setup.isInstalling) {
                     Task { await setup.installFromInterface(preferences: preferences) }
                 }
                 .accessibilityIdentifier("settings.helper.install")
-            } else if setup.canRemoveHelper {
-                PlatinumPushButton(title: "Remove…", enabled: !removing && !setup.isLoading, action: remove)
+            } else if setup.canRemoveHelper || setup.isRemoving {
+                PlatinumPushButton(title: "Remove…", enabled: !removing && !setup.isLoading && !setup.isRemoving,
+                                   action: remove)
                     .accessibilityIdentifier("settings.helper.remove")
             } else if setup.helperServiceAvailable {
                 PlatinumPushButton(title: setup.actionTitle, prominent: !setup.wasRemoved, enabled: !removing && setup.canTurnOn) {
@@ -386,7 +388,7 @@ struct PlatinumHelperBlock: View {
                     .font(PlatinumFontRegistration.font(.small))
                     .foregroundStyle(tokens.color(tokens.textSecondary))
                     .accessibilityIdentifier("settings.helper.reconnected")
-            } else if setup.canInstallHelper {
+            } else if setup.canInstallHelper && !setup.isRemoving {
                 Text(HelperPurpose.explanation)
                     .font(PlatinumFontRegistration.font(.small))
                     .foregroundStyle(tokens.color(tokens.textSecondary))
