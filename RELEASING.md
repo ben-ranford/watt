@@ -156,6 +156,8 @@ The key pushes `Casks/watt.rb` to that repository's `main` branch over SSH (`git
 
 **Check for Updates** in the menu and **Check for Updates Now** in Settings are manual checks. They skip a running or paused schedule. They do not skip a halted release.
 
+When **Check for updates automatically** is on, Watt? checks about 30 seconds after launch and then about once a day, on the same scheduler as that launch check. A failed check waits about 15 minutes, then doubles that wait up to about six hours, and a success returns to the daily cadence. Turning the setting off cancels the pending check. A background check that finds nothing does not show the up-to-date alert. A build outside the signed cohort is not offered. With **Install future updates automatically** on, a build the cohort allows is downloaded and staged without opening the software update window. Installation waits while setup, What's New, or that window is open. The menu and Settings do not hold it, because the relaunch restores them. The install then uses the same relaunch as a manual install. The signature and the archive hash are checked again before that install.
+
 `critical: true` skips the schedule for every check, including automatic ones. Set that in `Resources/ReleaseRollout.json` before the release is tagged, and set it back to `false` before the next release so the next one is staged again. `workflow_dispatch` can also mark an already published release critical.
 
 `paused: true` freezes `percent`. The clock does not advance the cohort. A manual check can still opt in. `halted: true` offers the build to nobody, including a manual check, and the cask does not move.
