@@ -43,14 +43,15 @@ final class HelperInstallerTransactionTests: XCTestCase {
             owner: geteuid(), launchd: { _ in }, stopped: { _, _ in })
         return url
     }
-    private func app(_ directory: URL, build: UInt64) throws -> URL {
-        let app = directory.appendingPathComponent("source-\(build).app")
+    private func app(_ directory: URL, build: UInt64, marker: Int = 0) throws -> URL {
+        let app = directory.appendingPathComponent(marker == 0 ? "source-\(build).app" : "source-\(build)-\(marker).app")
         let binaries = app.appendingPathComponent("Contents/MacOS")
         try FileManager.default.createDirectory(at: binaries, withIntermediateDirectories: true)
         let fields = ["CFBundleIdentifier": HelperIdentity.appIdentifier, "CFBundleExecutable": "Watt", "CFBundlePackageType": "APPL", "CFBundleVersion": String(build), "LSMinimumSystemVersion": "13.0"]
         try PropertyListSerialization.data(fromPropertyList: fields, format: .xml, options: 0).write(to: app.appendingPathComponent("Contents/Info.plist"))
         let c = directory.appendingPathComponent("fixture.c")
-        try Data("int main(void) { return \(build); }".utf8).write(to: c)
+        let program = marker == 0 ? "int main(void) { return \(build); }" : "int main(void) { return \(build) + \(marker); }"
+        try Data(program.utf8).write(to: c)
         for (name, identifier) in [("Watt", HelperIdentity.appIdentifier), ("WattHelper", HelperIdentity.helperIdentifier), ("WattMaintenance", HelperIdentity.appIdentifier + ".maintenance")] {
             let binary = binaries.appendingPathComponent(name)
             try command("/usr/bin/clang", [c.path, "-o", binary.path])
@@ -403,6 +404,60 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertThrowsError(try discardReleaseStage(installation: installed.installationID))
         XCTAssertEqual(try Data(contentsOf: staging.appendingPathComponent("manifest.json")), Data("still staged".utf8))
         XCTAssertEqual(try record(), installed)
+    }
+
+    func testExplicitSameBuildReinstallReplacesAndRefusesDowngradeOrBadSignature() throws {
+        let directory = try fixture()
+        defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
+        let first = try app(directory, build: 1_004_005, marker: 1)
+        try install(source: first, approval: approve(first, in: directory), rotate: false)
+        let installed = try record()
+        let helperBefore = try Data(contentsOf: installerEnvironment.helperURL)
+        let same = try app(directory, build: 1_004_005, marker: 2)
+        XCTAssertThrowsError(try install(source: same, approval: approve(same, in: directory), rotate: true)) { error in
+            XCTAssertEqual(error as? InstallerError, .refused)
+        }
+        XCTAssertEqual(try record(), installed)
+        XCTAssertEqual(try Data(contentsOf: installerEnvironment.helperURL), helperBefore)
+
+        try install(source: same, approval: approve(same, in: directory), rotate: true, allowSameBuild: true)
+        let replaced = try record()
+        XCTAssertEqual(replaced.installationID, installed.installationID)
+        XCTAssertEqual(replaced.generation, 2)
+        XCTAssertEqual(replaced.build, 1_004_005)
+        XCTAssertNotEqual(replaced.helperHashes, installed.helperHashes)
+        let replacedHelper = try Data(contentsOf: same.appendingPathComponent("Contents/MacOS/WattHelper"))
+        XCTAssertEqual(try Data(contentsOf: installerEnvironment.helperURL), replacedHelper)
+
+        let older = try app(directory, build: 1_004_004, marker: 1)
+        XCTAssertThrowsError(try install(source: older, approval: approve(older, in: directory), rotate: true, allowSameBuild: true)) { error in
+            XCTAssertEqual(error as? InstallerError, .olderBuild)
+        }
+        XCTAssertEqual(try record().generation, 2)
+        XCTAssertEqual(try Data(contentsOf: installerEnvironment.helperURL), replacedHelper)
+
+        for build in [UInt64(1_004_006), 1_004_005] {
+            let broken = try app(directory, build: build, marker: Int(build))
+            try command("/usr/bin/codesign", ["--remove-signature", broken.appendingPathComponent("Contents/MacOS/Watt").path])
+            XCTAssertThrowsError(try install(source: broken, approval: String(repeating: "ab", count: 32), rotate: true, allowSameBuild: true)) { error in
+                guard case ProtectedTrustError.invalidCode = error else {
+                    return XCTFail("invalid signature must be refused for build \(build), got \(error)")
+                }
+            }
+        }
+        XCTAssertEqual(try record().generation, 2)
+        XCTAssertEqual(try Data(contentsOf: installerEnvironment.helperURL), replacedHelper)
+
+        let approval = try approve(same, in: directory)
+        installerEnvironment.owner = 1
+        XCTAssertThrowsError(try install(source: same, approval: approval, rotate: true, allowSameBuild: true)) { error in
+            guard case ProtectedTrustError.administratorRequired = error else {
+                return XCTFail("same-build replacement still needs the administrator, got \(error)")
+            }
+        }
+        installerEnvironment.owner = geteuid()
+        XCTAssertEqual(try record().generation, 2)
+        XCTAssertEqual(try Data(contentsOf: installerEnvironment.helperURL), replacedHelper)
     }
 
     func testInstallReadsTheRealProcessListBeforePublishingTheRecord() throws {

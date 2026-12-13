@@ -347,7 +347,10 @@ final class FirstRunPolishTests: XCTestCase {
             (ServiceFailure.timedOut, "Installing the helper took too long, so Watt? stopped waiting. Try again."),
             (.cancelled, "Helper installation was cancelled."),
             (.adminRequired, "Watt? couldn’t install the helper. Try again."),
-            (.unknownStatus, "Watt? couldn’t install the helper. Try again.")
+            (.unknownStatus, "Watt? couldn’t install the helper. Try again."),
+            (.incompatibleVersion, "This copy of Watt? is older than the installed helper, so it was not replaced."),
+            (.untrustedIdentity, "This copy of Watt? didn’t pass its code signature check, so the helper was not installed."),
+            (.invalidData, "Watt? didn’t install the helper. This copy was not accepted.")
         ] {
             let setup = SettingsHelperSetup()
             setup.unavailableReason = .installationRequired
@@ -357,6 +360,7 @@ final class FirstRunPolishTests: XCTestCase {
             XCTAssertFalse(setup.isInstalling, "the install button comes back after \(failure)")
             XCTAssertEqual(setup.installResult, expected)
             XCTAssertEqual(setup.message, expected)
+            XCTAssertFalse(expected.contains("\u{2014}"))
         }
     }
 
@@ -386,11 +390,12 @@ final class FirstRunPolishTests: XCTestCase {
         XCTAssertEqual(runningPanel.unavailableComponentsSubtitle, "Unavailable")
         XCTAssertNotEqual(runningPanel.unavailableComponentsValue, "Install")
 
-        // Installed, but for a different copy of Watt?: say so and keep the install that moves it to this copy.
+        // Installed for a different copy of the same build: say so and keep the reinstall.
         let other = SettingsHelperSetup()
         other.unavailableReason = .installationRequired
         other.installHelper = { nil }
         other.installPresence = .otherCopy
+        other.installBuilds = HelperInstallBuilds(candidate: 1_004_005, installed: 1_004_005)
         XCTAssertEqual(other.statusTitle, "Other copy")
         XCTAssertEqual(other.statusSubtitle, "The helper is set up for a different copy of Watt?. Install it again to use it with this copy.")
         XCTAssertTrue(other.canInstallHelper)
@@ -413,6 +418,49 @@ final class FirstRunPolishTests: XCTestCase {
         XCTAssertEqual(StatusPanelModel(reading: .sampleChargedOnAdapter, componentsNeedInstall: true,
                                         componentsInstallSubtitle: absent.componentsInstallSubtitle).unavailableComponentsSubtitle,
                        "Helper not installed")
+    }
+
+    func testSettingsOffersReinstallOnlyWhenTheInstallerWillAcceptIt() {
+        let setup = SettingsHelperSetup()
+        setup.unavailableReason = .installationRequired
+        setup.installHelper = { nil }
+        setup.installPresence = .otherCopy
+
+        setup.installBuilds = HelperInstallBuilds(candidate: 1_004_005, installed: 1_004_005)
+        XCTAssertTrue(HelperReplacementPolicy.explicitReinstallAccepted(candidate: 1_004_005, installed: 1_004_005))
+        XCTAssertFalse(HelperReplacementPolicy.automaticUpgradeAccepted(candidate: 1_004_005, installed: 1_004_005))
+        XCTAssertTrue(setup.canInstallHelper)
+        XCTAssertTrue(setup.statusSubtitle.contains("Install it again"))
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Install Helper…")
+
+        setup.installBuilds = HelperInstallBuilds(candidate: 1_004_006, installed: 1_004_005)
+        XCTAssertTrue(HelperReplacementPolicy.automaticUpgradeAccepted(candidate: 1_004_006, installed: 1_004_005))
+        XCTAssertTrue(setup.canInstallHelper)
+        XCTAssertTrue(setup.statusSubtitle.contains("Install it again"))
+
+        setup.installBuilds = HelperInstallBuilds(candidate: 1_004_004, installed: 1_004_005)
+        XCTAssertFalse(HelperReplacementPolicy.explicitReinstallAccepted(candidate: 1_004_004, installed: 1_004_005))
+        XCTAssertFalse(setup.canInstallHelper)
+        XCTAssertFalse(setup.statusSubtitle.contains("Install it again"))
+        XCTAssertTrue(setup.statusSubtitle.contains("older"))
+        XCTAssertEqual(setup.statusTitle, "Other copy")
+
+        setup.installBuilds = .unknown
+        XCTAssertFalse(setup.canInstallHelper)
+        XCTAssertFalse(setup.statusSubtitle.contains("Install it again"))
+
+        setup.installPresence = .needsUpdate
+        XCTAssertTrue(setup.canInstallHelper, "a newer helper update stays available")
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Update Helper…")
+
+        for text in [setup.statusSubtitle,
+                     HelperInstallOffer.statusSubtitle(presence: .otherCopy, candidate: 1_004_004, installed: 1_004_005),
+                     SettingsHelperSetup.installFailureMessage(.incompatibleVersion),
+                     SettingsHelperSetup.installFailureMessage(.untrustedIdentity),
+                     SettingsHelperSetup.installFailureMessage(.invalidData)] {
+            XCTAssertFalse(text.contains("\u{2014}"), text)
+            XCTAssertFalse(text.contains("Try again"), text)
+        }
     }
 
     func testFailedInstallRechecksWhatIsOnThisMac() async {
@@ -446,6 +494,18 @@ final class FirstRunPolishTests: XCTestCase {
                        .failure(.cancelled))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.exited(status: 1, output: "", errors: "execution error: interrupted (1)")),
                        .failure(.adminRequired))
+        let refused = """
+        WattHelperInstaller refused: olderBuild
+        Usage:
+          --replace-reviewed
+        """
+        XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.exited(status: 78, output: "", errors: refused)),
+                       .failure(.incompatibleVersion))
+        XCTAssertEqual(HelperBundleInstall.failure(inInstallerText: "WattHelperInstaller refused: invalidCode\n"),
+                       .untrustedIdentity)
+        XCTAssertEqual(HelperBundleInstall.failure(inInstallerText: "execution error: WattHelperInstaller refused: refused (78)"),
+                       .invalidData)
+        XCTAssertNil(HelperBundleInstall.failure(inInstallerText: "execution error: interrupted (1)"))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.timedOut), .failure(.timedOut))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.launchFailed), .failure(.unknownStatus))
         let prompt = HelperInstallWait.forCommand(.init(executable: "/usr/bin/osascript", arguments: [], privileged: true))
@@ -474,6 +534,17 @@ final class FirstRunPolishTests: XCTestCase {
         XCTAssertEqual(commands[1].arguments, ["--bootstrap-reviewed", "--source", source.path, "--approval", digest])
         XCTAssertNil(HelperBundleInstall.approvalDigest(in: "Approval: NOPE\n"))
         XCTAssertEqual(HelperBundleInstall.reviewed(installer: installer, source: source, approval: digest, rotate: true).arguments.first, "--rotate-reviewed")
+        XCTAssertEqual(HelperBundleInstall.reviewed(installer: installer, source: source, approval: digest, rotate: true, allowSameBuild: true).arguments,
+                       ["--replace-reviewed", "--source", source.path, "--approval", digest])
+        var explicit: [HelperBundleInstall.Command] = []
+        let replaced = await HelperBundleInstall.install(installer: installer, source: source, rotate: true, allowSameBuild: true) { command in
+            explicit.append(command)
+            if command.arguments.first == "--preflight" { return .success("Approval: \(digest)\n") }
+            return .success("installed\n")
+        }
+        XCTAssertNil(replaced)
+        XCTAssertEqual(explicit.map(\.privileged), [false, true])
+        XCTAssertEqual(explicit.last?.arguments.first, "--replace-reviewed")
     }
 
     func testCheckForUpdatesNowReportsUpToDateAndErrors() async {
