@@ -81,7 +81,7 @@ Use the `Watt-app-pr` zip from the green macOS job on a same-repo pull request. 
 Pass looks like this:
 
 - **Get Power Reading.** No Settings window. The result is one plain sentence, with no dialog: system draw, charger watts, battery percent, and battery state. A measured 0 W stays 0 W. When the panel title is Not charging and the detail is Power source: AC, the battery state is `Not charging`, not `Unknown`. The log contains `reading via=local` or `reading via=keeper` and the same summary. If the panel says No reading, the result is Unavailable, not 0 W. `shortcuts run` may not exit after it prints that sentence. The printed sentence is still the pass.
-- **Open Status Panel.** The power panel opens from the menu-bar button and stays open, including when Shortcuts is hidden. The log contains `status panel shown=true` and `open via=local destination=statusPanel` or `open via=keeper destination=statusPanel`. Settings does not open.
+- **Open Status Panel.** The power panel opens and stays open, including when Shortcuts is hidden. If the menu bar popover cannot appear, Watt? opens the same content in a floating panel. The log contains `status panel shown=true` and `open via=local destination=statusPanel` or `open via=keeper destination=statusPanel`. Settings does not open.
 - **Open Settings.** Settings comes forward. The shortcut still finishes.
 - **Set Menu Bar Display.** The menu-bar item changes to charger input. Settings does not open. The stored mode is the Settings value `Charger`, not the Shortcuts label `Charger Input`:
 

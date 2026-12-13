@@ -16,6 +16,7 @@ enum WattIntentSession {
     /// calling the default no-op.
     private(set) static var presenterReady = false
     private static var pendingDestination: AppDestination?
+    static var statusPanelPresenter: (@MainActor () -> Bool)?
     /// Production activates the accessory app. Tests replace this so they do not
     /// change the host app's activation policy.
     static var activateForIntent: @MainActor () -> Void = defaultActivation
@@ -34,6 +35,7 @@ enum WattIntentSession {
         preferences = nil
         presenterReady = false
         pendingDestination = nil
+        statusPanelPresenter = nil
         activateForIntent = defaultActivation
         performingIntent = 0
         reopenTicket = 0
@@ -106,9 +108,6 @@ enum WattIntentSession {
             reopenTicket += 1
         case "ended":
             remoteIntent = false
-        case "panel":
-            guard presenterReady else { return }
-            router?.showStatusPanel()
         case "settings":
             guard presenterReady else { return }
             router?.showSettings()
@@ -122,7 +121,6 @@ enum WattIntentSession {
 
     private static func relayAction(_ destination: AppDestination) -> String? {
         switch destination {
-        case .statusPanel: return "panel"
         case .settings: return "settings"
         default: return nil
         }
@@ -165,8 +163,20 @@ enum WattIntentSession {
         if role != .keeper, otherCopies() { postRelay("mode", mode: mode.rawValue) }
     }
 
-    static func open(_ destination: AppDestination) throws {
+    static func open(_ destination: AppDestination) async throws {
         guard router != nil else { throw WattIntentFailure.notRunning }
+        if destination == .statusPanel {
+            // A separate process requires the acknowledged socket request.
+            // A distributed notification cannot confirm that the panel appeared.
+            guard role == .keeper || !otherCopies() else { throw WattIntentFailure.panelUnavailable }
+            let deadline = ContinuousClock.now + .seconds(1)
+            while statusPanelPresenter == nil, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            activate()
+            guard statusPanelPresenter?() == true else { throw WattIntentFailure.panelUnavailable }
+            return
+        }
         if role != .keeper, otherCopies() {
             postRelay(relayAction(destination))
             return
@@ -193,10 +203,6 @@ enum WattIntentSession {
     private static func deliver(_ destination: AppDestination) {
         guard let router else { return }
         switch destination {
-        case .statusPanel:
-            // The status-item button toggles. Open must show the popover and
-            // leave it up when the action runs again.
-            router.showStatusPanel()
         case .settings:
             router.showSettings()
         default:
@@ -543,6 +549,7 @@ enum WattReopenDecision: Equatable {
 
 enum WattIntentFailure: Error, Equatable {
     case notRunning
+    case panelUnavailable
 }
 
 /// Numbers the panel would show. Nil is an unmeasured channel, never a stand-in zero.
@@ -652,8 +659,8 @@ final class WattIntentHost: NSObject, @unchecked Sendable {
     }
 
     @MainActor
-    func open(_ destination: AppDestination) throws {
-        try WattIntentSession.open(destination)
+    func open(_ destination: AppDestination) async throws {
+        try await WattIntentSession.open(destination)
     }
 }
 
@@ -778,7 +785,7 @@ enum WattIntentBridge {
         WattIntentBridgeQueue.accept.async {
             WattIntentSocket.acceptLoop(fd: fd) { requestData, respond in
                 Task { @MainActor in
-                    respond(WattIntentBridge.handle(requestData))
+                    respond(await WattIntentBridge.handle(requestData))
                 }
             }
         }
@@ -817,6 +824,7 @@ enum WattIntentBridge {
             return true
         }
         WattIntentLog.notice("open forward failed destination=\(destinationName(destination)) pid=\(getpid())")
+        if reply.failure == "panelUnavailable" { throw WattIntentFailure.panelUnavailable }
         throw WattIntentFailure.notRunning
     }
 
@@ -855,17 +863,17 @@ enum WattIntentBridge {
         return Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    private static func handle(_ data: Data) -> Data {
+    private static func handle(_ data: Data) async -> Data {
         let reply: WattIntentReply
         if let request = try? JSONDecoder().decode(WattIntentRequest.self, from: data) {
-            reply = perform(request)
+            reply = await perform(request)
         } else {
             reply = WattIntentReply(ok: false, intentInFlight: false, failure: "malformed")
         }
         return (try? JSONEncoder().encode(reply)) ?? Data()
     }
 
-    private static func perform(_ request: WattIntentRequest) -> WattIntentReply {
+    private static func perform(_ request: WattIntentRequest) async -> WattIntentReply {
         switch request.action {
         case "probe":
             return WattIntentReply(ok: true, intentInFlight: WattIntentSession.intentSeenRecently)
@@ -883,8 +891,10 @@ enum WattIntentBridge {
                 return WattIntentReply(ok: false, intentInFlight: true, failure: "destination")
             }
             do {
-                try WattIntentSession.open(destination)
+                try await WattIntentSession.open(destination)
                 return WattIntentReply(ok: true, intentInFlight: true)
+            } catch WattIntentFailure.panelUnavailable {
+                return WattIntentReply(ok: false, intentInFlight: true, failure: "panelUnavailable")
             } catch {
                 return WattIntentReply(ok: false, intentInFlight: true, failure: "notRunning")
             }

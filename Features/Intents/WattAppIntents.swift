@@ -4,6 +4,7 @@ extension WattIntentFailure: CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notRunning: "Watt? isn’t running."
+        case .panelUnavailable: "Watt? could not open the power panel."
         }
     }
 }
@@ -100,7 +101,7 @@ struct OpenStatusPanelIntent: AppIntent {
             if try await WattIntentBridge.forwardOpen(.statusPanel) {
                 return
             }
-            try WattIntentHost.shared.open(.statusPanel)
+            try await WattIntentHost.shared.open(.statusPanel)
             WattIntentLog.notice("open via=local destination=statusPanel")
         }
         return .result(dialog: "Opened the power panel.")
@@ -124,7 +125,7 @@ struct OpenSettingsIntent: AppIntent {
             if try await WattIntentBridge.forwardOpen(.settings) {
                 return
             }
-            try WattIntentHost.shared.open(.settings)
+            try await WattIntentHost.shared.open(.settings)
             WattIntentLog.notice("open via=local destination=settings")
         }
         return .result(dialog: "Opened Settings.")

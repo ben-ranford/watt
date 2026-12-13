@@ -6,37 +6,19 @@ import UserNotifications
 import WattHelperShared
 #endif
 
-/// Whether a status-item popover can be shown on this turn. A button that is
-/// not on a screen yet, or a popover that did not appear, gets one more try
-/// after activation has reached the menu bar.
-enum StatusPanelShowPlan: Equatable {
-    case show
-    case retry
-    case unavailable
-
-    static func beforeShow(hasButton: Bool, buttonOnScreen: Bool, mayRetry: Bool) -> Self {
-        if hasButton, buttonOnScreen { return .show }
-        return mayRetry ? .retry : .unavailable
-    }
-
-    static func afterShow(shown: Bool, mayRetry: Bool) -> Self {
-        if shown { return .show }
-        return mayRetry ? .retry : .unavailable
-    }
-}
-
 /// Production menu bar item. The normal launch does not also build MenuBarExtra:
 /// that scene creates a second status item and, when it is not inserted, persists
 /// the automatic Item-0 entry as hidden. This type uses the native status button
 /// and NSPopover; no custom menu-bar chrome or pixel drawing is introduced.
 @MainActor
-final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
+final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private let router: AppRouter
     private let powerStore: PowerReadingStore
     private let preferences: PreferencesStore
     private let owner = StatusItemOwner<NSStatusItem>()
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
+    private var statusPanelWindow: NSPanel?
     private var coachMark: NSPopover?
     private let coachMarkAttempt = CoachMarkShowAttempt()
     private var fallbackWindow: NSWindow?
@@ -75,12 +57,13 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         NSApp.setActivationPolicy(.accessory)
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         owner.claim(statusItem, decision: decision)
-        guard let button = item?.button else { return }
-        button.target = self
-        button.action = #selector(handleStatusClick)
-        button.sendAction(on: [.leftMouseUp])
-        button.font = MenuBarStatusFont.menuBar()
-        updateButton()
+        if let button = item?.button {
+            button.target = self
+            button.action = #selector(handleStatusClick)
+            button.sendAction(on: [.leftMouseUp])
+            button.font = MenuBarStatusFont.menuBar()
+            updateButton()
+        }
 
         // MenuBarExtra is not built on a production launch, so this item owns
         // sampling. Leaving the sampler only on the SwiftUI label would keep
@@ -134,7 +117,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         router.present = { [weak self] destination in
             if destination != .coachMark { self?.closeCoachMark() }
             switch destination {
-            case .statusPanel: self?.showPanel()
+            case .statusPanel: _ = self?.showPanel()
             case .coachMark: self?.presentCoachMark()
             case .settings:
                 guard let self else { return }
@@ -179,6 +162,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
                     .environmentObject(self.router))
             }
         }
+        WattIntentSession.statusPanelPresenter = { [weak self] in self?.showPanel() ?? false }
         WattIntentSession.notePresenterReady()
 
         powerStore.objectWillChange
@@ -250,8 +234,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         powerStateObserver = nil
         if let contextMenuMonitor { NSEvent.removeMonitor(contextMenuMonitor) }
         contextMenuMonitor = nil
-        panel?.close()
-        panel = nil
+        closePanel()
+        WattIntentSession.statusPanelPresenter = nil
         closeCoachMark()
         fallbackWindow?.close()
         fallbackWindow = nil
@@ -282,74 +266,111 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     }
 
     private func togglePanel() {
-        if let panel, panel.isShown {
-            panel.performClose(nil)
-            router.statusPanelPresented = false
-            powerStore.refreshComponentSamplingNeed()
-            return
+        if panel?.isShown == true || statusPanelWindow?.isVisible == true {
+            closePanel()
+        } else if let button = item?.button {
+            NSApp.setActivationPolicy(.accessory)
+            NSApp.activate(ignoringOtherApps: true)
+            _ = showPopover(anchoredTo: button)
         }
-        showPanel()
     }
 
-    /// Open Status Panel and the menu's Open Watt? show the popover. A second
-    /// request leaves it open. The status button still toggles.
-    private func showPanel() {
-        presentStatusPanel(mayRetry: true)
+    /// Programmatic requests can arrive while the status item has no real
+    /// menu-bar slot. A native panel remains usable when AppKit declines the
+    /// popover. Repeated requests bring the current panel forward.
+    func showPanel() -> Bool {
+        closeCoachMark()
+        if let panel, panel.isShown, let window = panel.contentViewController?.view.window,
+           isOnScreen(window) { return true }
+        if let window = statusPanelWindow, window.isVisible {
+            if !isOnScreen(window) { window.center() }
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+            return isOnScreen(window)
+        }
+        if let button = item?.button, let window = button.window {
+            let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+            if !frame.isEmpty, NSScreen.screens.contains(where: { $0.frame.contains(frame) }),
+               showPopover(anchoredTo: button, requireOnScreen: true) { return true }
+        }
+        panel?.close()
+        panel?.contentViewController = nil
+        panel = nil
+        return showPanelWindow()
     }
 
-    /// Shortcuts can ask for the panel while this accessory app is not active.
-    /// `NSPopover.show` then returns with the popover hidden. Activate first,
-    /// anchor on the status button, and try once more on the next main turn.
-    private func presentStatusPanel(mayRetry: Bool) {
-        guard let button = item?.button else {
-            scheduleStatusPanelRetry(mayRetry)
-            return
-        }
-        NSApp.setActivationPolicy(.accessory)
-        NSApp.activate(ignoringOtherApps: true)
-        if panel?.isShown == true {
-            router.statusPanelPresented = true
-            WattIntentLog.notice("status panel shown=true pid=\(getpid())")
-            return
-        }
-        let popover = panel ?? NSPopover()
-        popover.behavior = .transient
-        popover.animates = false
-        popover.delegate = self
-        let host = NSHostingController(rootView:
+    private func makePanelContent() -> NSViewController {
+        NSHostingController(rootView:
             MenuBarRootView()
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences))
+    }
+
+    private func showPopover(anchoredTo button: NSStatusBarButton, requireOnScreen: Bool = false) -> Bool {
+        let popover = panel ?? NSPopover()
+        popover.behavior = .transient
+        popover.animates = false
+        popover.delegate = self
+        let host = makePanelContent()
         popover.contentViewController = host
         StatusPanelAnchor.register(popover)
         panel = popover
-        button.window?.orderFrontRegardless()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        if !popover.isShown {
-            WattIntentLog.notice("status panel shown=false retry=\(mayRetry) onScreen=\(button.window?.screen != nil) pid=\(getpid())")
-            if StatusPanelShowPlan.afterShow(shown: false, mayRetry: mayRetry) == .retry {
-                scheduleStatusPanelRetry(true)
-            }
-        } else {
-            host.view.layoutSubtreeIfNeeded()
-            StatusPanelMetrics.fit(host.view)
+        let onScreen = host.view.window.map(isOnScreen) ?? false
+        guard popover.isShown, !requireOnScreen || onScreen else {
+            popover.close()
+            popover.contentViewController = nil
+            panel = nil
+            return false
         }
-        // The action has opened the panel even when AppKit has not marked the
-        // popover shown yet. A retry can still bring it on screen.
+        host.view.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(host.view)
         router.statusPanelPresented = true
         powerStore.refreshComponentSamplingNeed()
-        WattIntentLog.notice("status panel shown=\(popover.isShown) pid=\(getpid())")
+        WattIntentLog.notice("status panel shown=true surface=popover pid=\(getpid())")
+        return true
     }
 
-    private func scheduleStatusPanelRetry(_ mayRetry: Bool) {
-        guard mayRetry else {
-            WattIntentLog.notice("status panel unavailable pid=\(getpid())")
-            return
+    private func showPanelWindow() -> Bool {
+        guard let screen = NSScreen.main else { return false }
+        let host = makePanelContent()
+        let size = StatusPanelMetrics.contentSize(fitting: host.view.fittingSize,
+                                                  visibleHeight: screen.visibleFrame.height - 48)
+        let window = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                             styleMask: [.titled, .closable, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.title = "Watt? Status Panel"
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.hidesOnDeactivate = false
+        window.isFloatingPanel = true
+        window.contentViewController = host
+        window.delegate = self
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        guard isOnScreen(window) else {
+            window.close()
+            WattIntentLog.notice("status panel shown=false surface=window pid=\(getpid())")
+            return false
         }
-        Task { @MainActor [weak self] in
-            self?.presentStatusPanel(mayRetry: false)
-        }
+        statusPanelWindow = window
+        router.statusPanelPresented = true
+        powerStore.refreshComponentSamplingNeed()
+        WattIntentLog.notice("status panel shown=true surface=window pid=\(getpid())")
+        return true
+    }
+
+    private func isOnScreen(_ window: NSWindow) -> Bool {
+        window.isVisible && NSScreen.screens.contains { $0.visibleFrame.intersects(window.frame) }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard notification.object as? NSWindow === statusPanelWindow else { return }
+        statusPanelWindow = nil
+        router.statusPanelPresented = false
+        powerStore.refreshComponentSamplingNeed()
     }
 
     /// The popover is reused, but its SwiftUI tree is not. Leaving the hosting
@@ -469,7 +490,10 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private func closePanel() {
         panel?.performClose(nil)
         panel = nil
+        statusPanelWindow?.close()
+        statusPanelWindow = nil
         router.statusPanelPresented = false
+        powerStore.refreshComponentSamplingNeed()
     }
 
     private func showFallbackWindow<Content: View>(title: String,

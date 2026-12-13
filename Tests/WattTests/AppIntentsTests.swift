@@ -160,10 +160,14 @@ final class AppIntentsTests: XCTestCase {
         WattIntentSession.activateForIntent = { activations += 1 }
         XCTAssertFalse(OpenStatusPanelIntent.openAppWhenRun)
         XCTAssertFalse(OpenSettingsIntent.openAppWhenRun)
-        try WattIntentSession.open(.statusPanel)
+        try await WattIntentSession.open(.settings)
         XCTAssertTrue(routes.isEmpty)
         WattIntentSession.notePresenterReady()
-        XCTAssertEqual(routes, [.statusPanel])
+        XCTAssertEqual(routes, [.settings])
+        WattIntentSession.statusPanelPresenter = {
+            router.showStatusPanel()
+            return true
+        }
 
         routes.removeAll()
         _ = try await OpenStatusPanelIntent().perform()
@@ -272,7 +276,7 @@ final class AppIntentsTests: XCTestCase {
         XCTAssertEqual(shown, 1)
     }
 
-    func testOpenStatusPanelShowsThePopoverAndLeavesItOpen() throws {
+    func testOpenStatusPanelShowsThePanelAndLeavesItOpen() async throws {
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.onboarding.checkpoint = .runningDefaults
         let store = PowerReadingStore(currentReading: .sampleCharging,
@@ -283,20 +287,40 @@ final class AppIntentsTests: XCTestCase {
         delegate.installFallbackStatusItem(router: router, powerStore: store, preferences: preferences)
         install(store: store, router: router, preferences: preferences)
         WattIntentSession.notePresenterReady()
-        try WattIntentSession.open(.statusPanel)
+        try await WattIntentSession.open(.statusPanel)
         XCTAssertTrue(router.statusPanelPresented)
-        try WattIntentSession.open(.statusPanel)
+        try await WattIntentSession.open(.statusPanel)
         XCTAssertTrue(router.statusPanelPresented)
     }
 
-    func testStatusPanelRetriesUntilTheButtonIsOnScreen() {
-        XCTAssertEqual(StatusPanelShowPlan.beforeShow(hasButton: false, buttonOnScreen: false, mayRetry: true), .retry)
-        XCTAssertEqual(StatusPanelShowPlan.beforeShow(hasButton: true, buttonOnScreen: false, mayRetry: true), .retry)
-        XCTAssertEqual(StatusPanelShowPlan.beforeShow(hasButton: true, buttonOnScreen: true, mayRetry: false), .show)
-        XCTAssertEqual(StatusPanelShowPlan.beforeShow(hasButton: false, buttonOnScreen: false, mayRetry: false), .unavailable)
-        XCTAssertEqual(StatusPanelShowPlan.afterShow(shown: false, mayRetry: true), .retry)
-        XCTAssertEqual(StatusPanelShowPlan.afterShow(shown: true, mayRetry: false), .show)
-        XCTAssertEqual(StatusPanelShowPlan.afterShow(shown: false, mayRetry: false), .unavailable)
+    func testOpenStatusPanelWaitsForAVisiblePresenterAndReportsFailure() async throws {
+        let router = AppRouter()
+        install(router: router)
+        let opening = Task { try await OpenStatusPanelIntent().perform() }
+        await Task.yield()
+        WattIntentSession.statusPanelPresenter = { true }
+        _ = try await opening.value
+        WattIntentSession.statusPanelPresenter = { false }
+        await XCTAssertThrowsErrorAsync(try await OpenStatusPanelIntent().perform(), .panelUnavailable)
+    }
+
+    func testProgrammaticPanelUsesNativeWindowWithoutAMenuBarSlot() throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.main)
+        let router = AppRouter()
+        let store = PowerReadingStore(currentReading: .sampleCharging)
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        let statusItem = WattFallbackStatusItem(router: router, powerStore: store, preferences: preferences)
+        defer { statusItem.uninstall() }
+
+        XCTAssertTrue(statusItem.showPanel())
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.title == "Watt? Status Panel" && $0.isVisible })
+        XCTAssertTrue(screen.visibleFrame.intersects(panel.frame))
+        XCTAssertTrue(statusItem.showPanel())
+        XCTAssertEqual(NSApp.windows.filter { $0.title == panel.title && $0.isVisible }.count, 1)
+        panel.close()
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertFalse(router.statusPanelPresented)
     }
 
     func testReopenDoesNotOpenSettingsWhileAnIntentIsRunning() {
@@ -333,7 +357,7 @@ final class AppIntentsTests: XCTestCase {
     func testMissingSessionFailsClosed() async {
         assertUnavailable(WattIntentSession.currentReading())
         await XCTAssertThrowsErrorAsync(try WattIntentSession.setDisplayMode(.draw), WattIntentFailure.notRunning)
-        await XCTAssertThrowsErrorAsync(try WattIntentSession.open(.settings), WattIntentFailure.notRunning)
+        await XCTAssertThrowsErrorAsync(try await WattIntentSession.open(.settings), WattIntentFailure.notRunning)
     }
 
     func testShortcutSurfaceDoesNotExposeHelperOrBypassVerification() throws {
@@ -576,6 +600,10 @@ final class AppIntentsTests: XCTestCase {
         // or the bridge reads the missing-sample value, Unavailable.
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock)
         install(store: store, router: router, preferences: preferences)
+        WattIntentSession.statusPanelPresenter = {
+            router.showStatusPanel()
+            return true
+        }
         WattIntentSession.notePresenterReady()
         XCTAssertEqual(WattIntentSession.currentReading().summary(), "System draw 22.9 W, charger 65.0 W, battery 64%, Charging.")
         WattIntentBridge.startKeeper()
@@ -599,6 +627,10 @@ final class AppIntentsTests: XCTestCase {
         let opened = try await WattIntentBridge.exchange(WattIntentRequest(action: "open", destination: "statusPanel"))
         XCTAssertTrue(opened.ok)
         XCTAssertEqual(routes, [.statusPanel])
+        WattIntentSession.statusPanelPresenter = { false }
+        let unavailable = try await WattIntentBridge.exchange(WattIntentRequest(action: "open", destination: "statusPanel"))
+        XCTAssertFalse(unavailable.ok)
+        XCTAssertEqual(unavailable.failure, "panelUnavailable")
     }
 
     private func prepareClaim(_ probe: ClaimProbe) {
