@@ -248,6 +248,268 @@ private final class IdleDriver: UpdateInstallationDriver {
     func stagingAbsent(receipt: OperationReceipt) throws -> Bool { true }
 }
 
+/// Launch reconciliation for a persisted staged update.
+@MainActor
+final class StaleUpdateHarness {
+    let key = Curve25519.Signing.PrivateKey()
+    let source = StaleUpdateSource()
+    let driver = StaleUpdateDriver()
+    let journal = InMemoryStorage()
+    let defaults = InMemoryStorage()
+    let adapter: UpdateAdapter
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    init(currentBuild: UInt64) {
+        let trust = UpdateTrust(identity: "test.watt", currentBuild: currentBuild,
+                                hostSystemVersion: OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0),
+                                publicKey: key.publicKey)
+        adapter = UpdateAdapter(source: source, driver: driver, storage: journal, trust: trust)
+    }
+
+    @discardableResult
+    func stage(build: UInt64, createdAt: Date, bytes: Data = Data("payload".utf8),
+               files: Bool = true, badSignature: Bool = false,
+               phase: UpdateTransaction.Phase = .staged, installed: Bool = false) throws -> OperationReceipt {
+        let manifest = UpdateManifest(identity: "test.watt", build: build,
+                                      sha256: Data(SHA256.hash(data: bytes)), minimumSystemVersion: "13.0")
+        let payload = try JSONEncoder().encode(manifest)
+        let signature = badSignature ? Data(repeating: 9, count: 64) : try key.signature(for: payload)
+        let receipt = OperationReceipt(createdAt: createdAt)
+        if files { driver.payloads[receipt.id] = bytes }
+        if installed { driver.installed = bytes }
+        let entry = UpdateTransaction(receipt: receipt, release: SignedUpdate(payload: payload, signature: signature), phase: phase)
+        var entries = try journal.read(key: UpdateAdapter.transactionStorageKey).map {
+            try JSONDecoder().decode([UpdateTransaction].self, from: $0)
+        } ?? []
+        entries.append(entry)
+        try journal.write(JSONEncoder().encode(entries), key: UpdateAdapter.transactionStorageKey)
+        try defaults.write(JSONEncoder().encode(UpdateState.staged(receipt)), key: "update.v1")
+        return receipt
+    }
+
+    func publish(build: UInt64, bytes: Data) throws {
+        source.bytes = bytes
+        let manifest = UpdateManifest(identity: "test.watt", build: build,
+                                      sha256: Data(SHA256.hash(data: bytes)), minimumSystemVersion: "13.0")
+        let payload = try JSONEncoder().encode(manifest)
+        source.release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
+    }
+
+    func phases() throws -> [UpdateTransaction.Phase] {
+        guard let data = try journal.read(key: UpdateAdapter.transactionStorageKey) else { return [] }
+        return try JSONDecoder().decode([UpdateTransaction].self, from: data).map(\.phase)
+    }
+
+    func persistedUpdate() throws -> UpdateState? {
+        guard let data = try defaults.read(key: "update.v1") else { return nil }
+        return try JSONDecoder().decode(UpdateState.self, from: data)
+    }
+
+    func router() -> (AppRouter, UpdateStore) {
+        let store = UpdateStore(storage: defaults)
+        return (AppRouter(updateService: adapter, updates: store), store)
+    }
+}
+
+@MainActor
+final class StaleUpdateSource: UpdateSource {
+    var release: SignedUpdate?
+    var bytes = Data()
+    func check() async throws -> SignedUpdate? { release }
+    func download(_ release: SignedUpdate) async throws -> Data { bytes }
+}
+
+@MainActor
+final class StaleUpdateDriver: UpdateInstallationDriver {
+    var payloads: [UUID: Data] = [:]
+    var installed: Data?
+    var running: OperationReceipt?
+
+    func stage(_ bytes: Data, manifest: UpdateManifest, receipt: OperationReceipt) throws {
+        guard Data(SHA256.hash(data: bytes)) == manifest.sha256 else { throw ServiceFailure.invalidData }
+        payloads[receipt.id] = bytes
+    }
+    func verifyStaged(manifest: UpdateManifest, receipt: OperationReceipt) throws {
+        guard let bytes = payloads[receipt.id], Data(SHA256.hash(data: bytes)) == manifest.sha256 else {
+            throw ServiceFailure.untrustedIdentity
+        }
+    }
+    func replace(manifest: UpdateManifest, receipt: OperationReceipt) throws {
+        try verifyStaged(manifest: manifest, receipt: receipt)
+        installed = payloads[receipt.id]
+    }
+    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement {
+        guard let installed, Data(SHA256.hash(data: installed)) == manifest.sha256 else { return .original }
+        return .replacement
+    }
+    func rollback(receipt: OperationReceipt) throws { installed = nil }
+    func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {
+        guard try placement(manifest: manifest, receipt: receipt) == .replacement else { throw ServiceFailure.untrustedIdentity }
+        running = receipt
+    }
+    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { running == receipt }
+    func discard(receipt: OperationReceipt) throws { payloads[receipt.id] = nil }
+    func stagingAbsent(receipt: OperationReceipt) throws -> Bool { payloads[receipt.id] == nil }
+}
+
+@MainActor
+final class StaleStagedUpdateTests: XCTestCase {
+    func testStaleOlderOrEqualBuildIsDiscardedAndTheButtonIsEnabled() async throws {
+        for (running, stagedBuild) in [(UInt64(2), UInt64(2)), (UInt64(3), UInt64(2))] {
+            let harness = StaleUpdateHarness(currentBuild: running)
+            let receipt = try harness.stage(build: stagedBuild, createdAt: harness.now)
+            let (router, _) = harness.router()
+            XCTAssertFalse(router.canCheckForUpdates, "running \(running) staged \(stagedBuild)")
+            router.reconcilePersistedUpdate(adapter: harness.adapter, now: harness.now)
+            XCTAssertTrue(router.canCheckForUpdates, "running \(running) staged \(stagedBuild)")
+            XCTAssertEqual(router.updates.state, .idle)
+            XCTAssertEqual(try harness.phases(), [.discarded])
+            XCTAssertTrue(try harness.driver.stagingAbsent(receipt: receipt))
+            XCTAssertEqual(try harness.persistedUpdate(), .idle)
+            guard case .success(nil) = await harness.adapter.check() else {
+                return XCTFail("a discarded staged entry must not block the next check")
+            }
+            XCTAssertTrue(router.checkForUpdatesNow())
+        }
+    }
+
+    func testMissingSignatureHashAndExpiredStagingAreDiscarded() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expiredAt = now.addingTimeInterval(-(UpdateAdapter.readyUpdateMaximumAge + 60))
+        let cases: [(String, (StaleUpdateHarness) throws -> OperationReceipt)] = [
+            ("missing", { try $0.stage(build: 2, createdAt: now, files: false) }),
+            ("signature", { try $0.stage(build: 2, createdAt: now, badSignature: true) }),
+            ("hash", { harness in
+                let receipt = try harness.stage(build: 2, createdAt: now, bytes: Data("signed".utf8))
+                harness.driver.payloads[receipt.id] = Data("tampered".utf8)
+                return receipt
+            }),
+            ("expired", { try $0.stage(build: 2, createdAt: expiredAt) }),
+        ]
+        for (name, prepare) in cases {
+            let harness = StaleUpdateHarness(currentBuild: 1)
+            let receipt = try prepare(harness)
+            let (router, _) = harness.router()
+            router.reconcilePersistedUpdate(adapter: harness.adapter, now: now)
+            XCTAssertTrue(router.canCheckForUpdates, name)
+            XCTAssertEqual(router.updates.state, .idle, name)
+            XCTAssertEqual(try harness.phases(), [.discarded], name)
+            XCTAssertTrue(try harness.driver.stagingAbsent(receipt: receipt), name)
+            XCTAssertFalse(router.offersReadyInstall, name)
+        }
+    }
+
+    func testValidNewerStagedUpdateIsOfferedAsInstall() throws {
+        _ = NSApplication.shared
+        let harness = StaleUpdateHarness(currentBuild: 1)
+        let receipt = try harness.stage(build: 2, createdAt: harness.now)
+        let (router, store) = harness.router()
+        var presented: [AppDestination] = []
+        router.present = { presented.append($0) }
+        router.reconcilePersistedUpdate(adapter: harness.adapter, now: harness.now)
+        XCTAssertEqual(store.state, .staged(receipt))
+        XCTAssertEqual(router.readyReceipt, receipt)
+        XCTAssertEqual(router.downloadVersion, "2")
+        XCTAssertEqual(router.softwareUpdateChrome, .ready("2"))
+        XCTAssertTrue(router.offersReadyInstall)
+        XCTAssertFalse(router.canCheckForUpdates, "a real ready update is installed, not checked over")
+        XCTAssertEqual(try harness.phases(), [.staged])
+        XCTAssertFalse(try harness.driver.stagingAbsent(receipt: receipt))
+        let windows = SoftwareUpdateWindows()
+        let record = router.present
+        windows.install(on: router)
+        let openUpdate = router.present
+        router.present = { destination in
+            record(destination)
+            openUpdate(destination)
+        }
+        router.notePresentationReady()
+        XCTAssertEqual(presented, [.softwareUpdate])
+        let readyWindow = try XCTUnwrap(windows.window)
+        defer { readyWindow.close() }
+        XCTAssertTrue(readyWindow.isVisible)
+        XCTAssertEqual(readyWindow.identifier, SoftwareUpdateWindowMetrics.identifier)
+        let readyHost = SoftwareUpdateWindowMetrics.hostingView(in: readyWindow) ?? readyWindow.contentView
+        XCTAssertGreaterThanOrEqual(readyHost?.fittingSize.height ?? 0, 146,
+                                    "the ready install screen is what the window is showing")
+
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.completed = true
+        let menu = StatusItemContextMenu.makeMenu(router: router, preferences: preferences)
+        let item = try XCTUnwrap(menu.items.first { $0.title == "Install Update…" })
+        XCTAssertTrue(item.isEnabled)
+        XCTAssertNil(menu.items.first { $0.title == "Check for Updates…" })
+        presented.removeAll()
+        _ = item.target?.perform(item.action, with: item)
+        XCTAssertEqual(presented, [.softwareUpdate])
+
+        let settings = try String(contentsOf: settingsRootURL(), encoding: .utf8)
+        XCTAssertTrue(settings.contains("if router.offersReadyInstall"))
+        XCTAssertTrue(settings.contains("Button(\"Install Update\") { router.present(.softwareUpdate) }"))
+        XCTAssertTrue(settings.contains(".accessibilityIdentifier(\"settings.checkForUpdatesNow\")"))
+        XCTAssertFalse(settings.contains(".disabled(!router.canCheckForUpdates)\n                            .wattControlLabel(\"Install Update\")"))
+    }
+
+    func testEntryClearedAfterSuccessfulInstall() async throws {
+        let harness = StaleUpdateHarness(currentBuild: 1)
+        let bytes = Data("payload-2".utf8)
+        try harness.publish(build: 2, bytes: bytes)
+        guard case .success(.some("2")) = await harness.adapter.check() else { return XCTFail("offer") }
+        let store = UpdateStore(storage: harness.defaults)
+        XCTAssertTrue(store.accept(.checking, generation: store.generation))
+        XCTAssertTrue(store.accept(.available(version: "2"), generation: store.generation))
+        let router = AppRouter(updateService: harness.adapter, updates: store)
+        router.configureUpdateInstallation(adapter: harness.adapter)
+        XCTAssertTrue(router.startUpdateDownload(version: "2", generation: store.generation))
+        for _ in 0..<40 {
+            if case .staged = store.state { break }
+            await Task.yield()
+        }
+        let receipt = try XCTUnwrap(router.readyReceipt)
+        let presentation = try XCTUnwrap(router.beginReadyPresentation())
+        XCTAssertTrue(router.chooseReadyUpdate(.installAndRelaunch, version: "2", generation: store.generation,
+                                               receipt: receipt, presentation: presentation))
+        for _ in 0..<40 {
+            if case .completed = store.state { break }
+            await Task.yield()
+        }
+        XCTAssertEqual(store.state, .completed(receipt))
+        XCTAssertEqual(try harness.phases(), [.completed])
+        XCTAssertNotEqual(try harness.persistedUpdate(), .staged(receipt))
+        let reloaded = UpdateStore(storage: harness.defaults)
+        XCTAssertEqual(reloaded.state, .completed(receipt))
+        XCTAssertTrue(AppRouter(updateService: harness.adapter, updates: reloaded).canCheckForUpdates)
+
+        // The installing process died after the bundle was replaced and before it
+        // could clear the staged marker. The successor is already that build.
+        let successor = StaleUpdateHarness(currentBuild: 2)
+        successor.driver.installed = bytes
+        let stuck = try successor.stage(build: 2, createdAt: successor.now, bytes: bytes,
+                                        phase: .awaitingRelaunch, installed: true)
+        let (next, nextStore) = successor.router()
+        XCTAssertFalse(next.canCheckForUpdates)
+        next.reconcilePersistedUpdate(adapter: successor.adapter, now: successor.now)
+        XCTAssertTrue(next.canCheckForUpdates)
+        XCTAssertEqual(nextStore.state, .idle)
+        XCTAssertEqual(try successor.phases(), [.completed])
+        XCTAssertEqual(try successor.persistedUpdate(), .idle)
+        XCTAssertTrue(try successor.driver.stagingAbsent(receipt: stuck))
+        let recovered = await successor.adapter.recover(receipt: stuck)
+        guard case .success(.completed(let completed)) = recovered, completed == stuck else {
+            return XCTFail("a relaunched build must not demote a finished install, got \(recovered)")
+        }
+        XCTAssertEqual(try successor.phases(), [.completed])
+    }
+
+    private func settingsRootURL() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Features/Settings/Views/SettingsRootView.swift")
+    }
+}
+
 @MainActor
 private final class SilentTransport: UpdateService {
     func check() async -> ServiceOutcome<String?> {
