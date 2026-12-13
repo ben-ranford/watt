@@ -154,6 +154,43 @@ final class PlatinumThemeTests: XCTestCase {
         XCTAssertGreaterThan(standard.fittingSize.height, 0)
     }
 
+    func testPlatinumRetryPanelRetainsConnectorAndSerialWhenWattsAreUnavailable() {
+        func metadataOnly(connector: ChargerConnector?, serial: String?) -> PowerReading {
+            PowerReading(mode: .noReading, watts: nil, source: .system,
+                         adapterRatedWatts: 96, adapterSerial: serial, chargerConnector: connector,
+                         adapterSerialRatedWatts: serial == nil ? nil : 96)
+        }
+
+        func size(for reading: PowerReading, tokens: PlatinumTokens, scheme: ColorScheme) -> NSSize {
+            let model = StatusPanelModel(reading: reading)
+            let panel = PlatinumStatusPanel(model: model, reading: reading, accessibilityPrefix: "J8.1",
+                                            onContinueSetup: {}, onRetry: {}, isRetrying: false,
+                                            onInstallHelper: {}, onSettings: {}, onQuit: {})
+            let host = NSHostingView(rootView: themed(panel, tokens: tokens, scheme: scheme))
+            pump(host)
+            return host.fittingSize
+        }
+
+        let noIdentity = metadataOnly(connector: nil, serial: nil)
+        let connectorOnly = metadataOnly(connector: .magSafe, serial: nil)
+        let identified = metadataOnly(connector: .magSafe, serial: "Fixture-Platinum")
+        let model = StatusPanelModel(reading: identified)
+        XCTAssertTrue(model.hasNoReading)
+        XCTAssertEqual(model.accessibilityRows.map(\.label), ["Charger input"])
+        XCTAssertEqual(model.chargerAccessibilityRow.spokenValue,
+                       "Unavailable, 96 W Apple · MagSafe, Serial Fixture-Platinum")
+
+        for (mode, scheme): (PlatinumMode, ColorScheme) in [(.blueLight, .light), (.blueDark, .dark)] {
+            let tokens = PlatinumTokens.resolve(mode: mode, increaseContrast: false)
+            let plainSize = size(for: noIdentity, tokens: tokens, scheme: scheme)
+            let connectorSize = size(for: connectorOnly, tokens: tokens, scheme: scheme)
+            let identifiedSize = size(for: identified, tokens: tokens, scheme: scheme)
+            XCTAssertEqual(identifiedSize.width, WattSpacing.panelWidth)
+            XCTAssertGreaterThan(connectorSize.height, plainSize.height)
+            XCTAssertGreaterThan(identifiedSize.height, connectorSize.height)
+        }
+    }
+
     func testPlatinumStatusPanelFrameSitsUnderTheStatusItem() {
         let anchor = NSRect(x: 400, y: 800, width: 64, height: 22)
         let frame = PlatinumStatusPanelWindow.frame(anchoredTo: anchor, size: NSSize(width: 320, height: 200))

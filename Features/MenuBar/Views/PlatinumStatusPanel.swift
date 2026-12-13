@@ -40,10 +40,17 @@ struct PlatinumStatusPanel: View {
                     PlatinumPushButton(title: NoReadingPresentation.retryAction, enabled: !isRetrying, action: onRetry)
                         .accessibilityIdentifier("J8.1.retry")
                 }
-            } else if !model.isDesktop {
-                readingRow(tokens, label: "Charger input", value: model.charger, detail: model.chargerSubtitle)
-                readingRow(tokens, label: "System draw", value: model.system)
-                batteryRow(tokens)
+            }
+            if model.showsPowerRows {
+                VStack(alignment: .leading, spacing: 8) {
+                    readingRow(tokens, content: model.chargerAccessibilityRow, connector: model.chargerConnector)
+                    if !model.hasNoReading {
+                        readingRow(tokens, label: "System draw", value: model.system)
+                        batteryRow(tokens)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Power")
             }
             if model.showsComponents, model.showsComponentSection {
                 PlatinumSeparator()
@@ -117,21 +124,38 @@ struct PlatinumStatusPanel: View {
     }
 
     private func readingRow(_ tokens: PlatinumTokens, label: String, value: String, detail: String? = nil) -> some View {
+        readingRow(tokens, content: StatusPanelAccessibilityRow(label: label, value: value, subtitle: detail))
+    }
+
+    private func readingRow(_ tokens: PlatinumTokens, content: StatusPanelAccessibilityRow,
+                            connector: ChargerConnector? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(label).font(PlatinumFontRegistration.font(.system)).foregroundStyle(tokens.color(tokens.textPrimary))
+                Text(content.label).font(PlatinumFontRegistration.font(.system)).foregroundStyle(tokens.color(tokens.textPrimary))
                 Spacer()
-                Text(value).font(PlatinumFontRegistration.font(.mono)).foregroundStyle(tokens.color(tokens.textPrimary))
+                Text(content.value).font(PlatinumFontRegistration.font(.mono)).foregroundStyle(tokens.color(tokens.textPrimary))
             }
-            if let detail, !detail.isEmpty {
-                Text(detail)
+            if let subtitle = content.subtitle, !subtitle.isEmpty {
+                HStack(spacing: WattSpacing.xxs) {
+                    if let connector {
+                        ChargerConnectorIcon(connector: connector)
+                    }
+                    Text(subtitle)
+                }
+                .font(PlatinumFontRegistration.font(.small))
+                .foregroundStyle(tokens.color(tokens.textSecondary))
+            }
+            if let serial = content.serialLine {
+                Text(serial)
                     .font(PlatinumFontRegistration.font(.small))
                     .foregroundStyle(tokens.color(tokens.textSecondary))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(value)
+        .accessibilityLabel(content.label)
+        .accessibilityValue(content.spokenValue)
     }
 
     private func batteryRow(_ tokens: PlatinumTokens) -> some View {
