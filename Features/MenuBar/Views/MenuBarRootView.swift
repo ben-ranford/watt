@@ -52,7 +52,7 @@ struct MenuBarRootView: View {
                         lowPowerModeSetupFeedback: router.settingsHelperSetup.installResult,
                         onLowPowerModeSetup: { recoverLowPowerMode(mode) }, onLowPowerModeRetry: {
                             Task { await router.lowPowerMode?.retry() }
-                        }, onInstallHelper: {
+                        }, helperInstallButtonTitle: router.settingsHelperSetup.helperInstallButtonTitle, onInstallHelper: {
                             Task { await router.settingsHelperSetup.installFromInterface(preferences: preferences) }
                             return
                         },

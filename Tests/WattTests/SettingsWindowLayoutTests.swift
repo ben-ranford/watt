@@ -33,6 +33,7 @@ final class SettingsWindowLayoutTests: XCTestCase {
             ("Not installed", .notInstalled, false),
             ("Not finished", .unfinished, false),
             ("Other copy", .otherCopy, false),
+            ("Needs update", .needsUpdate, false),
             ("Off", nil, false),
             ("On", nil, true),
         ]

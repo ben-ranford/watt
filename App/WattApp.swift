@@ -334,10 +334,19 @@ struct WattApp: App {
             ? .inactive : LaunchHelperFacts.current()
         let managedPlacement: ManagedCopyPolicy.Placement = Self.isHarnessLaunch || protectedFolder
             ? .noProtectedInstallation : LaunchHelperPolicy.placement(for: launchFacts, running: bundleURL)
+        // A missing feed is "not configured". A feed that cannot install from this
+        // folder is a different message, and Check for Updates stays off.
+        let updatesConfigured = !Self.isHarnessLaunch && !protectedFolder
+            && (try? UpdateConfiguration.configured()) != nil
+        let locationSupported = !Self.isHarnessLaunch && !protectedFolder
+            && UpdateInstallLocation.isSupported(bundleURL.standardizedFileURL)
         let productionUpdate: ProductionUpdateComposition?
         let updateFailure: ServiceFailure?
-        if Self.isHarnessLaunch || protectedFolder { productionUpdate = nil; updateFailure = protectedFolder ? .untrustedIdentity : nil }
-        else {
+        if Self.isHarnessLaunch || protectedFolder || !locationSupported {
+            productionUpdate = nil
+            updateFailure = Self.isHarnessLaunch ? nil
+                : (protectedFolder || updatesConfigured ? .untrustedIdentity : .invalidData)
+        } else {
             do { productionUpdate = try ProductionUpdateComposition.configured(); updateFailure = nil }
             catch { productionUpdate = nil; updateFailure = error as? ServiceFailure ?? .untrustedIdentity }
         }
@@ -361,13 +370,18 @@ struct WattApp: App {
         if let snapshot = UpdateInterfaceStore.take(relaunch: updateRelaunch, from: updateStorage) {
             appRouter.pendingUpdateInterface = snapshot
         }
-        appRouter.updateUnavailableCause = protectedFolder
-            ? .privacyProtectedFolder : LaunchHelperPolicy.updateCause(facts: launchFacts, placement: managedPlacement)
+        appRouter.updateUnavailableCause = UpdateUnavailableCause.resolving(
+            updatesConfigured: updatesConfigured, locationSupported: locationSupported,
+            privacyProtected: protectedFolder, placement: managedPlacement,
+            launchFacts: launchFacts) ?? .notConfigured
         AboutPanel.presentWhatsNew = { [weak appRouter] in
             appRouter?.showInstalledReleaseNotes()
         }
         if let update = productionUpdate {
             appRouter.configureUpdateInstallation(adapter: update.adapter)
+            // Before the first frame, so a stale staged receipt cannot grey out
+            // Check for Updates. The async recovery pass still runs afterwards.
+            appRouter.reconcilePersistedUpdate(adapter: update.adapter)
             Task {
                 await appRouter.recoverUpdateStartup(adapter: update.adapter)
                 UpdateLaunchAcknowledgementService.retireHandshakeEvidence()
@@ -513,6 +527,10 @@ struct WattApp: App {
             // not exit. The next turn is late enough that this process is no
             // longer inside the parent's launch wait. A newer helper is installed
             // before that, so launch does not open an older protected copy.
+            let launchPlan = LaunchHelperPolicy.plan(for: launchFacts)
+            if case .updateInstalledHelper = launchPlan {
+                appRouter.settingsHelperSetup.noteOlderHelperNeedsUpdate()
+            }
             Task { @MainActor in
                 await LaunchComponentsReconcile.reconcile(setup: appRouter.settingsHelperSetup, preferences: appPreferences)
                 appRouter.lowPowerMode?.systemDidChange()
@@ -524,7 +542,7 @@ struct WattApp: App {
                 }
                 if !protectedFolder {
                     let continuation = await LaunchHelperStartup.continuation(
-                        plan: LaunchHelperPolicy.plan(for: launchFacts),
+                        plan: launchPlan,
                         update: {
                             appRouter.settingsHelperSetup.noteLaunchHelperUpdateStarted()
                             let failure = await LaunchHelperUpdate.install(bundle: bundleURL)
@@ -541,6 +559,7 @@ struct WattApp: App {
                             return
                         }
                         if helperUpdated {
+                            appRouter.settingsHelperSetup.noteOlderHelperUpdateSucceeded()
                             await adoptUpdatedHelper()
                         }
                     case .stay(let helperUpdated, let failure):
@@ -548,6 +567,7 @@ struct WattApp: App {
                             appRouter.settingsHelperSetup.recordLaunchHelperUpdateFailure(
                                 failure, presence: HelperInstallPresence.current())
                         } else if helperUpdated {
+                            appRouter.settingsHelperSetup.noteOlderHelperUpdateSucceeded()
                             await adoptUpdatedHelper()
                         }
                     }
