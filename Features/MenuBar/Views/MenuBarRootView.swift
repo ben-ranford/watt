@@ -37,6 +37,7 @@ struct MenuBarRootView: View {
                         insufficientChargerMinimumDuration: preferences.insufficientChargerDuration,
                         helperInstallOffered: router.settingsHelperSetup.canInstallHelper,
                         helperInstallSubtitle: router.settingsHelperSetup.componentsInstallSubtitle,
+                        helperInstallButtonTitle: router.settingsHelperSetup.helperInstallButtonTitle,
                         onInstallHelper: {
                             Task { await router.settingsHelperSetup.installFromInterface(preferences: preferences) }
                             return
