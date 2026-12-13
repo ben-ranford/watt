@@ -19,7 +19,8 @@ struct StatusItemAdapter: NSViewRepresentable {
         let view = StatusAnchorView()
         view.updateAccessibility = { [weak view] in
             view?.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
-                                      helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                                      helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                                      helperResponding: router.settingsHelperSetup.helperResponding)
         }
         view.install = { [weak view] in
             guard let view, !applicationDelegate.isTerminating else { return }
@@ -60,7 +61,7 @@ struct StatusItemAdapter: NSViewRepresentable {
                 router.reopen(preferences: preferences)
             }
             view.makeMenu = { StatusItemContextMenu.makeMenu(router: router, preferences: preferences,
-                componentsAvailable: { !router.settingsHelperSetup.helperSwitchedOff && !powerStore.availableComponentIDs.isEmpty }) }
+                componentsAvailable: { !router.settingsHelperSetup.componentsHeldOff && !powerStore.availableComponentIDs.isEmpty }) }
             #if DEBUG
             let arguments = ProcessInfo.processInfo.arguments
             if J93FixtureLaunch.requested {
@@ -249,7 +250,8 @@ struct StatusItemAdapter: NSViewRepresentable {
 
     func updateNSView(_ nsView: StatusAnchorView, context: Context) {
         nsView.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
-                                   helperSwitchedOff: router.settingsHelperSetup.helperSwitchedOff)
+                                   helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
+                                   helperResponding: router.settingsHelperSetup.helperResponding)
     }
 
     static func dismantleNSView(_ nsView: StatusAnchorView, coordinator: ()) {
@@ -265,10 +267,12 @@ final class StatusAnchorView: NSView {
     private var coachMark: NSPopover?
     private var accessibilityAnnouncementGate = MenuBarAccessibilityAnnouncementGate()
 
-    func updateAccessibility(reading: PowerReading, preferences: PreferencesStore, helperSwitchedOff: Bool) {
+    func updateAccessibility(reading: PowerReading, preferences: PreferencesStore, helperSwitchedOff: Bool,
+                             helperResponding: Bool = false) {
         guard let button = statusButton else { return }
         let label = MenuBarStatusLabel(reading: reading, preferences: preferences,
-                                       helperSwitchedOff: helperSwitchedOff)
+                                       helperSwitchedOff: helperSwitchedOff,
+                                       helperResponding: helperResponding)
         guard accessibilityAnnouncementGate.shouldAnnounce(stateKey: label.accessibilityStateKey, now: Date()) else { return }
         MenuBarStatusAccessibility.apply(to: button, label: label)
     }

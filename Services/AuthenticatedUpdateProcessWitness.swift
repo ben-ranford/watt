@@ -19,6 +19,12 @@ final class AuthenticatedUpdateProcessWitness: ProductionUpdateProcessWitness {
     private let validator: any ProductionUpdateCodeValidator
     private var running: Running?
     var observedProcessIdentity: MaintenanceProcessIdentity? { running?.identity }
+
+    /// The handshake child cannot outlive this app. Drop it once a detached relaunch is armed.
+    func release() {
+        if let running, running.process.isRunning { running.process.terminate() }
+        running = nil
+    }
     init(validator: any ProductionUpdateCodeValidator = SecurityUpdateCodeValidator()) { self.validator = validator }
 
     func launch(bundle: URL, manifest: UpdateManifest, receipt: OperationReceipt) throws {

@@ -28,10 +28,11 @@ enum WattSpacing {
     static let settingsExcerptWidth: CGFloat = 520
     static let settingsExcerptHeight: CGFloat = 256
     static let settingsWidth: CGFloat = 580
-    // Settings content includes the menu-bar battery rows, the notification
-    // thresholds, and a 20pt top and bottom inset. The Settings scene sizes
-    // its native window from that content area.
-    static let settingsContentHeight: CGFloat = 1140
+    // Default Settings content height. A 13-inch laptop at the default scaled
+    // resolution is about 900 to 956 points tall. 680 leaves room for the
+    // menu bar, the window title, and the Dock. Taller settings scroll.
+    // The Settings scene sizes the window from this height.
+    static let settingsContentHeight: CGFloat = 680
     static let onboardingWidth: CGFloat = 480
     static let formRowHeight: CGFloat = 42
     static let buttonHeight: CGFloat = 24

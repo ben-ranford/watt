@@ -25,8 +25,10 @@ final class J65OnBatteryTests: XCTestCase {
         XCTAssertTrue(model.usesIntrinsicPowerTableHeight)
         let c02 = StatusPanelModel(reading: .sampleOnBattery)
         XCTAssertTrue(c02.showsComponents)
+        XCTAssertTrue(c02.showsComponentSection)
         XCTAssertEqual(c02.components.count, 4)
-        XCTAssertEqual(c02.panelHeight, 473)
+        XCTAssertNil(c02.panelHeight)
+        XCTAssertTrue(c02.usesIntrinsicPowerTableHeight)
         XCTAssertEqual(StatusPanelModel(reading: .sampleCharging).title, "Charging")
         XCTAssertEqual(StatusPanelModel(reading: .sampleFullOnAdapter).title, "Full")
     }

@@ -48,7 +48,8 @@ final class J52FinishSetupTests: XCTestCase {
             XCTAssertEqual(actions, ["settings", "quit", "continue"])
         }
         XCTAssertTrue(StatusPanelModel(reading: .sampleCharging).showsComponents)
-        XCTAssertEqual(StatusPanelModel(reading: .sampleCharging).panelHeight, 473)
+        XCTAssertTrue(StatusPanelModel(reading: .sampleCharging).showsComponentSection)
+        XCTAssertNil(StatusPanelModel(reading: .sampleCharging).panelHeight)
     }
 
     func testContinuePersistsHelperOfferBeforeNavigationPreservesPreferencesAndRestartsIncomplete() {

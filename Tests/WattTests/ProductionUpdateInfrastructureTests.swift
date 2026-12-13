@@ -133,6 +133,40 @@ final class LaunchPathRegressionTests: XCTestCase {
         XCTAssertEqual(presented, ["\(home)/Downloads/Watt.app"])
         XCTAssertTrue(DirectoryOpenTrace.paths.isEmpty)
     }
+
+    /// A feed is present, but `/tmp` is not a folder the updater will replace.
+    /// A missing feed from the same kind of folder is still "not configured".
+    @MainActor
+    func testConfiguredFeedInARefusedFolderDoesNotComposeAnUpdater() throws {
+        let root = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let configured = try updateBundle(in: root, name: "Configured.app", includeKey: true)
+        XCTAssertFalse(UpdateInstallLocation.isSupported(configured.bundleURL))
+        XCTAssertThrowsError(try ProductionUpdateComposition.configured(bundle: configured)) { error in
+            XCTAssertEqual(error as? ServiceFailure, .untrustedIdentity)
+        }
+        let missing = try updateBundle(in: root, name: "Missing.app", includeKey: false)
+        XCTAssertThrowsError(try ProductionUpdateComposition.configured(bundle: missing)) { error in
+            XCTAssertEqual(error as? ServiceFailure, .invalidData)
+        }
+    }
+
+    private func updateBundle(in root: URL, name: String, includeKey: Bool) throws -> Bundle {
+        let app = root.appendingPathComponent(name, isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        let programs = contents.appendingPathComponent("MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
+        try Data().write(to: programs.appendingPathComponent("Watt"))
+        var plist: [String: Any] = [
+            "CFBundleIdentifier": "test.watt", "CFBundleVersion": "2", "CFBundleExecutable": "Watt",
+            "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "13.0",
+            "WATTUpdateManifestURL": "https://example.invalid/release.json",
+            "WATTUpdateArtifactURL": "https://example.invalid/release.tar",
+        ]
+        if includeKey { plist["WATTUpdatePublicKey"] = Data(repeating: 7, count: 32).base64EncodedString() }
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        return try XCTUnwrap(Bundle(url: app))
+    }
 }
 
 final class BoundedUSTARTests: XCTestCase {
@@ -257,17 +291,65 @@ final class AtomicMaintenanceStorageTests: XCTestCase {
     }
 }
 
+final class ManualTransferTiming: UpdateTransferTiming, @unchecked Sendable {
+    private let lock = NSLock()
+    private var now: TimeInterval = 0
+    private var items: [(id: UUID, due: TimeInterval, body: @Sendable () -> Void)] = []
+
+    var pending: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return items.count
+    }
+
+    func schedule(after delay: TimeInterval, execute: @escaping @Sendable () -> Void) -> UUID {
+        let id = UUID()
+        lock.lock()
+        items.append((id, now + delay, execute))
+        lock.unlock()
+        return id
+    }
+
+    func cancel(_ id: UUID) {
+        lock.lock()
+        items.removeAll { $0.id == id }
+        lock.unlock()
+    }
+
+    func advance(by interval: TimeInterval) {
+        lock.lock()
+        now += interval
+        let due = items.filter { $0.due <= now }
+        let ids = Set(due.map(\.id))
+        items.removeAll { ids.contains($0.id) }
+        lock.unlock()
+        due.forEach { $0.body() }
+    }
+}
+
 private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
-    struct Response: Sendable { var status = 200; var chunks: [Data] = []; var declaredLength: Int?; var delay = false; var redirect: URL? }
+    struct Response: Sendable {
+        var status = 200
+        var chunks: [Data] = []
+        var declaredLength: Int?
+        var delay = false
+        var redirect: URL?
+        var headers: [String: String] = [:]
+    }
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var response = Response()
-    static func configure(_ value: Response) { lock.lock(); response = value; lock.unlock() }
+    nonisolated(unsafe) private static var queued = [Response()]
+    /// One response stays in place for later loads. A longer queue is consumed one load at a time.
+    static func configure(_ value: Response) { lock.lock(); queued = [value]; lock.unlock() }
+    static func configureSequence(_ values: [Response]) { lock.lock(); queued = values; lock.unlock() }
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        Self.lock.lock(); let response = Self.response; Self.lock.unlock()
+        Self.lock.lock()
+        let response = Self.queued.first ?? Response()
+        if Self.queued.count > 1 { Self.queued.removeFirst() }
+        Self.lock.unlock()
         if response.delay { return }
-        var headers = [String: String]()
+        var headers = response.headers
         if let length = response.declaredLength { headers["Content-Length"] = String(length) }
         let http = HTTPURLResponse(url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)!
         if let redirect = response.redirect {
@@ -283,7 +365,7 @@ private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
 
 @MainActor
 final class ProductionUpdateSourceTests: XCTestCase {
-    private func fixture(deadline: TimeInterval = 2) throws -> (ProductionUpdateSource, SignedUpdate, Data) {
+    private func fixture(deadline: TimeInterval = 2, timing: any UpdateTransferTiming = DispatchUpdateTransferTiming()) throws -> (ProductionUpdateSource, SignedUpdate, Data) {
         let key = Curve25519.Signing.PrivateKey()
         let bytes = Data("archive".utf8)
         let manifest = UpdateManifest(identity: "test.watt", build: 2, sha256: Data(SHA256.hash(data: bytes)), minimumSystemVersion: "13.0")
@@ -291,7 +373,7 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
         let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [UpdateURLProtocol.self]
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1, hostSystemVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0), publicKey: key.publicKey)
-        return (try ProductionUpdateSource(manifestURL: URL(string: "https://releases.example.test/manifest")!, artifactURL: URL(string: "https://releases.example.test/archive")!, trust: trust, configuration: config, deadline: deadline), release, bytes)
+        return (try ProductionUpdateSource(manifestURL: URL(string: "https://releases.example.test/manifest")!, artifactURL: URL(string: "https://releases.example.test/archive")!, trust: trust, configuration: config, deadline: deadline, timing: timing), release, bytes)
     }
     func testAuthenticatedManifestAndStreamedArchive() async throws {
         let (source, release, bytes) = try fixture()
@@ -314,13 +396,25 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let result = try await source.check(); XCTAssertNil(result)
     }
     func testDeadlineAndCancellationFinishHungRequest() async throws {
-        let (source, _, _) = try fixture(deadline: 0.03)
+        let timing = ManualTransferTiming()
+        let (source, _, _) = try fixture(deadline: 30, timing: timing)
         UpdateURLProtocol.configure(.init(delay: true))
-        do { _ = try await source.check(); XCTFail("Must time out") }
+        let hung = Task { try await source.check() }
+        for _ in 0..<50 where timing.pending == 0 { await Task.yield() }
+        XCTAssertGreaterThan(timing.pending, 0)
+        timing.advance(by: 29)
+        XCTAssertEqual(timing.pending, 1)
+        timing.advance(by: 1)
+        do { _ = try await hung.value; XCTFail("Must time out") }
         catch { XCTAssertEqual(error as? ServiceFailure, .timedOut) }
-        let task = Task { try await source.check() }
+
+        let cancelTiming = ManualTransferTiming()
+        let (cancellable, _, _) = try fixture(deadline: 30, timing: cancelTiming)
+        let task = Task { try await cancellable.check() }
+        for _ in 0..<50 where cancelTiming.pending == 0 { await Task.yield() }
         task.cancel()
-        do { _ = try await task.value; XCTFail("Must cancel") } catch { XCTAssertTrue(error is CancellationError || error as? ServiceFailure == .cancelled) }
+        do { _ = try await task.value; XCTFail("Must cancel") }
+        catch { XCTAssertTrue(error is CancellationError || error as? ServiceFailure == .cancelled) }
     }
     func testDigestMismatchRefusesDownloadedBytes() async throws {
         let (source, release, _) = try fixture()
@@ -335,6 +429,8 @@ final class ProductionUpdateSourceTests: XCTestCase {
         XCTAssertEqual(UpdateFailureClassification.transport(URLError(.cannotFindHost)), .network)
         XCTAssertEqual(UpdateFailureClassification.transport(URLError(.dnsLookupFailed)), .network)
         XCTAssertEqual(UpdateFailureClassification.transport(URLError(.dataNotAllowed)), .network)
+        XCTAssertEqual(UpdateFailureClassification.transport(URLError(.internationalRoamingOff)), .network)
+        XCTAssertEqual(UpdateFailureClassification.transport(URLError(.callIsActive)), .network)
         XCTAssertEqual(UpdateFailureClassification.transport(URLError(.timedOut)), .timedOut)
         XCTAssertEqual(UpdateFailureClassification.transport(URLError(.cancelled)), .cancelled)
         XCTAssertEqual(UpdateFailureClassification.transport(URLError(.badServerResponse)), .invalidData)
@@ -374,6 +470,61 @@ final class ProductionUpdateSourceTests: XCTestCase {
         XCTAssertTrue(resumed.withLock { $0 })
         XCTAssertTrue(finished.withLock { $0 })
     }
+    func testSameHostRedirectEncodingAndLengthAreChecked() async throws {
+        let (source, release, bytes) = try fixture()
+        let encoded = try JSONEncoder().encode(release)
+        let body = UpdateURLProtocol.Response(chunks: [encoded], declaredLength: encoded.count)
+        for target in ["https://releases.example.test/manifest.json",
+                       "https://RELEASES.example.test/manifest.json",
+                       "https://releases.example.test:443/manifest.json"] {
+            UpdateURLProtocol.configureSequence([.init(status: 302, redirect: URL(string: target)!), body])
+            let checked = try await source.check()
+            XCTAssertEqual(checked, release, target)
+        }
+        UpdateURLProtocol.configure(.init(chunks: [encoded], declaredLength: encoded.count, headers: ["Content-Encoding": "identity"]))
+        let identity = try await source.check()
+        XCTAssertEqual(identity, release)
+        UpdateURLProtocol.configure(.init(chunks: [encoded], declaredLength: encoded.count, headers: ["Content-Encoding": "gzip"]))
+        do { _ = try await source.check(); XCTFail("A compressed body is not the signed manifest") }
+        catch { XCTAssertEqual(error as? ServiceFailure, .invalidData) }
+        UpdateURLProtocol.configure(.init(chunks: [Data("nope".utf8)], declaredLength: 2))
+        do { _ = try await source.check(); XCTFail("The declared length must match the body") }
+        catch { XCTAssertEqual(error as? ServiceFailure, .invalidData) }
+        UpdateURLProtocol.configure(.init(status: 204, chunks: [Data([1])]))
+        do { _ = try await source.check(); XCTFail("No Content cannot carry bytes") }
+        catch { XCTAssertEqual(error as? ServiceFailure, .invalidData) }
+
+        UpdateURLProtocol.configure(.init(chunks: [bytes]))
+        var progress: [UpdateDownloadProgress] = []
+        let downloaded = try await source.download(release, progress: { progress.append($0) })
+        for _ in 0..<30 { await Task.yield() }
+        XCTAssertEqual(downloaded, bytes)
+        XCTAssertTrue(progress.contains { $0.total == Int64(ProductionUpdateSource.archiveLimit) },
+                      "An unknown length is measured against the archive limit")
+    }
+
+    func testTransferDeadlineMustBeAPositiveFiniteInterval() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let trust = UpdateTrust(identity: "test.watt", currentBuild: 1,
+            hostSystemVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0),
+            publicKey: key.publicKey)
+        let manifest = URL(string: "https://releases.example.test/manifest")!
+        let artifact = URL(string: "https://releases.example.test/archive")!
+        for deadline: TimeInterval in [0, -1, 301, .infinity, .nan] {
+            XCTAssertThrowsError(try ProductionUpdateSource(manifestURL: manifest, artifactURL: artifact, trust: trust, deadline: deadline))
+        }
+        XCTAssertNoThrow(try ProductionUpdateSource(manifestURL: manifest, artifactURL: artifact, trust: trust, deadline: 300))
+        let timing = DispatchUpdateTransferTiming()
+        let fired = expectation(description: "deadline scheduled")
+        _ = timing.schedule(after: 0.05) { fired.fulfill() }
+        wait(for: [fired], timeout: 2)
+        let dropped = expectation(description: "cancelled deadline")
+        dropped.isInverted = true
+        let id = timing.schedule(after: 0.3) { dropped.fulfill() }
+        timing.cancel(id)
+        wait(for: [dropped], timeout: 0.5)
+    }
+
     func testDownloaderRejectsQueryPortAndUserinfo() throws {
         let key = Curve25519.Signing.PrivateKey()
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1,
@@ -407,6 +558,10 @@ private struct FixtureUpdateValidator: ProductionUpdateCodeValidator {
         return try JSONDecoder().decode(VerifiedUpdateBundle.self, from: data)
     }
 }
+private final class RelaunchCapture: @unchecked Sendable {
+    var url: URL?
+}
+
 @MainActor
 private final class FixtureUpdateWitness: ProductionUpdateProcessWitness {
     var acknowledged: OperationReceipt?
@@ -465,12 +620,16 @@ final class ProductionUpdateInstallationDriverTests: XCTestCase {
         XCTAssertThrowsError(try ProtectedUpdateSession(envelope: envelope, environment: environment))
         journal.close(); staging.close()
         let session = try ProtectedUpdateSession(envelope: envelope, environment: environment)
+        let relaunched = RelaunchCapture()
+        await MainActor.run { session.armRelaunch = { relaunched.url = $0 } }
         XCTAssertThrowsError(try AtomicMaintenanceStorage(directory: root.appendingPathComponent("update-journal")))
         XCTAssertThrowsError(try AtomicMaintenanceStorage(directory: root.appendingPathComponent("update-staging")))
         XCTAssertEqual(session.record.phase, .accepted)
         parent.terminate(); parent.waitUntilExit()
         try await session.finish(timeout: 5)
         XCTAssertEqual(session.record.phase, .completed)
+        let armedBundle = await MainActor.run { relaunched.url }
+        XCTAssertEqual(armedBundle, app, "a protected install arms a relaunch of the new bundle before maintenance exits")
         let replacement = try XCTUnwrap(session.record.replacement)
         defer { if (try? MaintenanceProcessWitness.matches(replacement)) == true { kill(replacement.pid, SIGTERM) } }
         XCTAssertEqual(replacement.codeDirectoryHash, code.codeHash)
@@ -664,13 +823,16 @@ private final class RecoveryDiagnosticCoordinator: ProtectedUpdateCoordinating {
     let administratorCommand: String? = nil
     let packageDirectory: URL? = nil
     var installCount = 0
+    var callPrepare = false
+    var recoverState: UpdateState?
     func install(release: SignedUpdate, manifest: UpdateManifest, receipt: OperationReceipt,
                  prepareOwnershipTransfer: () throws -> Void) async throws -> UpdateState {
         installCount += 1
+        if callPrepare { try prepareOwnershipTransfer() }
         return .handoffAccepted(receipt)
     }
     func recover(release: SignedUpdate, manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdateState {
-        .failed(.interruptedUpdate, receipt)
+        recoverState ?? .failed(.interruptedUpdate, receipt)
     }
 }
 
@@ -719,6 +881,22 @@ final class ProtectedUpdateRecoveryDiagnosticTests: XCTestCase {
         let result = await adapter.install(receipt: receipt)
         guard case .failure(.denied) = result else { return XCTFail("A staged offer still needs explicit confirmation") }
         XCTAssertEqual(coordinator.installCount, 0)
+    }
+
+    func testConfirmedProtectedInstallHandsOffAndRecoveryCompletesTheJournal() async throws {
+        let (adapter, storage, coordinator, receipt) = try fixture(phase: .staged)
+        coordinator.callPrepare = true
+        try adapter.confirmInstall(receipt: receipt)
+        let handedOff = await adapter.install(receipt: receipt)
+        guard case .success(.handoffAccepted) = handedOff else { return XCTFail("\(handedOff)") }
+        XCTAssertEqual(coordinator.installCount, 1)
+        let journal = try JSONDecoder().decode([UpdateTransaction].self, from: storage.bytes)
+        XCTAssertEqual(journal.first?.phase, .protectedHandoff)
+        coordinator.recoverState = .completed(receipt)
+        let recovered = await adapter.recover(receipt: receipt)
+        guard case .success(.completed) = recovered else { return XCTFail("\(recovered)") }
+        let completed = try JSONDecoder().decode([UpdateTransaction].self, from: storage.bytes)
+        XCTAssertEqual(completed.first?.phase, .completed)
     }
 }
 

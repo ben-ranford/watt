@@ -153,7 +153,8 @@ final class J73ChooseComponentsTests: XCTestCase {
         preferences.componentReadings = false
         coordinator.toggle(cpu)
         XCTAssertEqual(preferences.selectedComponents, ["CPU", "GPU"])
-        XCTAssertTrue(button.itemArray.allSatisfy { !$0.isEnabled })
+        // A saved off preference does not hide Components while the helper is still answering.
+        XCTAssertEqual(button.item(withTitle: "CPU")?.isEnabled, true)
         preferences.componentReadings = true
         let helper = try XCTUnwrap(router.settingsHelperSetup.service as? FakeHelperService)
         helper.status = .failed(.disconnected)
