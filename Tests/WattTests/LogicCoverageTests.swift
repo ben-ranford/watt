@@ -262,15 +262,18 @@ final class LogicCoverageTests: XCTestCase {
                                                    preferences: preferences, router: router, store: store)
         XCTAssertFalse(preferences.lowBatteryNotification)
 
-        for checkpoint in [OnboardingCheckpoint.welcome, .picker, .helperOffer, .approval, .preview,
-                           .allSet, .coachMark, .welcomeClosed, .runningDefaults] {
-            preferences.onboarding.checkpoint = checkpoint
+        for checkpoint in OnboardingCheckpoint.allCases {
+            preferences.onboarding = OnboardingState(checkpoint: checkpoint)
             let size = layout(OnboardingFlowView()
                 .environmentObject(preferences)
                 .environmentObject(router)
                 .environmentObject(store))
-            XCTAssertGreaterThan(size.width, 200, "\(checkpoint)")
-            XCTAssertGreaterThan(size.height, 40, "\(checkpoint)")
+            if OnboardingWindowRouting.route(for: preferences.onboarding) == nil {
+                XCTAssertGreaterThan(size.width, 200, "\(checkpoint)")
+                XCTAssertGreaterThan(size.height, 40, "\(checkpoint)")
+            } else {
+                XCTAssertLessThan(size.width, 80, "\(checkpoint) leaves the setup window")
+            }
         }
         preferences.onboarding = OnboardingState(checkpoint: .welcome)
         OnboardingFlowView.continueWelcome(preferences: preferences)
