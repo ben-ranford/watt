@@ -950,39 +950,21 @@ struct CoachMarkView: View {
 enum CoachMarkPlacement {
     @discardableResult
     static func show(preferences: PreferencesStore, router: AppRouter,
-                     button: NSView?, existing: NSPopover?,
-                     acknowledgeIfPending: Bool = false) -> NSPopover? {
+                     button: NSView?, existing: NSPopover?) -> NSPopover? {
         if existing?.isShown == true { return existing }
-        guard CoachMarkView.canPresent(preferences.onboarding) else { return nil }
-        guard let button else {
-            acknowledgeUnanchored(preferences: preferences, router: router)
-            return nil
-        }
-        guard buttonIsOnScreen(button) else {
-            if acknowledgeIfPending { acknowledgeUnanchored(preferences: preferences, router: router) }
-            return nil
-        }
+        guard CoachMarkView.canPresent(preferences.onboarding),
+              let button, buttonIsOnScreen(button) else { return nil }
         let popover = CoachMarkView.makePopover(preferences: preferences, router: router)
         let anchor = NSRect(x: button.bounds.maxX - 1, y: button.bounds.minY,
                             width: 1, height: button.bounds.height)
         popover.show(relativeTo: anchor, of: button, preferredEdge: .minY)
-        // A popover that does not appear yet is retried. Only the last attempt acknowledges it.
-        guard popover.isShown else {
-            if acknowledgeIfPending { acknowledgeUnanchored(preferences: preferences, router: router) }
-            return nil
-        }
-        return popover
+        return popover.isShown ? popover : nil
     }
 
     /// The status item exists before AppKit puts its button on a screen.
     static func buttonIsOnScreen(_ button: NSView) -> Bool {
         guard let window = button.window, window.screen != nil else { return false }
         return button.bounds.width > 1 && button.bounds.height > 1
-    }
-
-    private static func acknowledgeUnanchored(preferences: PreferencesStore, router: AppRouter) {
-        guard preferences.onboarding.completed, preferences.onboarding.checkpoint == .coachMark else { return }
-        CoachMarkView.acknowledge(preferences: preferences, router: router)
     }
 }
 
@@ -1016,17 +998,9 @@ final class CoachMarkShowAttempt {
                       assign: @escaping (NSPopover?) -> Void) {
         guard CoachMarkView.canPresent(preferences.onboarding) else { return }
         let current = button()
-        let waiting = current != nil && !CoachMarkPlacement.buttonIsOnScreen(current!)
-        if waiting, remaining > 0 {
-            schedule(remaining: remaining, preferences: preferences, router: router,
-                     button: button, existing: existing, assign: assign)
-            return
-        }
         let popover = CoachMarkPlacement.show(preferences: preferences, router: router,
-                                              button: current, existing: existing(),
-                                              acknowledgeIfPending: remaining == 0)
-        if popover == nil, remaining > 0, current != nil,
-           CoachMarkView.canPresent(preferences.onboarding) {
+                                              button: current, existing: existing())
+        if popover == nil, remaining > 0 {
             schedule(remaining: remaining, preferences: preferences, router: router,
                      button: button, existing: existing, assign: assign)
             return
