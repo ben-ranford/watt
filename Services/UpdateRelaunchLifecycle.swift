@@ -515,6 +515,27 @@ final class StatusItemOwner<Item: StatusItemPresenting> {
     }
 }
 
+/// Windows a background install must not quit through. The panel and Settings
+/// are written into the relaunch snapshot, so they are not in this list.
+enum BackgroundInstallWindow {
+    static func blocks(title: String, identifier: String?) -> Bool {
+        switch title {
+        case "Software Update", "Watt? Update", "Watt? Setup", "What’s New", "What's New",
+             "Export Helper Diagnostic":
+            return true
+        default:
+            break
+        }
+        guard let identifier else { return false }
+        switch identifier {
+        case "onboarding", "watt.onboarding", "software-update", "watt.software-update", "update", "whats-new":
+            return true
+        default:
+            return identifier.hasSuffix(".onboarding")
+        }
+    }
+}
+
 /// Panel and Settings as they were when an update install began.
 struct UpdateInterfaceSnapshot: Codable, Equatable, Sendable {
     var panelOpen: Bool

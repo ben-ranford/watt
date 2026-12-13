@@ -95,11 +95,11 @@
             <figcaption>Panel, dark.</figcaption>
           </figure>
           <figure class="shot settings">
-            <img src="screenshots/settings-light.png" width="1160" height="1360" alt="Watt Settings in light appearance. The window shows the menu bar controls, including System Draw, battery percentage, and the menu bar icon. Further settings scroll inside the window.">
+            <img src="screenshots/settings-light.png" width="1160" height="1360" alt="Watt Settings in light appearance. The window shows the menu bar controls, readings, and a history range of 6 hours. Further settings scroll inside the window.">
             <figcaption>Settings, light.</figcaption>
           </figure>
           <figure class="shot settings">
-            <img src="screenshots/settings-dark.png" width="1160" height="1360" alt="Watt Settings in dark appearance. The window shows the menu bar controls, including System Draw, battery percentage, and the menu bar icon. Further settings scroll inside the window.">
+            <img src="screenshots/settings-dark.png" width="1160" height="1360" alt="Watt Settings in dark appearance. The window shows the menu bar controls, readings, and a history range of 6 hours. Further settings scroll inside the window.">
             <figcaption>Settings, dark.</figcaption>
           </figure>
         </div>
@@ -114,6 +114,7 @@
           <li>Precision, update interval, and smooth readings. Smooth readings average the last 5 seconds.</li>
           <li>Notifications when the charger cannot keep up (5 minutes by default), when the battery is full (100% by default), and for a low battery (20% by default, off until you turn it on). Settings changes the duration and both percentages.</li>
           <li>Update checks from the menu or from Settings. Automatic checks start on, and Settings can turn them off. Watt? does not collect usage data.</li>
+          <li>Charts in Settings for the last 6 hours and the last 7 days. Power history stays on this Mac and is not uploaded. Watt? keeps 7 days, then drops the oldest samples.</li>
         </ul>
       </section>
 
@@ -125,6 +126,7 @@
             <ul>
               <li>A menu-bar app with no Dock icon. It needs macOS 13 or later.</li>
               <li>A live view of charger input, system draw, and battery power, in watts.</li>
+              <li>A local history of those readings. It stays on this Mac.</li>
               <li>Optional CPU and GPU estimates, after you allow the helper.</li>
               <li>Free. The <a href="https://github.com/ben-ranford/watt">source</a> is published under the <a href="https://github.com/ben-ranford/watt/blob/main/LICENSE">MIT licence</a>. It does not limit charging.</li>
             </ul>

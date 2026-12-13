@@ -451,6 +451,12 @@ struct WattApp: App {
             let snapshot = UpdateInterfaceSnapshot(panelOpen: appRouter.statusPanelPresented, settingsOpen: settingsOpen)
             try? UpdateInterfaceStore.write(snapshot, to: updateStorage)
         }
+        appRouter.backgroundInstallObstruction = {
+            NSApplication.shared.windows.contains { window in
+                window.isVisible && BackgroundInstallWindow.blocks(title: window.title,
+                                                                    identifier: window.identifier?.rawValue)
+            }
+        }
         appRouter.armUpdateRelaunch = {
             guard let command = UpdateInstallRelaunch.command(bundle: Bundle.main.bundleURL, predecessorPID: getpid()) else {
                 return false
@@ -467,6 +473,12 @@ struct WattApp: App {
         let appPowerStore = PowerReadingStore(currentReading: .unavailable,
             telemetry: SystemPowerSourceTelemetryService(),
             componentTelemetry: productionHelper.map { ProductionHelperTelemetry(transport: $0.transport) })
+        if let historyURL = try? PowerHistoryFileStore.productionURL() {
+            appPowerStore.attachHistory(PowerHistoryRecorder(
+                storage: PowerHistoryFileStore(fileURL: historyURL),
+                clock: SystemWattClock(),
+                observesTermination: true))
+        }
         productionHelper?.transport.onInvalidated = { [weak appPowerStore, weak service = productionHelper?.service] in
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
@@ -495,6 +507,7 @@ struct WattApp: App {
         // app's stored properties exist. Reopen routing stays on the AppKit
         // item and on the SwiftUI scene bridge used by harnesses.
         let finish: @MainActor (WattApplicationDelegate) -> Void = { applicationDelegate in
+            applicationDelegate.watchBackgroundInstallSurfaces(router: appRouter)
             applicationDelegate.onReopen = { [weak appRouter] in
                 appRouter?.reopen(preferences: appPreferences)
             }
@@ -967,6 +980,21 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     }
     private var fallbackStatusItem: WattFallbackStatusItem?
     private var pendingFallbackInstall: (() -> Void)?
+    private var backgroundInstallSurfaceWatch: NSObjectProtocol?
+
+    /// A closed setup or update window is the moment a staged background install may relaunch.
+    /// The close notification runs before the window is gone, so the check waits until this turn ends.
+    @MainActor
+    func watchBackgroundInstallSurfaces(router: AppRouter) {
+        guard backgroundInstallSurfaceWatch == nil else { return }
+        backgroundInstallSurfaceWatch = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { [weak router] _ in
+            Task { @MainActor in
+                router?.noteBackgroundInstallSurfaceChanged()
+            }
+        }
+    }
 
     @MainActor
     func scheduleFallbackStatusItem(router: AppRouter, powerStore: PowerReadingStore,
@@ -1016,6 +1044,10 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         cleanup?()
         fallbackStatusItem?.uninstall()
         fallbackStatusItem = nil
+        if let backgroundInstallSurfaceWatch {
+            NotificationCenter.default.removeObserver(backgroundInstallSurfaceWatch)
+            self.backgroundInstallSurfaceWatch = nil
+        }
         // SwiftUI owns the MenuBarExtra/NSStatusItem. Process termination removes it;
         // do not remove a borrowed status item behind SwiftUI's back.
         NSApplication.shared.windows.forEach { $0.orderOut(nil) }
