@@ -54,6 +54,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Right-click the menu bar item to toggle Low Power Mode on supported Macs
 - Optional alerts when your charger can't keep up, the battery's full, or it's running low
 - Light and dark mode, launch at login, adjustable refresh rate
+- Settings, General, Theme: Default is the current Mac look. Platinum is a classic Mac look that follows light and dark mode, with a Blue or Graphite accent
 - Charts in Settings for the last 6 hours and the last 7 days. History stays on this Mac.
 
 <p align="center">

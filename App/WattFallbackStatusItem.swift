@@ -19,6 +19,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
     private var statusPanelWindow: NSPanel?
+    private var platinumPanel: PlatinumStatusPanelWindow?
+    private var platinumCoachMark: PlatinumCoachMarkPanel?
     private var coachMark: NSPopover?
     private let coachMarkAttempt = CoachMarkShowAttempt()
     private var fallbackWindow: NSWindow?
@@ -207,6 +209,15 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
                 DispatchQueue.main.async { [weak self] in self?.powerStore.refreshComponentSamplingNeed() }
             }
             .store(in: &observations)
+        preferences.$theme
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    self?.closePanel()
+                }
+            }
+            .store(in: &observations)
         preferences.$componentReadings
             .removeDuplicates()
             .sink { [weak self] _ in
@@ -258,13 +269,20 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         coachMarkAttempt.start(preferences: preferences, router: router,
                                button: { [weak self] in self?.item?.button },
                                existing: { [weak self] in self?.coachMark },
-                               assign: { [weak self] popover in self?.coachMark = popover })
+                               assign: { [weak self] popover in self?.coachMark = popover },
+                               platinum: { [weak self] panel in
+            self?.platinumCoachMark?.dismissWithoutAction()
+            panel?.onDismiss = { [weak self] in self?.platinumCoachMark = nil }
+            self?.platinumCoachMark = panel
+        })
     }
 
     private func closeCoachMark() {
         coachMarkAttempt.cancel()
         coachMark?.close()
         coachMark = nil
+        platinumCoachMark?.dismissWithoutAction()
+        platinumCoachMark = nil
     }
 
     @objc private func handleStatusClick() {
@@ -276,13 +294,19 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     }
 
     private func togglePanel() {
-        if panel?.isShown == true || statusPanelWindow?.isVisible == true {
+        closeCoachMark()
+        if panel?.isShown == true || statusPanelWindow?.isVisible == true || platinumPanel?.isVisible == true {
             closePanel()
-        } else if let button = item?.button {
-            NSApp.setActivationPolicy(.accessory)
-            NSApp.activate(ignoringOtherApps: true)
-            _ = showPopover(anchoredTo: button)
+            return
         }
+        guard let button = item?.button else { return }
+        if preferences.theme == .platinum {
+            _ = showPlatinumPanel(anchoredTo: button)
+            return
+        }
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.activate(ignoringOtherApps: true)
+        _ = showPopover(anchoredTo: button)
     }
 
     /// Programmatic requests can arrive while the status item has no real
@@ -290,6 +314,12 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     /// popover. Repeated requests bring the current panel forward.
     func showPanel() -> Bool {
         closeCoachMark()
+        let button = onScreenStatusButton()
+        if preferences.theme == .platinum {
+            if panel != nil || statusPanelWindow != nil { closePanel() }
+            return showPlatinumPanel(anchoredTo: button)
+        }
+        if platinumPanel != nil { closePanel() }
         if let panel, panel.isShown, let window = panel.contentViewController?.view.window,
            isOnScreen(window) { return true }
         if let window = statusPanelWindow, window.isVisible {
@@ -298,15 +328,17 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
             window.orderFrontRegardless()
             return isOnScreen(window)
         }
-        if let button = item?.button, let window = button.window {
-            let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-            if !frame.isEmpty, NSScreen.screens.contains(where: { $0.frame.contains(frame) }),
-               showPopover(anchoredTo: button, requireOnScreen: true) { return true }
-        }
+        if let button, showPopover(anchoredTo: button, requireOnScreen: true) { return true }
         panel?.close()
         panel?.contentViewController = nil
         panel = nil
         return showPanelWindow()
+    }
+
+    private func onScreenStatusButton() -> NSStatusBarButton? {
+        guard let button = item?.button, let window = button.window else { return nil }
+        let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return !frame.isEmpty && NSScreen.screens.contains(where: { $0.frame.contains(frame) }) ? button : nil
     }
 
     private func makePanelContent() -> NSViewController {
@@ -421,13 +453,15 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
             router.settingsHelperSetup.confirmRecoveredComponents(PowerReading.unavailable.presenting(pair))
         }
         guard let button = item?.button else { return }
-        let font = MenuBarStatusFont.menuBar()
+        let font = preferences.theme == .platinum ? PlatinumFontRegistration.nsFont(.mono) : MenuBarStatusFont.menuBar()
         button.font = font
         let label = MenuBarStatusLabel(reading: powerStore.statusReading,
                                        preferences: preferences,
                                        helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
                                        helperResponding: router.settingsHelperSetup.helperResponding)
-        if let image = label.batteryStatusBarImage() {
+        if preferences.theme == .platinum {
+            button.image = platinumStatusImage(label)
+        } else if let image = label.batteryStatusBarImage() {
             button.image = image
         } else {
             button.image = NSImage(systemSymbolName: label.symbolName, accessibilityDescription: nil)
@@ -502,8 +536,60 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         panel = nil
         statusPanelWindow?.close()
         statusPanelWindow = nil
+        platinumPanel?.dismiss()
+        platinumPanel = nil
         router.statusPanelPresented = false
         powerStore.refreshComponentSamplingNeed()
+    }
+
+    private func showPlatinumPanel(anchoredTo button: NSStatusBarButton?) -> Bool {
+        if let platinumPanel {
+            if isOnScreen(platinumPanel) {
+                platinumPanel.orderFrontRegardless()
+                platinumPanel.makeKey()
+                return isOnScreen(platinumPanel)
+            }
+            platinumPanel.dismiss()
+        }
+        guard NSScreen.main != nil else { return false }
+        let panel = PlatinumStatusPanelWindow.orderFront(content: makePanelContent(), anchoredTo: button)
+        guard isOnScreen(panel) else {
+            panel.dismiss()
+            return false
+        }
+        panel.onDismiss = { [weak self] in
+            guard let self else { return }
+            self.platinumPanel = nil
+            if self.panel == nil {
+                self.router.statusPanelPresented = false
+                self.powerStore.refreshComponentSamplingNeed()
+            }
+        }
+        platinumPanel = panel
+        router.statusPanelPresented = true
+        powerStore.refreshComponentSamplingNeed()
+        WattIntentLog.notice("status panel shown=true surface=platinum pid=\(getpid())")
+        return true
+    }
+
+    private func platinumStatusImage(_ label: MenuBarStatusLabel) -> NSImage {
+        if let battery = label.batteryStatusBarImage() { return battery }
+        let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: 7, y: 12))
+            path.line(to: NSPoint(x: 2, y: 5))
+            path.line(to: NSPoint(x: 5.5, y: 5))
+            path.line(to: NSPoint(x: 4, y: 0))
+            path.line(to: NSPoint(x: 10, y: 7))
+            path.line(to: NSPoint(x: 6.5, y: 7))
+            path.line(to: NSPoint(x: 8, y: 12))
+            path.close()
+            NSColor.labelColor.setFill()
+            path.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private func showFallbackWindow<Content: View>(title: String,

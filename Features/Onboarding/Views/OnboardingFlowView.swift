@@ -10,6 +10,24 @@ struct OnboardingFlowView: View {
 
     var body: some View {
         Group {
+            if preferences.theme == .platinum {
+                PlatinumOnboardingFlow(welcomeVariant: welcomeVariant, closeAction: closeAction)
+            } else {
+                nativeSteps
+            }
+        }
+        .background(OnboardingWindowSizer())
+        .background(OnboardingRestorationBlock())
+        .background {
+            OnboardingCloseObserver {
+                Self.closeWelcome(preferences: preferences, router: router)
+            }
+        }
+        .onExitCommand { close() }
+    }
+
+    private var nativeSteps: some View {
+        Group {
             // Saving moves the checkpoint on while the strike is still playing.
             // Keep That's it up until the strike closes the window.
             if (preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying)
@@ -21,14 +39,6 @@ struct OnboardingFlowView: View {
                 setupPage
             }
         }
-        .background(OnboardingWindowSizer())
-        .background(OnboardingRestorationBlock())
-        .background {
-            OnboardingCloseObserver {
-                Self.closeWelcome(preferences: preferences, router: router)
-            }
-        }
-        .onExitCommand { close() }
     }
 
     @ViewBuilder
@@ -187,7 +197,7 @@ enum OnboardingWindowRouting {
 }
 
 /// Closes a setup window that appeared for a step it does not show, then routes.
-private struct OnboardingRouteAway: View {
+struct OnboardingRouteAway: View {
     let close: () -> Void
     @EnvironmentObject private var preferences: PreferencesStore
     @EnvironmentObject private var router: AppRouter
@@ -670,6 +680,7 @@ struct AllSetView: View {
     @EnvironmentObject private var router: AppRouter
     @Environment(\.dismiss) private var dismiss
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
+    @Environment(\.wattTheme) private var theme
 
     static let title = "That’s it"
     static let message = "Watt? is in your menu bar. Click it to see more, or right-click to change the number."
@@ -725,10 +736,16 @@ struct AllSetView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Form {
                 Section {
-                    Toggle("Open at login", isOn: $preferences.openAtLogin)
-                        .toggleStyle(.switch)
-                        .wattControlLabel("Open at login")
-                        .accessibilityIdentifier("onboarding.allSet.openAtLogin")
+                    if theme == .platinum {
+                        PlatinumCheckbox(title: "Open at login", isOn: $preferences.openAtLogin)
+                            .wattControlLabel("Open at login")
+                            .accessibilityIdentifier("onboarding.allSet.openAtLogin")
+                    } else {
+                        Toggle("Open at login", isOn: $preferences.openAtLogin)
+                            .toggleStyle(.switch)
+                            .wattControlLabel("Open at login")
+                            .accessibilityIdentifier("onboarding.allSet.openAtLogin")
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -894,7 +911,7 @@ struct CoachMarkView: View {
         let content = CoachMarkView(preferences: preferences, router: router)
         // J5.1 explicitly requests the light native surface, including on a dark desktop.
         if content.variant == .welcomeClosed { popover.appearance = NSAppearance(named: .aqua) }
-        popover.contentViewController = NSHostingController(rootView: content)
+        popover.contentViewController = NSHostingController(rootView: content.wattThemeEnvironment(preferences))
         popover.contentSize = content.variant.size
         return popover
     }
@@ -986,10 +1003,52 @@ final class CoachMarkShowAttempt {
     func start(preferences: PreferencesStore, router: AppRouter,
                button: @escaping () -> NSView?,
                existing: @escaping () -> NSPopover?,
-               assign: @escaping (NSPopover?) -> Void) {
+               assign: @escaping (NSPopover?) -> Void,
+               platinum: ((PlatinumCoachMarkPanel?) -> Void)? = nil) {
         cancel()
+        if preferences.theme == .platinum {
+            stepPlatinum(remaining: limit, preferences: preferences, router: router,
+                         button: button, assign: assign, retain: platinum ?? { _ in })
+            return
+        }
         step(remaining: limit, preferences: preferences, router: router,
              button: button, existing: existing, assign: assign)
+    }
+
+    private func stepPlatinum(remaining: Int, preferences: PreferencesStore, router: AppRouter,
+                              button: @escaping () -> NSView?,
+                              assign: @escaping (NSPopover?) -> Void,
+                              retain: @escaping (PlatinumCoachMarkPanel?) -> Void) {
+        guard CoachMarkView.canPresent(preferences.onboarding) else { return }
+        if let current = button(), CoachMarkPlacement.buttonIsOnScreen(current) {
+            let panel = PlatinumCoachMarkPanel.present(preferences: preferences, router: router, relativeTo: current)
+            if panel.isVisible {
+                resume = nil
+                assign(nil)
+                retain(panel)
+                return
+            }
+            panel.dismissWithoutAction()
+        }
+        if remaining > 0 {
+            schedulePlatinum(remaining: remaining, preferences: preferences, router: router,
+                             button: button, assign: assign, retain: retain)
+            return
+        }
+        resume = nil
+        assign(nil)
+        retain(nil)
+    }
+
+    private func schedulePlatinum(remaining: Int, preferences: PreferencesStore, router: AppRouter,
+                                  button: @escaping () -> NSView?,
+                                  assign: @escaping (NSPopover?) -> Void,
+                                  retain: @escaping (PlatinumCoachMarkPanel?) -> Void) {
+        resume = { [weak self] in
+            self?.stepPlatinum(remaining: remaining - 1, preferences: preferences, router: router,
+                               button: button, assign: assign, retain: retain)
+        }
+        scheduleWait()
     }
 
     private func step(remaining: Int, preferences: PreferencesStore, router: AppRouter,
@@ -1017,6 +1076,10 @@ final class CoachMarkShowAttempt {
             self?.step(remaining: remaining - 1, preferences: preferences, router: router,
                        button: button, existing: existing, assign: assign)
         }
+        scheduleWait()
+    }
+
+    private func scheduleWait() {
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated { self?.resume?() }

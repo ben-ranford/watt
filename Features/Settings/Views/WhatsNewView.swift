@@ -81,16 +81,27 @@ private struct WhatsNewStrikeAnchor: ViewModifier {
 struct WhatsNewScene: View {
     @EnvironmentObject private var router: AppRouter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.wattTheme) private var theme
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
 
     var body: some View {
-        WhatsNewView(
-            version: router.whatsNewPresentation?.version ?? router.currentAppVersion,
-            notes: router.whatsNewPresentation?.notes,
-            recordAppearance: { router.whatsNewDidAppear() },
-            strikeAnchor: strikeAnchor,
-            onClose: { finish() }
-        )
+        if theme == .platinum {
+            PlatinumWhatsNewView(
+                version: router.whatsNewPresentation?.version ?? router.currentAppVersion,
+                notes: router.whatsNewPresentation?.notes,
+                strikeAnchor: strikeAnchor,
+                onClose: finish
+            )
+            .onAppear { router.whatsNewDidAppear() }
+        } else {
+            WhatsNewView(
+                version: router.whatsNewPresentation?.version ?? router.currentAppVersion,
+                notes: router.whatsNewPresentation?.notes,
+                recordAppearance: { router.whatsNewDidAppear() },
+                strikeAnchor: strikeAnchor,
+                onClose: finish
+            )
+        }
     }
 
     private func finish() {

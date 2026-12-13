@@ -220,6 +220,19 @@ struct SettingsRootView: View {
     }
 
     var body: some View {
+        if preferences.theme == .platinum {
+            SettingsPlatinumView(helperExcerpt: helperExcerpt, componentsExcerpt: componentsExcerpt,
+                                 menuBarExcerpt: menuBarExcerpt, relaunchExcerpt: relaunchExcerpt,
+                                 removalExcerpt: removalExcerpt, removedExcerpt: removedExcerpt,
+                                 uninstallExcerpt: uninstallExcerpt, confirmUninstallExcerpt: confirmUninstallExcerpt)
+                .modifier(HelperNotApprovedPresentation(router: router, preferences: preferences, origin: .settings))
+        } else {
+            standardSettings
+        }
+    }
+
+    @ViewBuilder
+    private var standardSettings: some View {
         let intent = router.uninstallIntent
         let showsRemovedExcerpt = (removalExcerpt || removedExcerpt) && router.settingsHelperSetup.wasRemoved
         Form {
@@ -520,6 +533,7 @@ struct SettingsRootView: View {
 
     private var generalSection: some View {
         Section("General") {
+            SettingsThemeControls()
             Toggle("Open at login", isOn: $preferences.openAtLogin)
                 .accessibilityIdentifier("settings.openAtLogin")
             if !confirmUninstallExcerpt {

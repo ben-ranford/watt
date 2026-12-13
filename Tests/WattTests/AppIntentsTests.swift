@@ -323,6 +323,29 @@ final class AppIntentsTests: XCTestCase {
         XCTAssertFalse(router.statusPanelPresented)
     }
 
+    func testOpenStatusPanelUsesVisiblePlatinumWindowWithoutAMenuBarSlot() async throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.main)
+        let router = AppRouter()
+        let store = PowerReadingStore(currentReading: .sampleCharging)
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.theme = .platinum
+        defer { preferences.theme = .standard }
+        let statusItem = WattFallbackStatusItem(router: router, powerStore: store, preferences: preferences)
+        defer { statusItem.uninstall() }
+        install(store: store, router: router, preferences: preferences)
+        WattIntentSession.statusPanelPresenter = { statusItem.showPanel() }
+
+        _ = try await OpenStatusPanelIntent().perform()
+        let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? PlatinumStatusPanelWindow }.first(where: \.isVisible))
+        XCTAssertTrue(screen.visibleFrame.intersects(panel.frame))
+        _ = try await OpenStatusPanelIntent().perform()
+        XCTAssertEqual(NSApp.windows.filter { $0 is PlatinumStatusPanelWindow && $0.isVisible }.count, 1)
+        panel.dismiss()
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertFalse(router.statusPanelPresented)
+    }
+
     func testReopenDoesNotOpenSettingsWhileAnIntentIsRunning() {
         let delegate = WattApplicationDelegate()
         var reopens = 0

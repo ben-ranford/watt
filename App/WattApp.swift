@@ -822,6 +822,7 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: SettingsRootView.title)
         }
         .windowResizability(.contentSize)
     }
@@ -832,6 +833,7 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "")
                 .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
         }
         .windowStyle(.hiddenTitleBar)
@@ -842,6 +844,8 @@ private struct WattWindowScenes: Scene {
         Window("Software Update", id: "software-update") {
             UpdateRootView(softwareUpdate: true)
                 .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Software Update")
         }
         .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
         .windowResizability(.contentSize)
@@ -853,6 +857,7 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Watt? Update")
                 .frame(minWidth: 360, idealWidth: 420, minHeight: 180)
         }
     }
@@ -861,6 +866,8 @@ private struct WattWindowScenes: Scene {
         Window("What’s New", id: "whats-new") {
             WhatsNewScene()
                 .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "What’s New")
         }
         .windowResizability(.contentSize)
     }
@@ -929,6 +936,7 @@ private struct WattWindowScenes15: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "")
                 .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
         }
         .windowStyle(.hiddenTitleBar)
@@ -939,6 +947,8 @@ private struct WattWindowScenes15: Scene {
         Window("Software Update", id: "software-update") {
             UpdateRootView(softwareUpdate: true)
                 .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Software Update")
         }
         .defaultSize(width: SoftwareUpdateWindowMetrics.offerWidth, height: 480)
         .windowResizability(.contentSize)
@@ -950,6 +960,7 @@ private struct WattWindowScenes15: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "Watt? Update")
                 .frame(minWidth: 360, idealWidth: 420, minHeight: 180)
         }
         .defaultLaunchBehavior(.suppressed)
@@ -958,6 +969,8 @@ private struct WattWindowScenes15: Scene {
         Window("What’s New", id: "whats-new") {
             WhatsNewScene()
                 .environmentObject(router)
+                .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: "What’s New")
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -972,6 +985,7 @@ private struct WattWindowScenes15: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .wattThemeEnvironment(preferences, documentTitle: SettingsRootView.title)
         }
         .windowResizability(.contentSize)
     }
