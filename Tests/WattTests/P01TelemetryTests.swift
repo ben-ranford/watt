@@ -931,6 +931,17 @@ final class P01TelemetryTests: XCTestCase {
         ]).chargerConnector)
     }
 
+    func testChargerConnectorCoalescesSourceEntriesForOnePhysicalPort() throws {
+        let adapter: [String: Any] = ["Description": "magsafe 3", "Watts": 140]
+        let winning = SystemChargerInput(portType: "MagSafe 3", connectionActive: true,
+                                         hasPowerOption: true, physicalPortID: 1)
+        var sibling = SystemChargerInput(portType: "MagSafe 3", connectionActive: true,
+                                        hasPowerOption: false, physicalPortID: 1)
+        XCTAssertEqual(try chargerReading(adapter, ports: [winning, sibling]).chargerConnector, .magSafe)
+        sibling.physicalPortID = 2
+        XCTAssertNil(try chargerReading(adapter, ports: [winning, sibling]).chargerConnector)
+    }
+
     private static let magSafePowerIn = SystemChargerInput(
         portType: "MagSafe 3", connectionActive: true, hasPowerOption: true)
     private static let usbCPowerIn = SystemChargerInput(
@@ -985,7 +996,7 @@ final class P01TelemetryTests: XCTestCase {
         if reading.capabilities.charger == .available {
             XCTAssertNotNil(reading.chargerWatts)
         }
-        print("P01 HOST: battery=\(reading.batteryState.rawValue) percentage=\(String(describing: reading.batteryPercentage)) batteryWatts=\(String(describing: reading.watts)) chargerWatts=\(String(describing: reading.chargerWatts)) systemWatts=\(String(describing: reading.systemWatts)) adapter=\(reading.adapterSubtitle ?? "none") detail=\(reading.detail ?? "none") observedAt=\(reading.timestamp)")
+        print("P01 HOST: connector=\(String(describing: reading.chargerConnector)) battery=\(reading.batteryState.rawValue) percentage=\(String(describing: reading.batteryPercentage)) batteryWatts=\(String(describing: reading.watts)) chargerWatts=\(String(describing: reading.chargerWatts)) systemWatts=\(String(describing: reading.systemWatts)) adapter=\(reading.adapterSubtitle ?? "none") detail=\(reading.detail ?? "none") observedAt=\(reading.timestamp)")
     }
 
     func testUnknownPositiveBatteryPowerAndNegativeSystemLoadStayHidden() throws {

@@ -34,6 +34,7 @@ struct SystemChargerInput {
     let portType: String?
     let connectionActive: Bool
     let hasPowerOption: Bool
+    var physicalPortID: UInt64? = nil
 }
 
 // Pure parser: public IOPS keys determine state and time remaining. IORegistry
@@ -219,10 +220,17 @@ enum SystemPowerSourceParser {
     }
 
     private static func chargerConnector(in inputs: [SystemChargerInput]) -> ChargerConnector? {
-        // The winning option is local to one source. A second source can
-        // compete with it, including on a port with an unknown type.
-        guard inputs.count == 1, let input = inputs.first,
-              input.connectionActive, input.hasPowerOption else { return nil }
+        let winners = inputs.filter(\.hasPowerOption)
+        guard winners.count == 1, let input = winners.first,
+              input.connectionActive else { return nil }
+        // One physical port can publish several source entries. Only coalesce
+        // entries that identify the same port and agree about its connection.
+        if inputs.count > 1 {
+            guard let physicalPortID = input.physicalPortID,
+                  inputs.allSatisfy({
+                      $0.physicalPortID == physicalPortID && $0.portType == input.portType && $0.connectionActive
+                  }) else { return nil }
+        }
         switch input.portType {
         case "USB-C": return .usbC
         case "MagSafe", "MagSafe 3": return .magSafe
@@ -421,8 +429,12 @@ final class SystemPowerSourceTelemetryService: TelemetryService {
         let type = property("PortTypeDescription", on: port) as? String
         let active = SystemPowerSourceParser.boolean(property("ConnectionActive", on: port)) == true
         let winningOption = property("WinningPowerSourceOption", on: source) as? NSDictionary
+        var registryID: UInt64 = 0
+        let physicalPortID = IORegistryEntryGetRegistryEntryID(port, &registryID) == KERN_SUCCESS
+            ? registryID : nil
         return SystemChargerInput(portType: type, connectionActive: active,
-                                  hasPowerOption: (winningOption?.count ?? 0) > 0)
+                                  hasPowerOption: (winningOption?.count ?? 0) > 0,
+                                  physicalPortID: physicalPortID)
     }
 
     private static func property(_ key: String, on entry: io_registry_entry_t) -> CFTypeRef? {
