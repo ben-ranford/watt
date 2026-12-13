@@ -236,6 +236,7 @@ final class ProductionHelperLifecycle: HelperLifecycleDriver {
 struct ProductionHelperComposition {
     let service: HelperLifecycleAdapter
     let transport: ProductionHelperIPC
+    let lowPowerModeHelper: LowPowerModeHelper
     let removalReceipt: () -> OperationReceipt
     let updateReceipt: () -> OperationReceipt
     let hasPendingUpdate: () -> Bool
@@ -262,8 +263,9 @@ struct ProductionHelperComposition {
             let driver = ProtectedHelperLifecycle(record: record, candidate: verify, helperRemoval: {
                 await HelperAdministrationCoordinator.attemptRemoval(record: record, transport: transport)
             })
-            return Self(service: HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer),
-                        transport: transport, removalReceipt: { OperationReceipt(createdAt: Date()) },
+            let service = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer)
+            return Self(service: service, transport: transport, lowPowerModeHelper: modeHelper(trust: trust, service: service),
+                        removalReceipt: { OperationReceipt(createdAt: Date()) },
                         updateReceipt: { OperationReceipt(createdAt: Date()) }, hasPendingUpdate: { false })
         }
         guard case .certificate(let policy) = trust else { throw ServiceFailure.untrustedIdentity }
@@ -303,9 +305,16 @@ struct ProductionHelperComposition {
             }, processesAbsent: {
                 await Task.detached { HelperProcessInventory.absent(helperPath: helper.path) }.value
             })
-        return Self(service: HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer), transport: transport,
+        let service = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer)
+        return Self(service: service, transport: transport, lowPowerModeHelper: modeHelper(trust: trust, service: service),
                     removalReceipt: { driver.removalReceipt() }, updateReceipt: { driver.updateReceipt() },
                     hasPendingUpdate: { driver.journal?.action == .update && driver.journal?.phase != .complete })
+    }
+
+    private static func modeHelper(trust: HelperTrustPolicy, service: HelperLifecycleAdapter) -> LowPowerModeHelper {
+        LowPowerModeHelper(transport: ProductionHelperIPC(trust: trust)) { [weak service] in
+            service?.state == .connected
+        }
     }
 
     /// A helper installed after launch needs its own composition. Startup still uses one `configured()` result.
@@ -366,7 +375,7 @@ enum HelperProcessInventory {
             guard let path = terminatedUTF8(bytes) else { return false }
             if path == helperPath || path == "/usr/bin/powermetrics" { return false }
         }
-        return true
+        return MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helperPath)
     }
 }
 
