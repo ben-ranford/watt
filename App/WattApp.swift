@@ -490,6 +490,7 @@ struct WattApp: App {
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
+        appPowerStore.setSmoothReadings { appPreferences.smoothReadings }
         WattIntentSession.install(router: appRouter, readings: appPowerStore, preferences: appPreferences)
         // The delegate adaptor is applied after this function returns, once the
         // app's stored properties exist. Reopen routing stays on the AppKit
