@@ -53,6 +53,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Time to full, or time left on battery
 - Optional alerts when your charger can't keep up, the battery's full, or it's running low
 - Light and dark mode, launch at login, adjustable refresh rate
+- Charts in Settings for the last 6 hours and the last 7 days. History stays on this Mac.
 
 <p align="center">
   <picture>
@@ -75,7 +76,7 @@ Only for CPU and GPU readings. Everything else works without it. If you want tho
 
 ### Does it send my readings anywhere?
 
-No. Everything stays on your Mac and there's no analytics. The only network request is the update check, which you can turn off in Settings.
+No. Everything stays on your Mac, including power history, and there's no analytics. History is kept for 7 days, then the oldest samples are dropped. The only network request is the update check, which you can turn off in Settings.
 
 ## Support
 
