@@ -10,7 +10,7 @@ import WattMaintenanceShared
 
 /// Explicit administrator entry point. It has no IPC or arbitrary destination/command interface.
 /// Preflight copies into a private staging object before inspecting any code identity.
-enum InstallerError: Error { case usage, unsafeFile, refused, interrupted, approvalMismatch }
+enum InstallerError: Error, Equatable { case usage, unsafeFile, refused, interrupted, approvalMismatch, olderBuild }
 struct Inventory: Codable, Equatable {
     let treeSHA256: String
     let appHashes: [Data]
@@ -284,7 +284,9 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
     throw InstallerError.interrupted
 }
 
-@MainActor func install(source: URL, approval: String, rotate: Bool) throws {
+@MainActor func install(source: URL, approval: String, rotate: Bool, allowSameBuild: Bool = false) throws {
+    // Same-build replacement is still an administrator install. The flag does not
+    // skip the owner check, the signature checks, or the protected-path checks.
     guard geteuid() == installerEnvironment.owner else { throw ProtectedTrustError.administratorRequired }
     // Validate all ancestors before creating any owned destination.
     for parent in [root.deletingLastPathComponent(), helperURL.deletingLastPathComponent(), plistURL.deletingLastPathComponent()] {
@@ -306,11 +308,11 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
     guard fstat(lock, &lockInfo) == 0, lockInfo.st_uid == installerEnvironment.owner, lockInfo.st_mode & 0o077 == 0,
           lockInfo.st_mode & S_IFMT == S_IFREG, lockInfo.st_nlink == 1,
           flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw InstallerError.interrupted }
-    try installLocked(source: source, approval: approval, rotate: rotate, resumeInterruptedInstall: true)
+    try installLocked(source: source, approval: approval, rotate: rotate, resumeInterruptedInstall: true, allowSameBuild: allowSameBuild)
 }
 
 @MainActor private func installLocked(source: URL, approval: String, rotate: Bool, binding: ProtectedMaintenanceBinding? = nil,
-                                      resumeInterruptedInstall: Bool = false) throws {
+                                      resumeInterruptedInstall: Bool = false, allowSameBuild: Bool = false) throws {
     // An interrupted reviewed install is finished first, exactly as --recover does,
     // so a retry from the app completes instead of failing on the old journal.
     // Any other interrupted mutation still needs explicit recovery.
@@ -352,7 +354,16 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
         print("Installed protected generation \(resumed.generation). Application: \(applicationURL(resumed).path)")
         return
     }
-    guard previous == nil || candidate.build > previous!.build else { throw InstallerError.refused }
+    // inventory() has already required a valid signature. A lower build is refused
+    // even for an explicit reinstall. The same build is accepted only then.
+    if let installed = previous?.build {
+        if !HelperReplacementPolicy.explicitReinstallAccepted(candidate: candidate.build, installed: installed) {
+            throw InstallerError.olderBuild
+        }
+        if !allowSameBuild && !HelperReplacementPolicy.automaticUpgradeAccepted(candidate: candidate.build, installed: installed) {
+            throw InstallerError.refused
+        }
+    }
     let record = try ProtectedHelperRecord(installationID: installation, generation: generation, build: candidate.build,
                                           appHashes: candidate.appHashes, helperHashes: candidate.helperHashes, maintenanceHashes: candidate.maintenanceHashes, maintenanceBinding: binding)
     if let binding {
@@ -807,7 +818,7 @@ private func minimumVersion(_ text: String) throws -> [Int] {
 
 enum InstallerCommand: Equatable {
     case preflight(URL)
-    case reviewed(source: URL, approval: String, rotate: Bool)
+    case reviewed(source: URL, approval: String, rotate: Bool, allowSameBuild: Bool)
     case provision(installation: UUID, identity: String, key: Data)
     case release(installation: UUID?, manifest: URL, archive: URL, request: URL?)
     case remove(installation: UUID?, generation: UInt64?, uninstall: Bool, request: URL?)
@@ -843,11 +854,13 @@ enum InstallerCommand: Equatable {
         switch operation {
         case "--preflight":
             try require(["--source"]); return .preflight(try url("--source"))
-        case "--bootstrap-reviewed", "--rotate-reviewed":
+        case "--bootstrap-reviewed", "--rotate-reviewed", "--replace-reviewed":
             try require(["--source", "--approval"])
             guard let approval = options["--approval"], approval.count == 64,
                   approval.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw InstallerError.usage }
-            return .reviewed(source: try url("--source"), approval: approval, rotate: operation == "--rotate-reviewed")
+            return .reviewed(source: try url("--source"), approval: approval,
+                             rotate: operation != "--bootstrap-reviewed",
+                             allowSameBuild: operation == "--replace-reviewed")
         case "--provision-release-key":
             try require(["--installation", "--identity", "--public-key"])
             guard let identity = options["--identity"], let text = options["--public-key"],
@@ -891,8 +904,8 @@ enum InstallerCommand: Equatable {
         let candidate = try inventory(app, tree: tree)
         print(String(decoding: try JSONEncoder.sorted.encode(candidate), as: UTF8.self))
         print("Approval: \(try candidate.approval)")
-    case .reviewed(let source, let approval, let rotate):
-        try install(source: source, approval: approval, rotate: rotate)
+    case .reviewed(let source, let approval, let rotate, let allowSameBuild):
+        try install(source: source, approval: approval, rotate: rotate, allowSameBuild: allowSameBuild)
     case .provision(let installation, let identity, let key):
         try provisionReleaseKey(installation: installation, identity: identity, publicKey: key)
     case .release(let installation, let manifest, let archive, let request):

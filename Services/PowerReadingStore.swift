@@ -180,7 +180,8 @@ struct ReadingSmoother {
             systemWatts: system, chargingHoldReason: reading.chargingHoldReason,
             chargerThreshold: reading.chargerThreshold, componentEstimate: reading.componentEstimate,
             adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName,
-            systemDrawOrigin: reading.systemDrawOrigin)
+            adapterSerial: reading.adapterSerial, chargerConnector: reading.chargerConnector,
+            adapterSerialRatedWatts: reading.adapterSerialRatedWatts, systemDrawOrigin: reading.systemDrawOrigin)
     }
 
     /// A nil latest value stays nil. Unsigned channels drop negatives. Signed
