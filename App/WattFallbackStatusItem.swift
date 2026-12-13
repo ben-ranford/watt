@@ -56,7 +56,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         owner.claim(statusItem, decision: decision)
         guard let button = item?.button else { return }
         button.target = self
-        button.action = #selector(togglePanel)
+        button.action = #selector(handleStatusClick)
         button.sendAction(on: [.leftMouseUp])
         button.font = MenuBarStatusFont.menuBar()
         updateButton()
@@ -271,7 +271,15 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         platinumCoachMark = nil
     }
 
-    @objc private func togglePanel() {
+    @objc private func handleStatusClick() {
+        if CoachMarkView.canPresent(preferences.onboarding) {
+            presentCoachMark()
+        } else {
+            togglePanel()
+        }
+    }
+
+    private func togglePanel() {
         guard let button = item?.button else { return }
         closeCoachMark()
         if preferences.theme == .platinum {

@@ -282,7 +282,7 @@ final class J17CoachMarkTests: XCTestCase {
         XCTAssertTrue(restored.onboarding.completed)
     }
 
-    func testCoachMarkThatCannotBeShownIsAcknowledged() {
+    func testCoachMarkThatCannotBeShownStaysPending() {
         let storage = InMemoryStorage()
         let preferences = PreferencesStore(storage: storage)
         preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
@@ -292,24 +292,14 @@ final class J17CoachMarkTests: XCTestCase {
 
         XCTAssertNil(CoachMarkPlacement.show(preferences: preferences, router: router,
                                              button: nil, existing: nil))
-        XCTAssertEqual(destinations, [.statusPanel])
-        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .livePanel)
-        XCTAssertTrue(PreferencesStore(storage: storage).onboarding.completed)
+        XCTAssertTrue(destinations.isEmpty)
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
 
         let loose = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
-        let again = PreferencesStore(storage: InMemoryStorage())
-        again.onboarding = .init(checkpoint: .coachMark, completed: true)
-        let againRouter = AppRouter()
-        var againRoutes: [AppDestination] = []
-        againRouter.present = { againRoutes.append($0) }
-        XCTAssertNil(CoachMarkPlacement.show(preferences: again, router: againRouter,
+        XCTAssertNil(CoachMarkPlacement.show(preferences: preferences, router: router,
                                              button: loose, existing: nil))
-        XCTAssertTrue(againRoutes.isEmpty)
-        XCTAssertEqual(again.onboarding.checkpoint, .coachMark)
-        XCTAssertNil(CoachMarkPlacement.show(preferences: again, router: againRouter,
-                                             button: loose, existing: nil, acknowledgeIfPending: true))
-        XCTAssertEqual(againRoutes, [.statusPanel])
-        XCTAssertEqual(again.onboarding.checkpoint, .livePanel)
+        XCTAssertTrue(destinations.isEmpty)
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
 
         let deferred = PreferencesStore(storage: InMemoryStorage())
         deferred.onboarding = .init(checkpoint: .welcomeClosed, deferredSetupID: UUID())
@@ -351,13 +341,42 @@ final class J17CoachMarkTests: XCTestCase {
         XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
     }
 
-    func testProductionStatusItemPresentsCoachMarkOnUpdateRelaunch() {
+    func testPlatinumCoachMarkWithoutAnchorStaysPendingAfterRetry() {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.theme = .platinum
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        router.present = { _ in XCTFail("An unavailable anchor must not acknowledge onboarding") }
+
+        let attempt = CoachMarkShowAttempt()
+        defer { attempt.cancel() }
+        var completedAttempt = false
+        attempt.start(preferences: preferences, router: router, button: { nil },
+                      existing: { nil }, assign: { XCTAssertNil($0) },
+                      platinum: {
+                          XCTAssertNil($0)
+                          completedAttempt = true
+                      })
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while !completedAttempt, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+
+        XCTAssertTrue(completedAttempt)
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
+    }
+
+    func testProductionStatusItemKeepsCoachMarkPendingOnUpdateRelaunch() {
         let arguments = ["Watt", UpdateInstallRelaunch.argument, RelaunchPredecessor.argument, "4242"]
         XCTAssertFalse(LaunchMode.isHarness(arguments))
         let storage = InMemoryStorage()
         let preferences = PreferencesStore(storage: storage)
         preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
         let router = AppRouter()
+        let existingSetup = Set(NSApplication.shared.windows.filter {
+            $0.isVisible && $0.title == "Watt? Setup"
+        }.map(ObjectIdentifier.init))
         let delegate = WattApplicationDelegate()
         defer { delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
         delegate.installFallbackStatusItem(router: router, powerStore: .preview, preferences: preferences)
@@ -367,15 +386,14 @@ final class J17CoachMarkTests: XCTestCase {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
 
-        let setup = NSApplication.shared.windows.filter { $0.isVisible && $0.title == "Watt? Setup" }
-        XCTAssertEqual(setup.count, 0)
-        XCTAssertFalse(visibleTreeContains("This step"))
-        if preferences.onboarding.checkpoint == .coachMark {
-            XCTAssertTrue(coachMarkIsVisible(), "The coach mark is on screen when it can be anchored")
-            CoachMarkView.acknowledge(preferences: preferences, router: router)
+        let newSetup = NSApplication.shared.windows.filter {
+            $0.isVisible && $0.title == "Watt? Setup" && !existingSetup.contains(ObjectIdentifier($0))
         }
+        XCTAssertTrue(newSetup.isEmpty)
+        XCTAssertFalse(visibleTreeContains("This step"))
+        XCTAssertEqual(preferences.onboarding.checkpoint, .coachMark)
         let restored = PreferencesStore(storage: storage)
-        XCTAssertEqual(restored.onboarding.checkpoint, .livePanel)
+        XCTAssertEqual(restored.onboarding.checkpoint, .coachMark)
         XCTAssertTrue(restored.onboarding.completed)
     }
 
