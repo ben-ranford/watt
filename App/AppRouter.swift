@@ -778,7 +778,9 @@ final class AppRouter: ObservableObject {
     func removeVerifiedHelper(preferences: PreferencesStore) async -> RemovalOutcome {
         await settingsHelperSetup.refreshStatus()
         guard settingsHelperSetup.canRemoveHelper else { return .failed(.unknownStatus) }
+        guard settingsHelperSetup.beginRemoval() else { return .failed(.unknownStatus) }
         let result = await removeFromSettings(.helper)
+        settingsHelperSetup.endRemoval()
         if case .verifiedAbsent = result {
             preferences.componentReadings = false
             preferences.displayMode = .delta

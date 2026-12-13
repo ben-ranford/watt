@@ -164,7 +164,8 @@ final class ProductionHelperIPC: HelperIPCTransport {
             let timeout: Duration
             switch request.command {
             case .diagnosticCapture, .sample, .setLowPowerMode, .prepareUpdate: timeout = .seconds(5)
-            case .ping, .lowPowerModeCapability: timeout = .seconds(3)
+            case .removeHelper, .updateHelper: timeout = .seconds(HelperAdministrationRight.installerReplySeconds)
+            case .ping, .lowPowerModeCapability, .prepareAdministration: timeout = .seconds(3)
             }
             do { try await Task.sleep(for: timeout) }
             catch { return }

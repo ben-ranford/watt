@@ -132,6 +132,14 @@ final class J23SettingsTurnOnTests: XCTestCase {
         XCTAssertTrue(setup.canTurnOn)
     }
 
+    func testResetAfterVerifiedRemovalClearsStaleInstallResult() {
+        let setup = SettingsHelperSetup(service: FakeHelperService())
+        setup.installResult = "Helper setup could not be verified. Try again."
+        setup.resetAfterVerifiedRemoval()
+        XCTAssertNil(setup.installResult)
+        XCTAssertEqual(setup.state, .notDetermined)
+    }
+
     func testPreviewAndPersistedOptInCannotClaimHelperOnWithoutService() async throws {
         let prefs = preferences(); prefs.componentReadings = true
         let preview = PowerReadingStore.preview
@@ -213,6 +221,41 @@ final class J23SettingsTurnOnTests: XCTestCase {
         await setup.refreshStatus()
         XCTAssertEqual(setup.state, .denied)
         XCTAssertFalse(setup.helperOn)
+    }
+
+    func testPendingRemovalDoesNotReportDeliberateDisconnectAsSetupFailure() async {
+        let driver = J23LifecycleDriver(), transport = J23Transport()
+        let adapter = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: transport.peer)
+        let router = AppRouter()
+        let setup = router.settingsHelperSetup
+        setup.service = adapter
+        let prefs = preferences()
+        await setup.turnOn(preferences: prefs)
+        XCTAssertTrue(setup.helperOn)
+        router.removeFromSettings = { _ in
+            let activeApproval = setup.approvals.checkpoint
+            adapter.disconnect()
+            setup.noteHelperResponding(false)
+            await setup.refreshStatus()
+
+            XCTAssertEqual(adapter.state, .disconnected)
+            XCTAssertEqual(setup.state, .connected)
+            XCTAssertEqual(setup.statusTitle, "Removing…")
+            XCTAssertNil(setup.message)
+            XCTAssertFalse(setup.helperSwitchedOff)
+            XCTAssertEqual(setup.approvals.checkpoint, activeApproval)
+            return .cancelled
+        }
+
+        let result = await router.removeVerifiedHelper(preferences: prefs)
+        XCTAssertEqual(result, .cancelled)
+        XCTAssertFalse(setup.isRemoving)
+        XCTAssertTrue(setup.helperOn)
+        XCTAssertTrue(prefs.componentReadings)
+
+        adapter.disconnect()
+        XCTAssertEqual(setup.state, .failed(.disconnected))
+        XCTAssertTrue(setup.helperSwitchedOff)
     }
 
     func testDisconnectedAdapterRejectsLateAuthenticatedReply() async {

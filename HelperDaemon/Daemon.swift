@@ -10,15 +10,18 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     private let coordinator: HelperSamplerCoordinator
     private let instance: UUID
     private let mutation: LowPowerModeMutation
+    private let administration: HelperAdministrationEngine?
     private let lock = NSLock()
     private var pending = 0
     private var closed = false
     private var writes: [UUID: Task<Void, Never>] = [:]
 
-    init(coordinator: HelperSamplerCoordinator, mutation: LowPowerModeMutation, instance: UUID) {
+    init(coordinator: HelperSamplerCoordinator, mutation: LowPowerModeMutation, instance: UUID,
+         administration: HelperAdministrationEngine? = nil) {
         self.coordinator = coordinator
         self.instance = instance
         self.mutation = mutation
+        self.administration = administration
     }
 
     func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
@@ -69,6 +72,18 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             // Raw plist only. PowerMetricsComponentDecoder owns schema, units, and range.
             capture = await coordinator.capture()
             status = capture == nil ? .busy : .sourceUnvalidated
+        case .prepareAdministration, .removeHelper, .updateHelper:
+            if let administration {
+                status = await administration.handle(request, prepareForInstaller: { [mutation, coordinator] in
+                    // Authorization and pins have passed. Drain writes before a root installer
+                    // can stop the daemon, just as the ordinary update handshake does.
+                    let writesStopped = await mutation.stop()
+                    await coordinator.stop()
+                    return writesStopped
+                }).replyStatus
+            } else {
+                status = .administrationRefused
+            }
         case .lowPowerModeCapability:
             status = await mutation.capability
         case .setLowPowerMode:
@@ -88,9 +103,13 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
     let mutation = LowPowerModeMutation(setter: FixedLowPowerModeSetter())
     let instance = UUID()
     let policy: HelperTrustPolicy
+    let administration: HelperAdministrationEngine?
     private let lock = NSLock()
     private var connections: [UUID: NSXPCConnection] = [:]
-    init(policy: HelperTrustPolicy) { self.policy = policy }
+    init(policy: HelperTrustPolicy, administration: HelperAdministrationEngine? = nil) {
+        self.policy = policy
+        self.administration = administration
+    }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let id = UUID()
@@ -108,7 +127,8 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
         // requirement. The listener sets the same requirement before resume.
         connection.setCodeSigningRequirement(requirement)
         connection.exportedInterface = NSXPCInterface(with: WattHelperXPC.self)
-        let session = Session(coordinator: coordinator, mutation: mutation, instance: instance)
+        let session = Session(coordinator: coordinator, mutation: mutation, instance: instance,
+                              administration: administration)
         connection.exportedObject = session
         connection.invalidationHandler = { [weak self, weak session] in
             session?.invalidate()
@@ -136,7 +156,8 @@ struct WattHelperMain {
             }
             #endif
             let policy = try HelperTrustPolicy.configuredHelperProcess()
-            let delegate = ListenerDelegate(policy: policy)
+            let administration = Self.administrationEngine(for: policy)
+            let delegate = ListenerDelegate(policy: policy, administration: administration)
             let listener = NSXPCListener(machServiceName: HelperIdentity.machService)
             listener.setConnectionCodeSigningRequirement(try policy.appRequirement)
             listener.delegate = delegate
@@ -150,6 +171,15 @@ struct WattHelperMain {
             #endif
             exit(78)
         }
+    }
+
+    /// Rewrites the Watt? right on every launch, then serves removal and update
+    /// only for a protected record. Certificate development builds do not run
+    /// the protected installer from XPC.
+    private static func administrationEngine(for policy: HelperTrustPolicy) -> HelperAdministrationEngine? {
+        guard case .protectedInstallation(let record) = policy else { return nil }
+        _ = HelperAdministrationAuthority.installRight(comment: HelperAdministrationRight.removeDescription)
+        return HelperAdministrationEngine(record: record, dependencies: .live(record: record))
     }
 
     #if DEBUG
