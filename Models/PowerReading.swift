@@ -59,11 +59,25 @@ struct ComponentEstimatePair: Equatable, Sendable {
     let cpuWatts: Double
     let gpuWatts: Double
     let provenance: String
+    /// `combined_power` in watts: CPU + GPU + ANE. Nil on estimates that only stored the two rows.
+    let packageWatts: Double?
+
+    init(acquisitionID: UUID, startedAt: Date, duration: TimeInterval, cpuWatts: Double, gpuWatts: Double,
+         provenance: String, packageWatts: Double? = nil) {
+        self.acquisitionID = acquisitionID
+        self.startedAt = startedAt
+        self.duration = duration
+        self.cpuWatts = cpuWatts
+        self.gpuWatts = gpuWatts
+        self.provenance = provenance
+        self.packageWatts = packageWatts
+    }
 
     func validate() throws {
         guard startedAt.timeIntervalSince1970.isFinite, duration.isFinite,
               duration > 0, duration <= 4, cpuWatts.isFinite, gpuWatts.isFinite,
-              cpuWatts >= 0, gpuWatts >= 0, !provenance.isEmpty else { throw ServiceFailure.invalidData }
+              cpuWatts >= 0, gpuWatts >= 0, !provenance.isEmpty,
+              packageWatts.map({ $0.isFinite && $0 >= 0 }) ?? true else { throw ServiceFailure.invalidData }
     }
     var components: [PowerComponent] {
         [.init(id: "cpu", name: "CPU estimate", watts: cpuWatts),
@@ -102,6 +116,8 @@ struct PowerReading: Equatable, Sendable {
     let chargerConnector: ChargerConnector?
     /// Rating from the verified serial's own record.
     let adapterSerialRatedWatts: Int?
+    /// Which system-draw source produced `systemWatts`. Nil for fixtures and other callers.
+    let systemDrawOrigin: SystemDrawOrigin?
 
     init(mode: PowerMode, watts: Double?, batteryPercentage: Int? = nil,
          detail: String? = nil, components: [PowerComponent] = [],
@@ -113,7 +129,7 @@ struct PowerReading: Equatable, Sendable {
          componentEstimate: ComponentEstimatePair? = nil,
          adapterRatedWatts: Int? = nil, adapterName: String? = nil,
          adapterSerial: String? = nil, chargerConnector: ChargerConnector? = nil,
-         adapterSerialRatedWatts: Int? = nil) {
+         adapterSerialRatedWatts: Int? = nil, systemDrawOrigin: SystemDrawOrigin? = nil) {
         self.mode = mode
         self.watts = watts
         self.batteryPercentage = batteryPercentage
@@ -134,6 +150,22 @@ struct PowerReading: Equatable, Sendable {
         self.adapterSerial = adapterSerial
         self.chargerConnector = chargerConnector
         self.adapterSerialRatedWatts = adapterSerialRatedWatts
+        self.systemDrawOrigin = systemDrawOrigin
+    }
+
+    func replacingSystemDraw(_ systemWatts: Double, origin: SystemDrawOrigin) -> PowerReading {
+        var capabilities = capabilities
+        capabilities.systemDraw = .available
+        let mode: PowerMode = self.mode == .noReading ? .systemDraw : self.mode
+        return PowerReading(
+            mode: mode, watts: watts, batteryPercentage: batteryPercentage, detail: detail,
+            components: components, timestamp: timestamp, batteryState: batteryState,
+            capabilities: capabilities, freshness: freshness, source: source, chargerWatts: chargerWatts,
+            systemWatts: systemWatts, chargingHoldReason: chargingHoldReason,
+            chargerThreshold: chargerThreshold, componentEstimate: componentEstimate,
+            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
+            adapterSerial: adapterSerial, chargerConnector: chargerConnector,
+            adapterSerialRatedWatts: adapterSerialRatedWatts, systemDrawOrigin: origin)
     }
 
     /// Rated wattage and name for the charger row. Nil when the hardware did not report either.
@@ -252,7 +284,8 @@ struct PowerReading: Equatable, Sendable {
             adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
             adapterSerial: carriesChargerIdentity ? adapterSerial : nil,
             chargerConnector: carriesChargerIdentity ? chargerConnector : nil,
-            adapterSerialRatedWatts: carriesChargerIdentity ? adapterSerialRatedWatts : nil)
+            adapterSerialRatedWatts: carriesChargerIdentity ? adapterSerialRatedWatts : nil,
+            systemDrawOrigin: systemDrawOrigin)
     }
 
     static let unavailable = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,
