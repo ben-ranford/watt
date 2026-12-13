@@ -1826,6 +1826,54 @@ final class P03NotificationLoginTests: XCTestCase {
         driver.status = .enabled // externally approved state is freshly read
         assertSuccess(await service.effectiveEnabled(), true)
     }
+    func testBothSettingsThemesRefreshLoginApprovalAfterReturning() async {
+        for theme in WattTheme.allCases {
+            let preferences = PreferencesStore()
+            preferences.theme = theme
+            preferences.openAtLogin = true
+            let driver = P03LoginDriver()
+            driver.status = .requiresApproval
+            let router = AppRouter()
+            let host = NSHostingView(rootView: SettingsRootView(uninstallExcerpt: true)
+                .environmentObject(preferences)
+                .environmentObject(router)
+                .environmentObject(PowerReadingStore.preview))
+            let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 550, height: 520),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.title = SettingsRootView.title
+            window.contentView = host
+            defer { window.close() }
+            host.layoutSubtreeIfNeeded()
+            let waiting = expectation(description: "\(theme.title) sees approval pending")
+            let approved = expectation(description: "\(theme.title) refreshes after returning from System Settings")
+            let observation = router.$loginItem.sink { loginItem in
+                if loginItem?.status == .requiresApproval { waiting.fulfill() }
+                if loginItem?.status == .enabled { approved.fulfill() }
+            }
+            router.configureLoginItem(service: SystemLoginItemService(driver: driver), preferences: preferences)
+            await fulfillment(of: [waiting], timeout: 2)
+            XCTAssertEqual(router.loginItem.flatMap(SettingsLoginItemFeedback.message(for:)),
+                           "Watt? needs macOS approval to open at login.", theme.title)
+
+            driver.status = .enabled
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            await fulfillment(of: [approved], timeout: 2)
+            XCTAssertEqual(router.loginItem?.status, .enabled, theme.title)
+            XCTAssertNil(router.loginItem.flatMap(SettingsLoginItemFeedback.message(for:)), theme.title)
+            XCTAssertEqual(driver.registers, 0, theme.title)
+            observation.cancel()
+        }
+    }
+
+    func testLoginItemSettingsFeedbackForBothFailedOperations() {
+        XCTAssertEqual(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: true, status: .notRegistered)),
+                       "Watt? could not register to open at login.")
+        XCTAssertEqual(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: false, status: .enabled)),
+                       "Watt? could not remove its login item.")
+        XCTAssertNil(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: true, status: .enabled)))
+        XCTAssertNil(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: false, status: .notRegistered)))
+    }
     func testLoginUnknownFailsClosedAndMissingDoesNotProveAbsence() async {
         for status in [LoginRegistrationStatus.unknown, .notFound] {
             let driver = P03LoginDriver(); driver.status = status
