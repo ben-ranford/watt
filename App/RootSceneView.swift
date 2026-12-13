@@ -4,9 +4,20 @@ import SwiftUI
 struct UpdateRootView: View {
     @EnvironmentObject private var router: AppRouter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.wattTheme) private var theme
     var softwareUpdate = false
     var body: some View {
-        if softwareUpdate {
+        if theme == .platinum, softwareUpdate {
+            PlatinumSoftwareUpdateScreen(router: router, store: router.updates, dismiss: { dismiss() })
+                .background(UpToDatePresentation(router: router) { dismiss() })
+                .background(CouldntCheckPresentation(router: router) { dismiss() })
+                .onDisappear { router.closeUpdatePresentation() }
+        } else if theme == .platinum {
+            PlatinumHelperUpdateView(prompt: router.helperUpdate)
+                .onAppear {
+                    router.helperUpdate.returnToPanel = { dismiss(); router.showStatusPanel() }
+                }
+        } else if softwareUpdate {
             SoftwareUpdateContent(router: router, store: router.updates)
         } else {
             HelperUpdateSceneContent(prompt: router.helperUpdate)
@@ -780,9 +791,15 @@ private struct UpToDatePresentation: NSViewRepresentable {
                 return
             }
             context.coordinator.attempts = 0
-            let alert = UpToDateAlert.make(message: router.upToDateMessage)
-            window.orderOut(nil)
-            _ = alert.runModal()
+            if WattThemeCenter.theme == .platinum {
+                _ = PlatinumModal.run(message: UpToDateAlert.title, detail: router.upToDateMessage, buttons: [
+                    .init(title: UpToDateAlert.primary, prominent: true, response: .alertFirstButtonReturn)
+                ])
+            } else {
+                let alert = UpToDateAlert.make(message: router.upToDateMessage)
+                window.orderOut(nil)
+                _ = alert.runModal()
+            }
             router.dismissUpToDate()
             SoftwareUpdateWindowMetrics.closePresentedWindow()
             dismiss()
@@ -856,8 +873,19 @@ private struct CouldntCheckPresentation: NSViewRepresentable {
                 return
             }
             context.coordinator.attempts = 0
-            window.orderOut(nil)
-            let response = CouldntCheckAlert.make(reason: token.reason).runModal()
+            let response: NSApplication.ModalResponse
+            if WattThemeCenter.theme == .platinum {
+                response = PlatinumModal.run(
+                    message: CouldntCheckAlert.title,
+                    detail: CouldntCheckAlert.message(for: token.reason),
+                    buttons: [
+                        .init(title: "Try Again", prominent: true, response: .alertFirstButtonReturn),
+                        .init(title: "OK", prominent: false, response: .alertSecondButtonReturn)
+                    ])
+            } else {
+                window.orderOut(nil)
+                response = CouldntCheckAlert.make(reason: token.reason).runModal()
+            }
             guard router.couldntCheckPresented, router.checkFailurePresentation == token else { return }
             if response == .alertFirstButtonReturn {
                 // Restore the host even on a failed persistence write, so retry remains possible.

@@ -266,6 +266,7 @@ final class StatusAnchorView: NSView {
     var makeMenu: (() -> NSMenu)?
     private var monitor: Any?
     private var coachMark: NSPopover?
+    private var platinumCoachMark: PlatinumCoachMarkPanel?
     private let coachMarkAttempt = CoachMarkShowAttempt()
     private var accessibilityAnnouncementGate = MenuBarAccessibilityAnnouncementGate()
 
@@ -292,6 +293,12 @@ final class StatusAnchorView: NSView {
                     J17FixtureLaunch.capture(popover: popover, button: button)
                 }
                 #endif
+            },
+                                   platinum: { [weak self] panel in
+                guard let self else { return }
+                self.platinumCoachMark?.dismissWithoutAction()
+                panel?.onDismiss = { [weak self] in self?.platinumCoachMark = nil }
+                self.platinumCoachMark = panel
             })
         }
     }
@@ -300,6 +307,8 @@ final class StatusAnchorView: NSView {
         MainActor.assumeIsolated { coachMarkAttempt.cancel() }
         coachMark?.close()
         coachMark = nil
+        platinumCoachMark?.dismissWithoutAction()
+        platinumCoachMark = nil
     }
 
     func tearDown() {

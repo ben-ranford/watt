@@ -353,6 +353,32 @@ final class J17CoachMarkTests: XCTestCase {
         XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
     }
 
+    func testPlatinumCoachMarkWithoutAnchorStaysPendingAfterRetry() {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        preferences.theme = .platinum
+        preferences.onboarding = .init(checkpoint: .coachMark, completed: true)
+        let router = AppRouter()
+        router.present = { _ in XCTFail("An unavailable anchor must not acknowledge onboarding") }
+
+        let attempt = CoachMarkShowAttempt()
+        defer { attempt.cancel() }
+        var completedAttempt = false
+        attempt.start(preferences: preferences, router: router, button: { nil },
+                      existing: { nil }, assign: { XCTAssertNil($0) },
+                      platinum: {
+                          XCTAssertNil($0)
+                          completedAttempt = true
+                      })
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while !completedAttempt, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+
+        XCTAssertTrue(completedAttempt)
+        XCTAssertEqual(PreferencesStore(storage: storage).onboarding.checkpoint, .coachMark)
+    }
+
     func testProductionStatusItemKeepsCoachMarkPendingOnUpdateRelaunch() {
         let arguments = ["Watt", UpdateInstallRelaunch.argument, RelaunchPredecessor.argument, "4242"]
         XCTAssertFalse(LaunchMode.isHarness(arguments))
