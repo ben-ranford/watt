@@ -300,6 +300,9 @@ final class PowerReadingStore: ObservableObject {
     private var smoother = ReadingSmoother()
     /// Off until the app installs the Settings preference. Fixtures stay raw.
     private var smoothReadingsEnabled: @MainActor () -> Bool = { false }
+    /// Nil unless production or a test attaches one. Recording is in memory on
+    /// this call. The recorder's file write is a separate task.
+    private(set) var history: PowerHistoryRecorder?
     var observesSystemWake: Bool { clock is SystemWattClock && telemetry != nil }
     private var refreshRequest: UUID?
     /// Nil keeps the historical behaviour: component estimates sample whenever
@@ -425,6 +428,15 @@ final class PowerReadingStore: ObservableObject {
     func setComponentSamplingPolicy(_ policy: (@MainActor () -> Bool)?) {
         componentSamplingPolicy = policy
         refreshComponentSamplingNeed()
+    }
+
+    /// One recorder. History failures stay on the recorder, not on `failure`.
+    func attachHistory(_ recorder: PowerHistoryRecorder) {
+        guard history == nil else { return }
+        history = recorder
+        recorder.onSamplesChanged = { [weak self] in
+            self?.objectWillChange.send()
+        }
     }
 
     /// Re-reads the policy. Call it when the panel or the menu-bar display mode
@@ -566,6 +578,7 @@ final class PowerReadingStore: ObservableObject {
             componentEstimate = pair
             componentFailure = nil
             componentRowsHeld = false
+            history?.enrichLatest(estimate: pair, at: clock.now)
             scheduleComponentExpiry()
             ComponentDiagnostics.rows("updated")
         }
@@ -625,6 +638,8 @@ final class PowerReadingStore: ObservableObject {
         guard reading.timestamp >= currentReading.timestamp else { return false }
         currentReading = reading; failure = nil
         scheduleOnBatteryExpiry()
+        // In memory only. A batched file write must not delay the next sample.
+        history?.record(reading: reading, estimate: freshComponentEstimate, at: clock.now)
         return true
     }
     func freshness(maximumAge: TimeInterval) -> ReadingFreshness {
