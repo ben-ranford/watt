@@ -34,10 +34,33 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         XCTAssertFalse(script.contains(bundle.path), "the bundle path stays a separate argument")
         XCTAssertTrue(script.contains("while kill -0 \"$1\""))
         XCTAssertTrue(script.contains("exec /usr/bin/open -n \"$2\""))
+        assertBoundedPredecessorWait(script)
         XCTAssertTrue(script.contains(UpdateInstallRelaunch.argument))
         XCTAssertTrue(script.contains(UpdateInstallRelaunch.predecessorArgument))
         XCTAssertFalse(script.contains("Contents/MacOS"))
         XCTAssertEqual(router.updates.state, .completed(receipt))
+    }
+
+    /// The detached waiter has to open the new copy, and it has to stop.
+    /// A 50 ms loop with no limit keeps waking if the old process never exits.
+    func testDetachedRelaunchWaitIsBoundedAndCoalesced() throws {
+        let bundle = URL(fileURLWithPath: "/Applications/Watt.app")
+        let command = try XCTUnwrap(UpdateInstallRelaunch.command(bundle: bundle, predecessorPID: 4242))
+        let script = try XCTUnwrap(command.arguments.dropFirst().first)
+        assertBoundedPredecessorWait(script)
+        XCTAssertTrue(script.contains("exec \(UpdateInstallRelaunch.open) -n \"$2\""))
+    }
+
+    private func assertBoundedPredecessorWait(_ script: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertGreaterThanOrEqual(UpdateInstallRelaunch.predecessorWaitInterval, 0.25, file: file, line: line)
+        XCTAssertLessThanOrEqual(UpdateInstallRelaunch.predecessorWaitLimit, 30, file: file, line: line)
+        let pauses = max(1, Int(UpdateInstallRelaunch.predecessorWaitLimit / UpdateInstallRelaunch.predecessorWaitInterval))
+        XCTAssertLessThanOrEqual(Double(pauses) * UpdateInstallRelaunch.predecessorWaitInterval, 30, file: file, line: line)
+        let pause = String(format: "%.2f", UpdateInstallRelaunch.predecessorWaitInterval)
+        XCTAssertTrue(script.contains("sleep \(pause)"), file: file, line: line)
+        XCTAssertTrue(script.contains("-ge \(pauses)"), file: file, line: line)
+        XCTAssertTrue(script.contains("break"), "the wait has to end", file: file, line: line)
+        XCTAssertFalse(script.contains("sleep 0.05"), "a 50 ms tick is not coalesced", file: file, line: line)
     }
 
     func testFailedInstallLeavesTheAppAliveAndDoesNotRelaunch() async throws {
