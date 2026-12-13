@@ -24,6 +24,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
     private var contextMenuMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
     private var powerStateObserver: NSObjectProtocol?
+    private var observedPowerSource: PowerModeSource?
     private var observations = Set<AnyCancellable>()
     private var samplingTask: Task<Void, Never>?
     private var buttonUpdateScheduled = false
@@ -77,6 +78,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
             Task { @MainActor [weak self] in
                 guard let self, self.powerStore.observesSystemWake else { return }
                 self.powerStore.handleWake()
+                self.router.lowPowerMode?.systemDidChange()
                 await self.powerStore.refresh()
             }
         }
@@ -85,6 +87,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.scheduleButtonUpdate()
+                self?.router.lowPowerMode?.systemDidChange()
             }
         }
 
@@ -165,6 +168,13 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                if let mode = self.router.lowPowerMode {
+                    let source = PowerModeSource.current()
+                    if source != self.observedPowerSource {
+                        self.observedPowerSource = source
+                        mode.systemDidChange()
+                    }
+                }
                 Task { await PowerNotificationDelivery.deliver(store: self.powerStore, router: self.router) }
             }
             .store(in: &observations)

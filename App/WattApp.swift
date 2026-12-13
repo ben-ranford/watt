@@ -29,6 +29,7 @@ enum InstalledHelperAdoption {
         catch { return (error as? ServiceFailure) ?? .untrustedIdentity }
         router.helperChangedAfterUpdate = helper.hasPendingUpdate
         router.settingsHelperSetup.service = helper.service
+        router.lowPowerMode?.attachHelper(helper.lowPowerModeHelper)
         router.settingsHelperSetup.configureRepair(receipt: helper.updateReceipt, pending: helper.hasPendingUpdate)
         router.settingsHelperSetup.captureDiagnostic = {
             await HelperDiagnosticExport.present(transport: helper.transport)
@@ -402,6 +403,14 @@ struct WattApp: App {
         } else {
             UpdateLaunchAcknowledgementService.retireHandshakeEvidence()
         }
+        if !Self.isHarnessLaunch {
+            let mode = LowPowerModeModel()
+            mode.onWriteFailed = { [weak appRouter] in
+                guard let appRouter, !appRouter.statusPanelPresented else { return }
+                appRouter.showStatusPanel()
+            }
+            appRouter.lowPowerMode = mode
+        }
         let productionHelper: ProductionHelperComposition?
         if Self.isHarnessLaunch || protectedFolder {
             productionHelper = nil
@@ -425,6 +434,7 @@ struct WattApp: App {
         if let helper = productionHelper {
             appRouter.helperChangedAfterUpdate = helper.hasPendingUpdate
             appRouter.settingsHelperSetup.service = helper.service
+            appRouter.lowPowerMode?.attachHelper(helper.lowPowerModeHelper)
             appRouter.settingsHelperSetup.configureRepair(receipt: helper.updateReceipt, pending: helper.hasPendingUpdate)
             appRouter.settingsHelperSetup.captureDiagnostic = {
                 await HelperDiagnosticExport.present(transport: helper.transport)
@@ -562,6 +572,7 @@ struct WattApp: App {
             }
             Task { @MainActor in
                 await LaunchComponentsReconcile.reconcile(setup: appRouter.settingsHelperSetup, preferences: appPreferences)
+                appRouter.lowPowerMode?.systemDidChange()
                 @MainActor func adoptUpdatedHelper() async {
                     guard let failure = await InstalledHelperAdoption.adopt(into: appRouter, powerStore: appPowerStore,
                                                                             preferences: appPreferences) else { return }
