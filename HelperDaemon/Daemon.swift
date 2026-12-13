@@ -9,57 +9,98 @@ import WattHelperRuntime
 private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     private let coordinator: HelperSamplerCoordinator
     private let instance: UUID
+    private let mutation: LowPowerModeMutation
     private let administration: HelperAdministrationEngine?
     private let lock = NSLock()
     private var pending = 0
-    init(coordinator: HelperSamplerCoordinator, instance: UUID, administration: HelperAdministrationEngine? = nil) {
+    private var closed = false
+    private var writes: [UUID: Task<Void, Never>] = [:]
+
+    init(coordinator: HelperSamplerCoordinator, mutation: LowPowerModeMutation, instance: UUID,
+         administration: HelperAdministrationEngine? = nil) {
         self.coordinator = coordinator
         self.instance = instance
+        self.mutation = mutation
         self.administration = administration
     }
 
     func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
         guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
+        let workID = UUID()
         let admitted = lock.withLock {
-            guard pending < 4 else { return false }
+            guard !closed, pending < 4 else { return false }
             pending += 1
+            let task = Task {
+                defer {
+                    lock.withLock {
+                        pending -= 1
+                        writes.removeValue(forKey: workID)
+                    }
+                }
+                let response = await response(for: request)
+                reply((try? HelperWire.encode(response)) ?? Data())
+            }
+            if request.command == .setLowPowerMode { writes[workID] = task }
             return true
         }
-        guard admitted else { reply(Data()); return }
-        Task {
-            defer { lock.withLock { pending -= 1 } }
-            var capture: HelperCapture?
-            let status: HelperReplyStatus
-            switch request.command {
-            case .ping: status = .ready
-            case .prepareUpdate:
-                if request.isAdmitted {
-                    await coordinator.stop()
-                    status = .preparingUpdate
-                } else {
-                    status = .unavailable
-                }
-            case .sample:
-                // Raw plist only. PowerMetricsComponentDecoder owns schema, units, and range.
-                capture = await coordinator.capture()
-                status = capture == nil ? .busy : .sourceUnvalidated
-            case .diagnosticCapture:
-                capture = await coordinator.capture()
-                status = capture == nil ? .busy : .sourceUnvalidated
-            case .prepareAdministration, .removeHelper, .updateHelper:
-                // No administration engine means this process is not the root helper
-                // for a protected record. Refuse, and do not launch anything.
-                status = administration?.handle(request).replyStatus ?? .administrationRefused
-            }
-            let response = HelperReply(request: request, build: HelperIdentity.build, daemonInstance: instance,
-                                       status: status, capture: capture)
-            reply((try? HelperWire.encode(response)) ?? Data())
+        if !admitted { reply(Data()) }
+    }
+
+    func invalidate() {
+        lock.withLock {
+            closed = true
+            for write in writes.values { write.cancel() }
         }
+    }
+
+    private func response(for request: HelperRequest) async -> HelperReply {
+        var capture: HelperCapture?
+        let status: HelperReplyStatus
+        switch request.command {
+        case .ping: status = .ready
+        case .prepareUpdate:
+            if request.isAdmitted {
+                // Close the mutation gate before waiting on the sampler. A separate
+                // authenticated connection can otherwise start a write during the drain.
+                let writesStopped = await mutation.stop()
+                await coordinator.stop()
+                status = writesStopped ? .preparingUpdate : .unavailable
+            } else {
+                status = .unavailable
+            }
+        case .sample, .diagnosticCapture:
+            // Raw plist only. PowerMetricsComponentDecoder owns schema, units, and range.
+            capture = await coordinator.capture()
+            status = capture == nil ? .busy : .sourceUnvalidated
+        case .prepareAdministration, .removeHelper, .updateHelper:
+            if let administration {
+                status = await administration.handle(request, prepareForInstaller: { [mutation, coordinator] in
+                    // Authorization and pins have passed. Drain writes before a root installer
+                    // can stop the daemon, just as the ordinary update handshake does.
+                    let writesStopped = await mutation.stop()
+                    await coordinator.stop()
+                    return writesStopped
+                }).replyStatus
+            } else {
+                status = .administrationRefused
+            }
+        case .lowPowerModeCapability:
+            status = await mutation.capability
+        case .setLowPowerMode:
+            if let enabled = request.lowPowerModeEnabled {
+                status = await mutation.setEnabled(enabled)
+            } else {
+                status = .unavailable
+            }
+        }
+        return HelperReply(request: request, build: HelperIdentity.build, daemonInstance: instance,
+                           status: status, capture: capture)
     }
 }
 
 private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
     let coordinator = HelperSamplerCoordinator()
+    let mutation = LowPowerModeMutation(setter: FixedLowPowerModeSetter())
     let instance = UUID()
     let policy: HelperTrustPolicy
     let administration: HelperAdministrationEngine?
@@ -86,9 +127,17 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
         // requirement. The listener sets the same requirement before resume.
         connection.setCodeSigningRequirement(requirement)
         connection.exportedInterface = NSXPCInterface(with: WattHelperXPC.self)
-        connection.exportedObject = Session(coordinator: coordinator, instance: instance, administration: administration)
-        connection.invalidationHandler = { [weak self] in self?.remove(id) }
-        connection.interruptionHandler = { [weak connection] in connection?.invalidate() }
+        let session = Session(coordinator: coordinator, mutation: mutation, instance: instance,
+                              administration: administration)
+        connection.exportedObject = session
+        connection.invalidationHandler = { [weak self, weak session] in
+            session?.invalidate()
+            self?.remove(id)
+        }
+        connection.interruptionHandler = { [weak connection, weak session] in
+            session?.invalidate()
+            connection?.invalidate()
+        }
         connection.resume()
         return true
     }
@@ -174,7 +223,21 @@ struct WattHelperMain {
             guard let reply else { throw ProtectedTrustError.unsafePath }
             try absoluteUserPath(request)
             try absoluteUserPath(reply)
-            try exchangeOne(requestPath: request, replyPath: reply, session: Session(coordinator: try pinnedCoordinator(), instance: UUID()))
+            try exchangeOne(requestPath: request, replyPath: reply, session: Session(coordinator: try pinnedCoordinator(),
+                                 mutation: LowPowerModeMutation(setter: DebugNoOpSetter()), instance: UUID()))
+        }
+    }
+
+    /// The caller-owned pinned routes exercise the wire without starting pmset.
+    private struct DebugNoOpSetter: LowPowerModeSetting {
+        var holdsHarmlessChild = false
+
+        func setEnabled(_ enabled: Bool) async -> HelperCapture {
+            if holdsHarmlessChild, let capture = await FixedPowerSampler.debugFixture("ignoresTermination") {
+                return capture
+            }
+            return .init(startedAt: Date(), duration: 0, stdout: Data(), stderr: Data(),
+                  exitStatus: 0, status: .completed, terminationConfirmed: true)
         }
     }
 
@@ -279,6 +342,7 @@ struct WattHelperMain {
         struct Step: Decodable {
             let requests: [HelperRequest]
             let pauseAfterStartMilliseconds: Int?
+            let sessionIndices: [Int]?
         }
         let steps: [Step]
     }
@@ -292,10 +356,18 @@ struct WattHelperMain {
         guard (1...6).contains(sequence.steps.count), (1...8).contains(total),
               sequence.steps.allSatisfy({ (1...8).contains($0.requests.count) }) else { throw ProtectedTrustError.invalidRecord }
         let directory = sequenceURL.deletingLastPathComponent()
-        let session = Session(coordinator: try pinnedCoordinator(), instance: UUID())
+        let coordinator = try pinnedCoordinator()
+        let holdsChild = ProcessInfo.processInfo.environment["WATT_HELPER_TEST_MODE_SETTER"] == "ignoresTermination"
+        let mutation = LowPowerModeMutation(setter: DebugNoOpSetter(holdsHarmlessChild: holdsChild))
+        let instance = UUID()
+        let sessions = (0..<2).map { _ in Session(coordinator: coordinator, mutation: mutation, instance: instance) }
         var seen: Set<UUID> = []
         for step in sequence.steps {
             if let pause = step.pauseAfterStartMilliseconds, !(0...2000).contains(pause) {
+                throw ProtectedTrustError.invalidRecord
+            }
+            if let indices = step.sessionIndices,
+               indices.count != step.requests.count || !indices.allSatisfy(sessions.indices.contains) {
                 throw ProtectedTrustError.invalidRecord
             }
             var boxes: [(UUID, DebugReply)] = []
@@ -307,6 +379,7 @@ struct WattHelperMain {
                     FixedPowerSampler.HelperDebugSpawn.shared.arm { started.finish(Data([1])) }
                 }
                 let box = DebugReply()
+                let session = sessions[step.sessionIndices?[index] ?? 0]
                 session.exchange(try HelperWire.encode(request)) { box.finish($0) }
                 boxes.append((request.id, box))
                 if let pause, pause > 0 {

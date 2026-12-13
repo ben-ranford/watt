@@ -159,6 +159,7 @@ final class AppRouter: ObservableObject {
 
     let helperUpdate = HelperUpdatePrompt()
     let settingsHelperSetup = SettingsHelperSetup()
+    var lowPowerMode: LowPowerModeModel?
     @Published var helperNotApprovedPresented = false {
         didSet { if oldValue, !helperNotApprovedPresented { noteBackgroundInstallSurfaceChanged() } }
     }

@@ -167,14 +167,16 @@ final class F05FixtureTests: XCTestCase {
         for semantic in ["Button(\"Settings…\", action: onSettings)", "action: onQuit)"] {
             XCTAssertTrue(source.contains(semantic), semantic)
         }
-        let summaryElement = #"\.accessibilityLabel\(model\.summaryLabel\)\s+\.accessibilityValue\((?:model\.voiceOverSummary|panelAccessibilitySummary)\)"#
+        let summaryElement = #"\.accessibilityLabel\(model\.summaryLabel\)\s+\.accessibilityValue\(panelAccessibilitySummary\)"#
         XCTAssertNotNil(source.range(of: summaryElement, options: .regularExpression))
-        if source.contains(".accessibilityValue(panelAccessibilitySummary)") {
-            let composedSummary = #"var panelAccessibilitySummary: String\s*\{[^}]*\bmodel\.voiceOverSummary\b"#
-            XCTAssertNotNil(source.range(of: composedSummary, options: .regularExpression))
-        }
         let singleRowElement = #"\.accessibilityElement\(children: \.ignore\)\s+\.accessibilityLabel\(content\.label\)\s+\.accessibilityValue\(content\.spokenValue\)"#
         XCTAssertNotNil(source.range(of: singleRowElement, options: .regularExpression))
+
+        let normalPanel = StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {})
+        let lowPanel = StatusPanelView(reading: .sampleCharging,
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {})
+        XCTAssertEqual(normalPanel.panelAccessibilitySummary, battery.voiceOverSummary)
+        XCTAssertEqual(lowPanel.panelAccessibilitySummary, battery.voiceOverSummary + ", Low Power Mode on")
     }
 
     func testStorageIsNewForEveryLaunch() throws {

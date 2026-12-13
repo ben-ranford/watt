@@ -149,7 +149,7 @@ final class HelperAdministrationTests: XCTestCase {
                                     authorizationForm: form(), administration: .remove).isAdmitted)
     }
 
-    func testHelperRefusesAMissingMalformedOrUngrantedFormWithoutRunningTheInstaller() throws {
+    func testHelperRefusesAMissingMalformedOrUngrantedFormWithoutRunningTheInstaller() async throws {
         let installed = try record()
         for (label, request, grant) in [
             ("missing", self.request(.removeHelper), HelperAdministrationGrant.granted),
@@ -159,23 +159,25 @@ final class HelperAdministrationTests: XCTestCase {
             ("malformed", self.request(.updateHelper, form: form()), .malformed)
         ] as [(String, HelperRequest, HelperAdministrationGrant)] {
             let launch = LaunchLog()
-            let result = engine(record: installed, launch: launch, grant: grant).handle(request)
+            let result = await engine(record: installed, launch: launch, grant: grant).handle(request)
             XCTAssertEqual(result, .refused, label)
             XCTAssertTrue(launch.calls.isEmpty, label)
         }
     }
 
-    func testHelperRefusesAReplayedOperationWithoutRunningTheInstallerAgain() throws {
+    func testHelperRefusesAReplayedOperationWithoutRunningTheInstallerAgain() async throws {
         let installed = try record()
         let launch = LaunchLog()
         let administration = engine(record: installed, launch: launch)
         let id = UUID()
-        XCTAssertEqual(administration.handle(request(.removeHelper, id: id, form: form())), .complete)
-        XCTAssertEqual(administration.handle(request(.removeHelper, id: id, form: form())), .refused)
+        let first = await administration.handle(request(.removeHelper, id: id, form: form()))
+        let replayed = await administration.handle(request(.removeHelper, id: id, form: form()))
+        XCTAssertEqual(first, .complete)
+        XCTAssertEqual(replayed, .refused)
         XCTAssertEqual(launch.calls.count, 1)
     }
 
-    func testHelperBuildsInstallerArgumentsFromTheRecordOnly() throws {
+    func testHelperBuildsInstallerArgumentsFromTheRecordOnly() async throws {
         let installed = try record()
         let executable = "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app/Contents/MacOS/WattHelperInstaller"
         XCTAssertEqual(HelperAdministrationArguments.installerExecutable(record: installed), executable)
@@ -192,7 +194,8 @@ final class HelperAdministrationTests: XCTestCase {
             HelperProcessResult(status: 0, output: "Installed\n")
         ]
         let administration = engine(record: installed, launch: launch)
-        XCTAssertEqual(administration.handle(request(.updateHelper, form: form(9))), .complete)
+        let updated = await administration.handle(request(.updateHelper, form: form(9)))
+        XCTAssertEqual(updated, .complete)
         XCTAssertEqual(launch.calls.map(\.0), [executable, executable])
         XCTAssertEqual(launch.calls.map(\.1), [
             ["--preflight", "--source", installed.applicationURL.path],
@@ -200,11 +203,12 @@ final class HelperAdministrationTests: XCTestCase {
         ])
         let again = LaunchLog()
         again.results = [HelperProcessResult(status: 1, output: "refused\n")]
-        XCTAssertEqual(engine(record: installed, launch: again).handle(request(.updateHelper, form: form(3))), .notStarted)
+        let preflightFailed = await engine(record: installed, launch: again).handle(request(.updateHelper, form: form(3)))
+        XCTAssertEqual(preflightFailed, .notStarted)
         XCTAssertEqual(again.calls.map(\.1), [["--preflight", "--source", installed.applicationURL.path]])
     }
 
-    func testRecordMismatchIdentityFailureAndWeakenedRightDoNotRunTheInstaller() throws {
+    func testRecordMismatchIdentityFailureAndWeakenedRightDoNotRunTheInstaller() async throws {
         let installed = try record()
         for (label, disk, identity, definition, expected) in [
             ("record", false, true, HelperAdministrationDefinitionCheck.strict, HelperAdministrationEngineResult.refused),
@@ -213,11 +217,31 @@ final class HelperAdministrationTests: XCTestCase {
             ("unread", true, true, .unavailable, .notStarted)
         ] as [(String, Bool, Bool, HelperAdministrationDefinitionCheck, HelperAdministrationEngineResult)] {
             let launch = LaunchLog()
-            let result = engine(record: installed, launch: launch, disk: disk, identity: identity, definition: definition)
+            let result = await engine(record: installed, launch: launch, disk: disk, identity: identity, definition: definition)
                 .handle(request(.removeHelper, form: form()))
             XCTAssertEqual(result, expected, label)
             XCTAssertTrue(launch.calls.isEmpty, label)
         }
+    }
+
+    func testAuthorizedRemovalDrainsPowerWritesBeforeLaunchingInstaller() async throws {
+        let installed = try record()
+        let launch = LaunchLog()
+        let counts = AdministrationCounts()
+        let denied = await engine(record: installed, launch: launch, grant: .denied)
+            .handle(request(.removeHelper, form: form()), prepareForInstaller: { counts.addHelper(); return true })
+        XCTAssertEqual(denied, .refused)
+        XCTAssertEqual(counts.helperCalls, 0)
+        let drainFailed = await engine(record: installed, launch: launch)
+            .handle(request(.removeHelper, form: form()), prepareForInstaller: { counts.addHelper(); return false })
+        XCTAssertEqual(drainFailed, .failed)
+        XCTAssertEqual(counts.helperCalls, 1)
+        XCTAssertTrue(launch.calls.isEmpty)
+        let removed = await engine(record: installed, launch: launch)
+            .handle(request(.removeHelper, form: form()), prepareForInstaller: { counts.addHelper(); return true })
+        XCTAssertEqual(removed, .complete)
+        XCTAssertEqual(counts.helperCalls, 2)
+        XCTAssertEqual(launch.calls.count, 1)
     }
 
     func testReplyMappingDoesNotFallBackAfterTheInstallerStarts() throws {

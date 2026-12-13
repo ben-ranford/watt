@@ -297,21 +297,23 @@ public final class HelperAdministrationEngine: @unchecked Sendable {
         self.dependencies = dependencies
     }
 
-    public func handle(_ request: HelperRequest) -> HelperAdministrationEngineResult {
+    public func handle(_ request: HelperRequest,
+                       prepareForInstaller: @Sendable () async -> Bool = { true }) async -> HelperAdministrationEngineResult {
         switch request.command {
         case .prepareAdministration:
             guard request.isAdmitted, let operation = request.administration else { return .refused }
             return dependencies.publishRight(operation) ? .prepared : .notStarted
         case .removeHelper:
-            return perform(.remove, request: request)
+            return await perform(.remove, request: request, prepareForInstaller: prepareForInstaller)
         case .updateHelper:
-            return perform(.update, request: request)
-        case .ping, .sample, .diagnosticCapture, .prepareUpdate:
+            return await perform(.update, request: request, prepareForInstaller: prepareForInstaller)
+        case .ping, .sample, .diagnosticCapture, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode:
             return .refused
         }
     }
 
-    private func perform(_ operation: HelperAdministrationOperation, request: HelperRequest) -> HelperAdministrationEngineResult {
+    private func perform(_ operation: HelperAdministrationOperation, request: HelperRequest,
+                         prepareForInstaller: @Sendable () async -> Bool) async -> HelperAdministrationEngineResult {
         guard let form = request.authorizationForm, form.count == HelperAdministrationRight.externalFormLength else {
             return .refused
         }
@@ -329,6 +331,8 @@ public final class HelperAdministrationEngine: @unchecked Sendable {
         guard claim(request.id) else { return .refused }
         switch operation {
         case .remove:
+            guard await prepareForInstaller() else { return .failed }
+            guard dependencies.diskMatches(), dependencies.installerIdentityMatches() else { return .refused }
             let invocation = HelperAdministrationArguments.remove(record: record)
             guard let result = dependencies.launch(invocation.executable, invocation.arguments) else { return .notStarted }
             return result.status == 0 ? .complete : .failed
@@ -337,6 +341,8 @@ public final class HelperAdministrationEngine: @unchecked Sendable {
             guard let preflight = dependencies.launch(preview.executable, preview.arguments),
                   preflight.status == 0,
                   let approval = HelperAdministrationApproval.digest(in: preflight.output) else { return .notStarted }
+            guard await prepareForInstaller() else { return .failed }
+            guard dependencies.diskMatches(), dependencies.installerIdentityMatches() else { return .refused }
             let rotate = HelperAdministrationArguments.rotate(record: record, approval: approval)
             guard let result = dependencies.launch(rotate.executable, rotate.arguments) else { return .notStarted }
             return result.status == 0 ? .complete : .failed

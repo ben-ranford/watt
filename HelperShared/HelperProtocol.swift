@@ -10,7 +10,7 @@ public enum HelperLimits {
 }
 
 public enum HelperCommand: String, Codable, Sendable {
-    case ping, sample, diagnosticCapture, prepareUpdate
+    case ping, sample, diagnosticCapture, prepareUpdate, lowPowerModeCapability, setLowPowerMode
     /// Rewrites the Watt? authorization right's dialog text. It does not run the installer.
     case prepareAdministration
     case removeHelper, updateHelper
@@ -28,18 +28,21 @@ public struct HelperRequest: Codable, Equatable, Sendable {
     public let generation: UUID
     public let receipt: UUID?
     public let command: HelperCommand
+    public let lowPowerModeEnabled: Bool?
     /// The 32-byte `AuthorizationExternalForm` for `removeHelper` and `updateHelper`.
     /// `id` is the operation UUID those commands are replay-guarded on.
     public let authorizationForm: Data?
     public let administration: HelperAdministrationOperation?
 
     public init(command: HelperCommand, id: UUID = UUID(), generation: UUID, receipt: UUID? = nil,
-                authorizationForm: Data? = nil, administration: HelperAdministrationOperation? = nil) {
+                lowPowerModeEnabled: Bool? = nil, authorizationForm: Data? = nil,
+                administration: HelperAdministrationOperation? = nil) {
         self.version = Self.currentVersion
         self.id = id
         self.generation = generation
         self.receipt = receipt
         self.command = command
+        self.lowPowerModeEnabled = lowPowerModeEnabled
         self.authorizationForm = authorizationForm
         self.administration = administration
     }
@@ -58,6 +61,10 @@ public struct HelperRequest: Codable, Equatable, Sendable {
             // 32 bytes is AuthorizationExternalForm. Kept literal so this file does not
             // depend on the administration type, which the installer target does not compile.
             return authorizationForm?.count == 32
+        case .setLowPowerMode:
+            return lowPowerModeEnabled != nil && receipt == nil
+        case .lowPowerModeCapability:
+            return receipt == nil
         case .ping, .sample, .diagnosticCapture:
             return true
         }
@@ -142,9 +149,23 @@ public enum HelperWire {
     }
 
     public static func decodeRequest(_ data: Data) throws -> HelperRequest {
-        try checkObject(data, limit: HelperLimits.requestBytes,
-                        keys: ["version", "id", "generation", "receipt", "command", "authorizationForm", "administration"])
+        let fields = try checkObject(data, limit: HelperLimits.requestBytes,
+                                     keys: ["version", "id", "generation", "receipt", "command", "lowPowerModeEnabled", "authorizationForm", "administration"])
         let request = try JSONDecoder().decode(HelperRequest.self, from: data)
+        if fields.contains("authorizationForm") && request.command != .removeHelper && request.command != .updateHelper {
+            throw HelperProtocolError.invalidEnvelope
+        }
+        if fields.contains("administration") && request.command != .prepareAdministration {
+            throw HelperProtocolError.invalidEnvelope
+        }
+        if request.command == .setLowPowerMode {
+            guard request.lowPowerModeEnabled != nil, !fields.contains("receipt") else {
+                throw HelperProtocolError.invalidEnvelope
+            }
+        } else if fields.contains("lowPowerModeEnabled") ||
+                    (request.command == .lowPowerModeCapability && fields.contains("receipt")) {
+            throw HelperProtocolError.invalidEnvelope
+        }
         guard request.version == HelperRequest.currentVersion else { throw HelperProtocolError.unsupportedVersion }
         return request
     }
@@ -157,7 +178,7 @@ public enum HelperWire {
     }
 
     public static func decodeReply(_ data: Data, for request: HelperRequest) throws -> HelperReply {
-        try checkObject(data, limit: limit(for: request.command), keys: [
+        _ = try checkObject(data, limit: limit(for: request.command), keys: [
             "version", "requestID", "generation", "receipt", "command", "build", "daemonInstance", "status", "capture"
         ])
         let reply = try JSONDecoder().decode(HelperReply.self, from: data)
@@ -173,7 +194,8 @@ public enum HelperWire {
         // A cpu_power,gpu_power plist is larger than the short reply budget once it is JSON-encoded.
         switch command {
         case .diagnosticCapture, .sample: return HelperLimits.diagnosticReplyBytes
-        case .ping, .prepareUpdate, .prepareAdministration, .removeHelper, .updateHelper:
+        case .ping, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode,
+             .prepareAdministration, .removeHelper, .updateHelper:
             return HelperLimits.replyBytes
         }
     }
@@ -189,7 +211,7 @@ public enum HelperWire {
         }
     }
 
-    private static func checkObject(_ data: Data, limit: Int, keys: Set<String>) throws {
+    private static func checkObject(_ data: Data, limit: Int, keys: Set<String>) throws -> Set<String> {
         guard data.count <= limit else { throw HelperProtocolError.oversized }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys).isSubset(of: keys) else { throw HelperProtocolError.invalidEnvelope }
@@ -197,5 +219,6 @@ public enum HelperWire {
             let allowed: Set<String> = ["acquisitionID", "startedAt", "duration", "stdout", "stderr", "exitStatus", "status", "terminationConfirmed"]
             guard Set(capture.keys).isSubset(of: allowed) else { throw HelperProtocolError.invalidEnvelope }
         }
+        return Set(object.keys)
     }
 }

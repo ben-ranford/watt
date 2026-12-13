@@ -28,8 +28,15 @@ final class NativeStylingTests: XCTestCase {
         XCTAssertEqual(WattTypography.title, Font.title2.weight(.bold))
         XCTAssertEqual(WattTypography.footnote, Font.footnote)
         XCTAssertTrue(flow.contains("NSSize(width: WattSpacing.coachMarkWidth, height: WattSpacing.coachMarkHeight)"))
-        let panel = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/StatusPanelView.swift"))
-        XCTAssertTrue(panel.contains(".frame(width: WattSpacing.panelWidth, height: model.panelHeight)"))
+        let normal = NSHostingView(rootView: StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {}))
+        let low = NSHostingView(rootView: StatusPanelView(reading: .sampleCharging,
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {}))
+        normal.layoutSubtreeIfNeeded()
+        low.layoutSubtreeIfNeeded()
+        XCTAssertEqual(normal.fittingSize.width, WattSpacing.panelWidth, accuracy: 0.5)
+        XCTAssertEqual(low.fittingSize.width, normal.fittingSize.width, accuracy: 0.5)
+        XCTAssertGreaterThan(low.fittingSize.height, normal.fittingSize.height,
+                             "The intrinsic panel grows to fit the confirmed mode indicator.")
     }
 
     func testOnboardingHelperActionsUseNativeHorizontalSpacing() throws {
