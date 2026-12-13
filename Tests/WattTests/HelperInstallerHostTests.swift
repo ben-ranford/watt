@@ -48,14 +48,15 @@ final class HelperInstallerHostTests: XCTestCase {
     }
 
     /// A local ad-hoc app with the identifiers and positive build the installer requires.
-    private func signedApp(build: UInt64, directory: URL? = nil) throws -> URL {
+    private func signedApp(build: UInt64, directory: URL? = nil, variant: UInt64 = 0) throws -> URL {
         // The installer refuses a symlink anywhere in the source path. The
         // temporary directory is often reached through one, so start from the
         // home directory and use the resolved path.
         let root = directory ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".watt-installer-host-" + UUID().uuidString)
             .resolvingSymlinksInPath()
-        let app = root.appendingPathComponent(directory == nil ? "Watt.app" : "source-\(build).app")
+        let leaf = directory == nil ? "Watt.app" : (variant == 0 ? "source-\(build).app" : "source-\(build)-\(variant).app")
+        let app = root.appendingPathComponent(leaf)
         let binaries = app.appendingPathComponent("Contents/MacOS")
         try FileManager.default.createDirectory(at: binaries, withIntermediateDirectories: true)
         let fields: [String: String] = [
@@ -68,7 +69,10 @@ final class HelperInstallerHostTests: XCTestCase {
         try PropertyListSerialization.data(fromPropertyList: fields, format: .xml, options: 0)
             .write(to: app.appendingPathComponent("Contents/Info.plist"))
         let source = root.appendingPathComponent("fixture.c")
-        try Data("int main(void) { return \(build); }\n".utf8).write(to: source)
+        let program = variant == 0
+            ? "int main(void) { return \(build); }\n"
+            : "int main(void) { return \(build) + \(variant); }\n"
+        try Data(program.utf8).write(to: source)
         for (name, identifier) in [
             ("Watt", "io.github.ben-ranford.watt"),
             ("WattHelper", "io.github.ben-ranford.watt.helper"),
@@ -210,7 +214,7 @@ final class HelperInstallerHostTests: XCTestCase {
             "--rotate-reviewed", "--source", first.path, "--approval", digest
         ], environment: environment)
         XCTAssertEqual(sameBuild.status, 78, sameBuild.error)
-        XCTAssertTrue(sameBuild.error.contains("refused"))
+        XCTAssertTrue(sameBuild.error.contains("refused: refused"))
         XCTAssertEqual(try trustRecord(in: root).generation, 1)
         XCTAssertEqual(try Data(contentsOf: helper), try Data(contentsOf: first.appendingPathComponent("Contents/MacOS/WattHelper")))
 
@@ -332,5 +336,91 @@ final class HelperInstallerHostTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: trustURL), trustBytes)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("protected/helper-trust.json").path))
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("keep.txt")), Data("preserve".utf8))
+    }
+
+    func testExplicitSameBuildReinstallReplacesAndRefusesADowngradeOrBadSignature() throws {
+        _ = try installerURL()
+        let root = try privateInstallRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try signedApp(build: 1_004_005, directory: root, variant: 1)
+        let unprivileged = try runInstaller([
+            "--replace-reviewed", "--source", first.path, "--approval", String(repeating: "ab", count: 32)
+        ])
+        XCTAssertEqual(unprivileged.status, 78)
+        XCTAssertTrue(unprivileged.error.contains("administratorRequired"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("protected/helper-trust.json").path))
+
+        let environment = ["WATT_INSTALLER_TEST_ROOT": root.path]
+        let preview = try runInstaller(["--preflight", "--source", first.path], environment: environment)
+        XCTAssertEqual(preview.status, 0, preview.error)
+        let digest = try approval(in: preview.output)
+        let installed = try runInstaller([
+            "--bootstrap-reviewed", "--source", first.path, "--approval", digest
+        ], environment: environment)
+        XCTAssertEqual(installed.status, 0, installed.error)
+        let helper = root.appendingPathComponent("helpers/WattHelper")
+        let originalHelper = try Data(contentsOf: helper)
+        let record = try trustRecord(in: root)
+
+        let same = try signedApp(build: 1_004_005, directory: root, variant: 2)
+        let samePreview = try runInstaller(["--preflight", "--source", same.path], environment: environment)
+        XCTAssertEqual(samePreview.status, 0, samePreview.error)
+        let sameDigest = try approval(in: samePreview.output)
+        let automatic = try runInstaller([
+            "--rotate-reviewed", "--source", same.path, "--approval", sameDigest
+        ], environment: environment)
+        XCTAssertEqual(automatic.status, 78, automatic.error)
+        XCTAssertTrue(automatic.error.contains("refused: refused"))
+        XCTAssertEqual(try trustRecord(in: root).generation, 1)
+        XCTAssertEqual(try Data(contentsOf: helper), originalHelper)
+
+        let replaced = try runInstaller([
+            "--replace-reviewed", "--source", same.path, "--approval", sameDigest
+        ], environment: environment)
+        XCTAssertEqual(replaced.status, 0, replaced.error)
+        XCTAssertTrue(replaced.output.contains("Installed protected generation 2"))
+        let after = try trustRecord(in: root)
+        XCTAssertEqual(after.installation, record.installation)
+        XCTAssertEqual(after.generation, 2)
+        XCTAssertEqual(after.build, 1_004_005)
+        let replacedHelper = try Data(contentsOf: same.appendingPathComponent("Contents/MacOS/WattHelper"))
+        XCTAssertEqual(try Data(contentsOf: helper), replacedHelper)
+        XCTAssertNotEqual(replacedHelper, originalHelper)
+
+        let older = try signedApp(build: 1_004_004, directory: root, variant: 1)
+        let olderPreview = try runInstaller(["--preflight", "--source", older.path], environment: environment)
+        XCTAssertEqual(olderPreview.status, 0, olderPreview.error)
+        let olderDigest = try approval(in: olderPreview.output)
+        let downgrade = try runInstaller([
+            "--replace-reviewed", "--source", older.path, "--approval", olderDigest
+        ], environment: environment)
+        XCTAssertEqual(downgrade.status, 78, downgrade.error)
+        XCTAssertTrue(downgrade.error.contains("refused: olderBuild"))
+        XCTAssertEqual(try trustRecord(in: root).generation, 2)
+        XCTAssertEqual(try Data(contentsOf: helper), replacedHelper)
+
+        let higher = try signedApp(build: 1_004_006, directory: root, variant: 1)
+        try breakSignature(higher)
+        let higherRefused = try runInstaller([
+            "--replace-reviewed", "--source", higher.path, "--approval", String(repeating: "ab", count: 32)
+        ], environment: environment)
+        XCTAssertEqual(higherRefused.status, 78, higherRefused.error)
+        XCTAssertTrue(higherRefused.error.contains("invalidCode"))
+        let sameBroken = try signedApp(build: 1_004_005, directory: root, variant: 3)
+        try breakSignature(sameBroken)
+        let sameRefused = try runInstaller([
+            "--rotate-reviewed", "--source", sameBroken.path, "--approval", String(repeating: "cd", count: 32)
+        ], environment: environment)
+        XCTAssertEqual(sameRefused.status, 78, sameRefused.error)
+        XCTAssertTrue(sameRefused.error.contains("invalidCode"))
+        XCTAssertEqual(try trustRecord(in: root).generation, 2)
+        XCTAssertEqual(try trustRecord(in: root).build, 1_004_005)
+        XCTAssertEqual(try Data(contentsOf: helper), replacedHelper)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("keep.txt")), Data("preserve".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("protected/installer-journal.json").path))
+    }
+
+    private func breakSignature(_ app: URL) throws {
+        try command("/usr/bin/codesign", ["--remove-signature", app.appendingPathComponent("Contents/MacOS/Watt").path])
     }
 }
