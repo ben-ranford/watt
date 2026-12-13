@@ -55,11 +55,15 @@ final class HelperInstallerCommandTests: XCTestCase {
         let approval = String(repeating: "ab", count: 32)
         XCTAssertEqual(
             try InstallerCommand.parse(["--bootstrap-reviewed", "--source", "/Applications/Watt.app", "--approval", approval]),
-            .reviewed(source: URL(fileURLWithPath: "/Applications/Watt.app"), approval: approval, rotate: false)
+            .reviewed(source: URL(fileURLWithPath: "/Applications/Watt.app"), approval: approval, rotate: false, allowSameBuild: false)
         )
         XCTAssertEqual(
             try InstallerCommand.parse(["--rotate-reviewed", "--approval", approval, "--source", "/Applications/Watt.app"]),
-            .reviewed(source: URL(fileURLWithPath: "/Applications/Watt.app"), approval: approval, rotate: true)
+            .reviewed(source: URL(fileURLWithPath: "/Applications/Watt.app"), approval: approval, rotate: true, allowSameBuild: false)
+        )
+        XCTAssertEqual(
+            try InstallerCommand.parse(["--replace-reviewed", "--approval", approval, "--source", "/Applications/Watt.app"]),
+            .reviewed(source: URL(fileURLWithPath: "/Applications/Watt.app"), approval: approval, rotate: true, allowSameBuild: true)
         )
         XCTAssertThrowsError(try InstallerCommand.parse(["--rotate-reviewed", "--source", "/Applications/Watt.app", "--approval", approval.uppercased()]))
         XCTAssertThrowsError(try InstallerCommand.parse(["--bootstrap-reviewed", "--source", "/Applications/Watt.app", "--approval", String(repeating: "a", count: 63)]))

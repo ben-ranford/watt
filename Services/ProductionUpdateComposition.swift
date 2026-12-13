@@ -375,6 +375,7 @@ enum LaunchHelperStartup {
 
 /// The launch-time helper update. It always rotates, so the administrator
 /// installer finishes an interrupted install journal before it writes this build.
+/// The same build number is not an upgrade. Only an explicit Settings reinstall replaces it.
 @MainActor
 enum LaunchHelperUpdate {
     static func install(
