@@ -114,7 +114,7 @@ final class J92HelperRemovedTests: XCTestCase {
         for token in ["Section(\"General\")", "settings.openAtLogin", "settings.automaticUpdates"] {
             XCTAssertTrue(general.contains(token), token)
         }
-        let helper = try sourceSlice(source, from: "if setup.canRemoveHelper {", to: "            } label: {")
+        let helper = try sourceSlice(source, from: "if setup.canRemoveHelper || setup.isRemoving {", to: "            } label: {")
         XCTAssertTrue(helper.contains("settings.helper.remove"))
         let removedHelper = try sourceSlice(helper, from: "if setup.wasRemoved {", to: "} else {")
         XCTAssertTrue(removedHelper.contains("settings.helper.turnOn"))
