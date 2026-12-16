@@ -41,7 +41,7 @@ final class J14ApprovalTests: XCTestCase {
         }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/Onboarding/Views/OnboardingFlowView.swift"), encoding: .utf8)
-        XCTAssertTrue(source.contains("checkpoint == .approval {\n                if router.settingsHelperSetup.helperServiceAvailable {\n                    WaitingForApprovalView()"))
+        XCTAssertTrue(source.contains("case .approval:\n            if router.settingsHelperSetup.helperServiceAvailable {\n                WaitingForApprovalView()"))
         let view = source.components(separatedBy: "struct WaitingForApprovalView")[1]
         for token in ["Text(Self.title)", "Text(Self.message)", "ProgressView()", ".buttonStyle(.bordered)", ".buttonStyle(.borderedProminent)", "Button(\"Cancel\")", "Button(\"Open System Settings\")"] {
             XCTAssertTrue(view.contains(token), token)
