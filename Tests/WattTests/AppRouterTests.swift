@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreServices
 import XCTest
 import SwiftUI
 @testable import Watt
@@ -36,6 +37,56 @@ final class AppRouterTests: XCTestCase {
             router.launch(setupComplete: !completed)
             XCTAssertEqual(requests, completed ? [] : [.onboarding])
         }
+    }
+
+    func testOnlyTheLoginOpenApplicationEventStartsWithoutWindows() {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication),
+            targetDescriptor: nil, returnID: -1, transactionID: 0)
+        XCTAssertFalse(WattApplicationDelegate.isLoginLaunch(nil))
+        XCTAssertFalse(WattApplicationDelegate.isLoginLaunch(event))
+        let loginMarker = NSAppleEventDescriptor(enumCode: OSType(keyAELaunchedAsLogInItem))
+        event.setParam(loginMarker, forKeyword: AEKeyword(keyAEPropData))
+        XCTAssertTrue(WattApplicationDelegate.isLoginLaunch(event))
+
+        let reopen = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: nil, returnID: -1, transactionID: 0)
+        reopen.setParam(loginMarker, forKeyword: AEKeyword(keyAEPropData))
+        XCTAssertFalse(WattApplicationDelegate.isLoginLaunch(reopen))
+    }
+
+    func testLoginLaunchLeavesSetupAndSettingsClosedUntilExplicitReopen() {
+        for (checkpoint, completed, expected): (OnboardingCheckpoint, Bool, AppDestination) in [
+            (.welcome, false, .onboarding), (.coachMark, true, .settings), (.livePanel, true, .settings)
+        ] {
+            let preferences = PreferencesStore(storage: InMemoryStorage())
+            preferences.onboarding.checkpoint = checkpoint
+            preferences.onboarding.completed = completed
+            let originalSetup = preferences.onboarding
+            let router = AppRouter()
+            var requests: [AppDestination] = []
+            router.present = { requests.append($0) }
+
+            router.launch(preferences: preferences, openedAtLogin: true)
+            XCTAssertEqual(requests, [])
+            XCTAssertEqual(preferences.onboarding, originalSetup)
+
+            router.reopen(preferences: preferences)
+            XCTAssertEqual(requests, [expected])
+        }
+    }
+
+    func testPersistedLivePanelDoesNotOpenASetupWindow() {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.checkpoint = .livePanel
+        let router = AppRouter()
+        var requests: [AppDestination] = []
+        router.present = { requests.append($0) }
+
+        router.launch(preferences: preferences)
+
+        XCTAssertEqual(requests, [])
     }
 
     func testFallbackInstallationRoutesFreshAndPersistedSetupOnce() {

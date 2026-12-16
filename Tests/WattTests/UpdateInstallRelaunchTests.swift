@@ -441,6 +441,9 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         let configuration = ManagedCopyPolicy.launchConfiguration(predecessorPID: 5150)
         XCTAssertEqual(configuration.arguments, ["--watt-predecessor-pid", "5150"])
         XCTAssertTrue(configuration.createsNewApplicationInstance)
+        let login = ManagedCopyPolicy.launchConfiguration(predecessorPID: 5150, openedAtLogin: true)
+        XCTAssertEqual(login.arguments, configuration.arguments + [LaunchMode.loginLaunchArgument])
+        XCTAssertFalse(LaunchMode.isHarness(login.arguments))
         let arguments = ["Watt", UpdateInstallRelaunch.argument] + configuration.arguments
         XCTAssertEqual(RelaunchPredecessor.pid(in: arguments, currentPID: 6000), 5150)
         XCTAssertNil(RelaunchPredecessor.pid(in: arguments, currentPID: 5150))

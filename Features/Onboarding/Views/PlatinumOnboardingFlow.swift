@@ -17,22 +17,19 @@ struct PlatinumOnboardingFlow: View {
     var body: some View {
         let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
         Group {
-            // Saving moves the checkpoint on while the strike is still playing.
-            if (preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying)
-                && (router.finishSetupStrikePlaying || !preferences.onboarding.completed) {
-                allSet
-            } else if OnboardingWindowRouting.route(for: preferences.onboarding) != nil {
-                OnboardingRouteAway(close: { dismissOrClose() })
+            if let page = OnboardingWindowRouting.page(for: preferences.onboarding,
+                                                       finishStrikePlaying: router.finishSetupStrikePlaying) {
+                setup(page)
             } else {
-                setup
+                OnboardingRouteAway(close: dismissOrClose)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(tokens.color(tokens.windowBg))
     }
 
-    @ViewBuilder private var setup: some View {
-        switch preferences.onboarding.checkpoint {
+    @ViewBuilder private func setup(_ page: OnboardingCheckpoint) -> some View {
+        switch page {
         case .welcome:
             welcome
         case .picker:
@@ -53,8 +50,8 @@ struct PlatinumOnboardingFlow: View {
             }
         case .allSet:
             allSet
-        default:
-            unavailable
+        case .coachMark, .livePanel, .welcomeClosed, .runningDefaults:
+            OnboardingRouteAway(close: dismissOrClose)
         }
     }
 
@@ -217,50 +214,6 @@ struct PlatinumOnboardingFlow: View {
 
     private var allSet: some View {
         AllSetPlatinum(close: { dismissOrClose() })
-    }
-
-    private var unavailable: some View {
-        let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Setup")
-                .font(PlatinumFontRegistration.font(.systemEmphasized))
-                .foregroundStyle(tokens.color(tokens.textPrimary))
-                .accessibilityAddTraits(.isHeader)
-            Text("This step isn’t available.")
-                .font(PlatinumFontRegistration.font(.system))
-            HStack {
-                Text("Current step")
-                Spacer()
-                Text(checkpointLabel)
-                    .foregroundStyle(tokens.color(tokens.textSecondary))
-            }
-            .font(PlatinumFontRegistration.font(.application))
-            Text("Close the window and Watt? keeps running.")
-                .font(PlatinumFontRegistration.font(.application))
-                .foregroundStyle(tokens.color(tokens.textSecondary))
-            HStack {
-                Spacer()
-                PlatinumPushButton(title: "Close") { dismissOrClose() }
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .padding(16)
-        .frame(width: WattSpacing.onboardingWidth, alignment: .leading)
-    }
-
-    private var checkpointLabel: String {
-        switch preferences.onboarding.checkpoint {
-        case .welcome: return "welcome"
-        case .picker: return "menu-bar reading"
-        case .helperOffer: return "component readings"
-        case .approval: return "helper approval"
-        case .preview: return "component preview"
-        case .allSet: return "all set"
-        case .coachMark: return "coach mark"
-        case .livePanel: return "live panel"
-        case .welcomeClosed: return "setup deferred"
-        case .runningDefaults: return "running with defaults"
-        }
     }
 
     private func step<Content: View, Buttons: View>(title: String, message: String,

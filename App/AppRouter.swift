@@ -828,14 +828,15 @@ final class AppRouter: ObservableObject {
         else { beginOnboarding() }
     }
 
-    func launch(preferences: PreferencesStore) {
-        notePresentationReady()
+    func launch(preferences: PreferencesStore, openedAtLogin: Bool = false) {
+        notePresentationReady(showPendingUI: !openedAtLogin)
         guard !launched else { return }
         launched = true
+        guard !openedAtLogin else { return }
         let state = preferences.onboarding
         if CoachMarkView.canPresent(state) { showCoachMark() }
         else if state.completed && WattIntentSession.shouldPresentLaunchUI { showSettings() }
-        else if !state.completed && state.checkpoint != .runningDefaults { beginOnboarding() }
+        else if OnboardingWindowRouting.route(for: state) == nil { beginOnboarding() }
         considerWhatsNew(version: currentAppVersion, notes: installedReleaseNotes(),
                          onboardingComplete: state.completed)
     }
@@ -1107,13 +1108,15 @@ final class AppRouter: ObservableObject {
         }
     }
 
-    func notePresentationReady() {
+    func notePresentationReady(showPendingUI: Bool = true) {
         presentationReady = true
-        if pendingReadyOffer {
-            pendingReadyOffer = false
-            present(.softwareUpdate)
+        if showPendingUI {
+            if pendingReadyOffer {
+                pendingReadyOffer = false
+                present(.softwareUpdate)
+            }
+            deliverHelperUpdateFollowUp()
         }
-        deliverHelperUpdateFollowUp()
         noteBackgroundInstallSurfaceChanged()
     }
 

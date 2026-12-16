@@ -148,6 +148,33 @@ final class J17CoachMarkTests: XCTestCase {
         }
     }
 
+    func testPlatinumLivePanelClosesTheSetupWindow() throws {
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.theme = .platinum
+        let savedState = OnboardingState(checkpoint: .livePanel, completed: true)
+        preferences.onboarding = savedState
+        let router = AppRouter()
+        var destinations: [AppDestination] = []
+        router.present = { destinations.append($0) }
+        let window = host(preferences: preferences, router: router, origin: NSPoint(x: -10_000, y: -10_000))
+        defer { window.close() }
+
+        flush()
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isRestorable)
+        XCTAssertEqual(destinations, [.statusPanel])
+        XCTAssertEqual(preferences.onboarding, savedState)
+        XCTAssertNil(OnboardingWindowRouting.page(for: savedState, finishStrikePlaying: false))
+        XCTAssertEqual(OnboardingWindowRouting.page(for: savedState, finishStrikePlaying: true), .allSet)
+
+        let platinum = try String(contentsOf: sourceURL("Features/Onboarding/Views/PlatinumOnboardingFlow.swift"), encoding: .utf8)
+        XCTAssertFalse(platinum.contains("This step"))
+    }
+
     func testSetupPageStaysAndPostSetupCheckpointsLeave() {
         let welcome = PreferencesStore(storage: InMemoryStorage())
         let welcomeRouter = AppRouter()
@@ -415,13 +442,14 @@ final class J17CoachMarkTests: XCTestCase {
             .appendingPathComponent(path)
     }
 
-    private func host(preferences: PreferencesStore, router: AppRouter) -> NSWindow {
+    private func host(preferences: PreferencesStore, router: AppRouter,
+                      origin: NSPoint = NSPoint(x: 60, y: 60)) -> NSWindow {
         let root = OnboardingFlowView()
             .environmentObject(router)
             .environmentObject(preferences)
             .environmentObject(PowerReadingStore.preview)
         let hosting = NSHostingView(rootView: root)
-        let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 480, height: 320),
+        let window = NSWindow(contentRect: NSRect(origin: origin, size: NSSize(width: 480, height: 320)),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isRestorable = true
