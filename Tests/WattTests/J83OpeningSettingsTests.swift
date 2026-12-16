@@ -114,7 +114,8 @@ final class J83OpeningSettingsTests: XCTestCase {
         let app = try source("App/WattApp.swift") + source("App/WattFallbackStatusItem.swift")
         let router = try source("App/AppRouter.swift")
         for token in ["SettingsRootView(menuBarExcerpt: settingsMenuBarExcerpt,",
-                      "relaunchExcerpt: settingsRelaunchExcerpt", "openSettings()", "router.launch(preferences: preferences)"] {
+                      "relaunchExcerpt: settingsRelaunchExcerpt", "openSettings()",
+                      "router.launch(preferences: preferences, openedAtLogin: openedAtLogin)"] {
             XCTAssertTrue(app.contains(token), token)
         }
         XCTAssertTrue(router.contains("state.completed && WattIntentSession.shouldPresentLaunchUI { showSettings() }"))
