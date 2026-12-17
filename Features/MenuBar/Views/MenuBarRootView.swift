@@ -18,10 +18,11 @@ struct MenuBarRootView: View {
 
     private var includesComponents: Bool {
         #if DEBUG
-        !J61FixtureLaunch.requested && !J62FixtureLaunch.requested && !J63FixtureLaunch.requested && !J64FixtureLaunch.requested && !J65FixtureLaunch.requested
-        #else
-        true
+        if J61FixtureLaunch.requested || J62FixtureLaunch.requested || J63FixtureLaunch.requested
+            || J64FixtureLaunch.requested || J65FixtureLaunch.requested { return false }
+        if LaunchMode.isHarness(ProcessInfo.processInfo.arguments) { return true }
         #endif
+        return router.settingsHelperSetup.hasHelperForComponents
     }
 
     var body: some View {

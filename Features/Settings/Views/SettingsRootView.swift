@@ -1250,6 +1250,10 @@ final class SettingsHelperSetup: ObservableObject {
     var componentsInstallSubtitle: String { installPresence.componentsSubtitle }
     /// The helper is installed or enabled and answering. This is what Components shows as on.
     var helperResponding: Bool { helperOn || ipcResponding }
+    var hasHelperForComponents: Bool {
+        // Verified removal can leave a service adapter alive in this process.
+        helperResponding || installPresence != .notInstalled || (helperServiceAvailable && !wasRemoved)
+    }
     /// Sticky loss from an earlier session. A helper that is answering again is not off.
     var componentsHeldOff: Bool { helperSwitchedOff && !helperResponding }
     var statusTitle: String {
