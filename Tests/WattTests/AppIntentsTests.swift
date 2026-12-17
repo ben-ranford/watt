@@ -264,15 +264,19 @@ final class AppIntentsTests: XCTestCase {
     }
 
     func testFinderReopenWithoutASenderOpensSettingsAfterTheQuietWait() async {
+        let settingsOpened = expectation(description: "Finder reopen presents Settings after the quiet wait")
         var shown = 0
         WattIntentSession.reopenQuietNanoseconds = 20_000_000
         WattIntentSession.reopenHasAppleEvent = { false }
         WattIntentSession.reopenSenderLookup = { nil }
         WattIntentSession.frontmostBundleIdentifier = { nil }
-        WattIntentSession.handleReopen { shown += 1 }
+        WattIntentSession.handleReopen {
+            shown += 1
+            settingsOpened.fulfill()
+        }
         XCTAssertEqual(WattIntentSession.decision(for: nil, hasAppleEvent: false, frontmost: nil), .waitForIntent)
         XCTAssertEqual(shown, 0)
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        await fulfillment(of: [settingsOpened], timeout: 5)
         XCTAssertEqual(shown, 1)
     }
 
