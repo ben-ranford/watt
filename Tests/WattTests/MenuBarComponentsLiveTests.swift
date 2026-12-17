@@ -18,8 +18,10 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         setup.installHelper = { nil }
         XCTAssertEqual(setup.statusTitle, "Not installed")
         let missing = menuBarPanel(setup: setup, preferences: preferences)
-        XCTAssertFalse(missing.componentsOff)
-        XCTAssertEqual(missing.unavailableComponentsSubtitle, HelperInstallPresence.notInstalled.componentsSubtitle)
+        XCTAssertTrue(setup.canInstallHelper, "Settings still offers installation")
+        XCTAssertFalse(missing.showsComponents)
+        XCTAssertFalse(missing.showsComponentSection)
+        XCTAssertFalse(missing.accessibilityRows.contains { $0.label == "Components" })
 
         onDisk.value = .unfinished
         let failure = await setup.installFromInterface(preferences: preferences)
@@ -27,6 +29,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertEqual(setup.installPresence, .unfinished)
         XCTAssertEqual(setup.statusTitle, "Not finished")
         let unfinished = menuBarPanel(setup: setup, preferences: preferences)
+        XCTAssertTrue(unfinished.showsComponents)
         XCTAssertFalse(unfinished.componentsOff)
         XCTAssertEqual(unfinished.unavailableComponentsSubtitle, HelperInstallPresence.unfinished.componentsSubtitle)
     }
@@ -91,6 +94,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         let removed = menuBarPanel(setup: setup, preferences: preferences)
         XCTAssertEqual(setup.statusTitle, "Off")
         XCTAssertFalse(setup.helperResponding)
+        XCTAssertFalse(removed.showsComponents)
         XCTAssertFalse(removed.showsComponentSection)
         XCTAssertTrue(removed.components.isEmpty)
         XCTAssertFalse(removed.accessibilityRows.contains { $0.label == "Components" })
@@ -371,6 +375,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
                          helperSwitchedOff: setup.componentsHeldOff,
                          componentReadingsEnabled: preferences.componentReadings,
                          helperResponding: setup.helperResponding,
+                         includesComponents: setup.hasHelperForComponents,
                          componentsNeedInstall: setup.canInstallHelper,
                          componentsInstallSubtitle: setup.componentsInstallSubtitle)
     }

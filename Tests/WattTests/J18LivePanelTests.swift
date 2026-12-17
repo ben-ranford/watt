@@ -235,6 +235,7 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         preferences.componentReadings = true
         let store = PowerReadingStore.preview
         let router = AppRouter()
+        router.settingsHelperSetup.service = FakeHelperService()
         let windowHost = NSHostingView(rootView: menu(preferences: preferences, store: store, router: router))
         let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 320, height: 200),
                               styleMask: [.borderless], backing: .buffered, defer: false)

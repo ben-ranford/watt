@@ -136,6 +136,35 @@ final class AppSurfaceCoverageTests: XCTestCase {
         }
     }
 
+    func testLivePanelHidesComponentsWithoutAHelperInBothThemes() {
+        _ = NSApplication.shared
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.completed = true
+        preferences.componentReadings = true
+        let router = AppRouter()
+        let setup = router.settingsHelperSetup
+        setup.unavailableReason = .installationRequired
+        setup.installHelper = { nil }
+        let reading = PowerReading.sampleCharging
+        let store = PowerReadingStore(currentReading: reading, clock: FakeWattClock(now: reading.timestamp))
+        let panel = MenuBarRootView()
+            .environmentObject(router)
+            .environmentObject(store)
+            .environmentObject(preferences)
+
+        for theme in WattTheme.allCases {
+            preferences.theme = theme
+            setup.installPresence = .notInstalled
+            let absent = layout(panel)
+            setup.installPresence = .unfinished
+            let unfinished = layout(panel)
+            XCTAssertGreaterThan(unfinished.height, absent.height, theme.rawValue)
+        }
+    }
+
     func testReviewedFixtureWindowsUseTheirSceneTitles() {
         _ = NSApplication.shared
         let windows: [(NSWindow, String)] = [
