@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.5.0](https://github.com/ben-ranford/watt/compare/v1.4.5...v1.5.0) (2026-12-17)
+
+
+### Features
+
+* add App Intents and Shortcuts actions ([#63](https://github.com/ben-ranford/watt/issues/63)) ([82ca5e7](https://github.com/ben-ranford/watt/commit/82ca5e7fae50dc5e8443eb81f83faf35ddc402dc))
+* **helper:** allow Touch ID for helper removal and update ([#142](https://github.com/ben-ranford/watt/issues/142)) ([4fdf087](https://github.com/ben-ranford/watt/commit/4fdf0870af7fd2a17aba84d5317a03f4424f53a0))
+* **menu-bar:** show charger serial and physical connector ([#133](https://github.com/ben-ranford/watt/issues/133)) ([30f068f](https://github.com/ben-ranford/watt/commit/30f068ff0767c5fe3cf8a1dd7d34a2abd4d24fbb))
+* play the setup bolt once when What's New finishes ([#132](https://github.com/ben-ranford/watt/issues/132)) ([962c261](https://github.com/ben-ranford/watt/commit/962c261c1cdcae45d8704e790cbe95e4faf0c2df))
+* **power:** add Low Power Mode control ([#134](https://github.com/ben-ranford/watt/issues/134)) ([0137201](https://github.com/ben-ranford/watt/commit/01372017c8fe7cdc51319266c3b8e74866d18994))
+* record usage and power history with charts ([#145](https://github.com/ben-ranford/watt/issues/145)) ([e4d7e33](https://github.com/ben-ranford/watt/commit/e4d7e3305a30f5590f9318f9e7c718cb97998449))
+* **settings:** add the Platinum theme ([#136](https://github.com/ben-ranford/watt/issues/136)) ([bca286f](https://github.com/ben-ranford/watt/commit/bca286f1ba4be3b2a09850008240a79c31de3227))
+* **updates:** check and install updates in the background ([#102](https://github.com/ben-ranford/watt/issues/102)) ([8a20fce](https://github.com/ben-ranford/watt/commit/8a20fcee81e3ed1931f857d93efe1d8e0c5a0b8c))
+
+
+### Bug Fixes
+
+* discard stale staged updates that disable checks ([#129](https://github.com/ben-ranford/watt/issues/129)) ([f4429ad](https://github.com/ben-ranford/watt/commit/f4429ad54c45840f777a7b67439e15bc692cde77))
+* **helper:** accept an explicit same-build helper reinstall ([#140](https://github.com/ben-ranford/watt/issues/140)) ([5821f59](https://github.com/ben-ranford/watt/commit/5821f59689ea5922e46f11e30620895d7d439a86))
+* **helper:** wait for the administrator password prompt ([#116](https://github.com/ben-ranford/watt/issues/116)) ([a7fdff4](https://github.com/ben-ranford/watt/commit/a7fdff43d1d016e4782015b85d3f175013061dfb))
+* **menu-bar:** hide Components when the helper is absent ([#153](https://github.com/ben-ranford/watt/issues/153)) ([10472cb](https://github.com/ben-ranford/watt/commit/10472cb70cc690178407aa461c2b5fd61a07196a))
+* **menu-bar:** show the item after a helper upgrade relaunch ([#117](https://github.com/ben-ranford/watt/issues/117)) ([00bc344](https://github.com/ben-ranford/watt/commit/00bc344931a537c524cbb59004d2d387a8af06bd))
+* **onboarding:** close the setup window when setup is already finished ([#138](https://github.com/ben-ranford/watt/issues/138)) ([66cddeb](https://github.com/ben-ranford/watt/commit/66cddeb465541d8280021bb7849d1dab79f91562))
+* read whole-system watts from the SMC ([#72](https://github.com/ben-ranford/watt/issues/72)) ([dba65af](https://github.com/ben-ranford/watt/commit/dba65af20d3788275c3be6dd0f970438930f3a51))
+* **settings:** register Watt to open at login ([#152](https://github.com/ben-ranford/watt/issues/152)) ([494a107](https://github.com/ben-ranford/watt/commit/494a1070927690c9da116b6aeaa4a4e4726e58f1))
+* **updates:** explain when the install location blocks updates ([#108](https://github.com/ben-ranford/watt/issues/108)) ([0f048d9](https://github.com/ben-ranford/watt/commit/0f048d94fcbc040d4d0cc78facde4c46829881bb))
+
+
+### Performance Improvements
+
+* cut the largest idle regression since 1.2.0 ([#144](https://github.com/ben-ranford/watt/issues/144)) ([86be68d](https://github.com/ben-ranford/watt/commit/86be68ddafa694a5830e3c5fcc20fab92c93ec67))
+
 ## [1.4.5](https://github.com/ben-ranford/watt/compare/v1.4.4...v1.4.5) (2026-12-07)
 
 
