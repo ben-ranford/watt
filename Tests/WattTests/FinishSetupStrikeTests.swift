@@ -329,11 +329,10 @@ final class FinishSetupStrikeTests: XCTestCase {
         XCTAssertFalse(router.finishSetupStrikePlaying)
     }
 
-    func testSetupWindowKeepsThatsItWhileTheStrikePlays() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let flow = try String(contentsOf: root.appendingPathComponent("Features/Onboarding/Views/OnboardingFlowView.swift"), encoding: .utf8)
-        XCTAssertTrue(flow.contains("preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying"),
-                      "Saving moves the checkpoint on; the window must not fall through to the unavailable step")
+    func testSetupWindowKeepsThatsItWhileTheStrikePlays() {
+        let state = OnboardingState(checkpoint: .coachMark, completed: true)
+        XCTAssertEqual(OnboardingWindowRouting.page(for: state, finishStrikePlaying: true), .allSet)
+        XCTAssertNil(OnboardingWindowRouting.page(for: state, finishStrikePlaying: false))
     }
 
     func testDefaultSchedulerFinishesTheStrikeAfterPlayReturns() async throws {

@@ -194,6 +194,7 @@ struct SettingsPlatinumView: View {
             PlatinumSeparator()
             check("Open at login", isOn: $preferences.openAtLogin)
                 .accessibilityIdentifier("settings.openAtLogin")
+            SettingsLoginItemFeedback(platinum: true)
             if !confirmUninstallExcerpt {
                 check("Check for updates automatically", isOn: $preferences.checkForUpdatesAutomatically)
                     .accessibilityIdentifier("settings.automaticUpdates")

@@ -463,8 +463,15 @@ final class AppIntentsTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let app = try String(contentsOf: root.appendingPathComponent("App/WattApp.swift"), encoding: .utf8)
+        let keeper = try XCTUnwrap(app.range(of: "WattIntentSession.onBecameKeeper ="))
+        let finishComposition = try XCTUnwrap(app.range(of: "if !Self.isHarnessLaunch {",
+                                                            range: keeper.upperBound..<app.endIndex))
+        let keeperWork = app[keeper.upperBound..<finishComposition.lowerBound]
+        XCTAssertTrue(keeperWork.contains("scheduleFallbackStatusItem("))
+        XCTAssertTrue(keeperWork.contains("appRouter.configureLoginItem("))
+        XCTAssertEqual(app.components(separatedBy: "appRouter.configureLoginItem(").count, 2)
         let dispatcherGuard = try XCTUnwrap(app.range(of: "!WattIntentSession.intentLaunchForClaim()"))
-        let handover = try XCTUnwrap(app.range(of: "await ManagedCopyPolicy.openManagedCopy(managed)"))
+        let handover = try XCTUnwrap(app.range(of: "await ManagedCopyPolicy.openManagedCopy(managed, openedAtLogin: openedAtLogin)"))
         XCTAssertLessThan(dispatcherGuard.lowerBound, handover.lowerBound)
         let placement = try XCTUnwrap(app.range(of: "WattIntentSession.managedBundle = managedPlacement == .managed ? bundleURL : nil"))
         let claim = try XCTUnwrap(app.range(of: "await WattIntentSession.finishLaunchClaim()"))

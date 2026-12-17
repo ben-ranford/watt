@@ -36,6 +36,31 @@ final class AppRouter: ObservableObject {
     /// Set only when this process was opened by an update relaunch.
     var pendingUpdateInterface: UpdateInterfaceSnapshot?
 
+    @Published private(set) var loginItem: LoginReconciliation?
+    private var loginItemObservation: AnyCancellable?
+    private var loginItemTask: Task<Void, Never>?
+    private var readLoginItem: (() -> LoginReconciliation)?
+
+    func configureLoginItem(service: SystemLoginItemService, preferences: PreferencesStore) {
+        readLoginItem = { service.reconcile(desiredEnabled: preferences.openAtLogin) }
+        loginItemObservation = preferences.$openAtLogin.sink { [weak self] _ in
+            guard let self else { return }
+            self.loginItemTask?.cancel()
+            // @Published emits before didSet saves. Read the preference after that write.
+            self.loginItemTask = Task { @MainActor [weak self] in
+                guard let self, !Task.isCancelled, !self.uninstallInFlight else { return }
+                _ = await service.apply(preferences)
+                guard !Task.isCancelled else { return }
+                self.refreshLoginItemStatus()
+            }
+        }
+    }
+
+    func refreshLoginItemStatus() {
+        guard let current = readLoginItem?(), loginItem != current else { return }
+        loginItem = current
+    }
+
     /// P05 owns effects and evidence. No presentation-supplied paths or broad cleanup.
     func configureUninstall(coordinator: any UninstallCoordinator) {
         var uninstallReceipt: OperationReceipt?
@@ -803,14 +828,15 @@ final class AppRouter: ObservableObject {
         else { beginOnboarding() }
     }
 
-    func launch(preferences: PreferencesStore) {
-        notePresentationReady()
+    func launch(preferences: PreferencesStore, openedAtLogin: Bool = false) {
+        notePresentationReady(showPendingUI: !openedAtLogin)
         guard !launched else { return }
         launched = true
+        guard !openedAtLogin else { return }
         let state = preferences.onboarding
         if CoachMarkView.canPresent(state) { showCoachMark() }
         else if state.completed && WattIntentSession.shouldPresentLaunchUI { showSettings() }
-        else if !state.completed && state.checkpoint != .runningDefaults { beginOnboarding() }
+        else if OnboardingWindowRouting.route(for: state) == nil { beginOnboarding() }
         considerWhatsNew(version: currentAppVersion, notes: installedReleaseNotes(),
                          onboardingComplete: state.completed)
     }
@@ -1082,13 +1108,15 @@ final class AppRouter: ObservableObject {
         }
     }
 
-    func notePresentationReady() {
+    func notePresentationReady(showPendingUI: Bool = true) {
         presentationReady = true
-        if pendingReadyOffer {
-            pendingReadyOffer = false
-            present(.softwareUpdate)
+        if showPendingUI {
+            if pendingReadyOffer {
+                pendingReadyOffer = false
+                present(.softwareUpdate)
+            }
+            deliverHelperUpdateFollowUp()
         }
-        deliverHelperUpdateFollowUp()
         noteBackgroundInstallSurfaceChanged()
     }
 

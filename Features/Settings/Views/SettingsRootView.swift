@@ -220,14 +220,21 @@ struct SettingsRootView: View {
     }
 
     var body: some View {
-        if preferences.theme == .platinum {
-            SettingsPlatinumView(helperExcerpt: helperExcerpt, componentsExcerpt: componentsExcerpt,
-                                 menuBarExcerpt: menuBarExcerpt, relaunchExcerpt: relaunchExcerpt,
-                                 removalExcerpt: removalExcerpt, removedExcerpt: removedExcerpt,
-                                 uninstallExcerpt: uninstallExcerpt, confirmUninstallExcerpt: confirmUninstallExcerpt)
-                .modifier(HelperNotApprovedPresentation(router: router, preferences: preferences, origin: .settings))
-        } else {
-            standardSettings
+        Group {
+            if preferences.theme == .platinum {
+                SettingsPlatinumView(helperExcerpt: helperExcerpt, componentsExcerpt: componentsExcerpt,
+                                     menuBarExcerpt: menuBarExcerpt, relaunchExcerpt: relaunchExcerpt,
+                                     removalExcerpt: removalExcerpt, removedExcerpt: removedExcerpt,
+                                     uninstallExcerpt: uninstallExcerpt, confirmUninstallExcerpt: confirmUninstallExcerpt)
+                    .modifier(HelperNotApprovedPresentation(router: router, preferences: preferences, origin: .settings))
+            } else {
+                standardSettings
+            }
+        }
+        .onAppear(perform: router.refreshLoginItemStatus)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            guard let window = notification.object as? NSWindow, window.title == Self.title else { return }
+            router.refreshLoginItemStatus()
         }
     }
 
@@ -266,6 +273,7 @@ struct SettingsRootView: View {
                 Section("General") {
                     Toggle("Open at login", isOn: $preferences.openAtLogin)
                         .accessibilityIdentifier("settings.openAtLogin")
+                    SettingsLoginItemFeedback()
                     LabeledContent("Version", value: version)
                         .accessibilityIdentifier("settings.version")
                 }
@@ -536,6 +544,7 @@ struct SettingsRootView: View {
             SettingsThemeControls()
             Toggle("Open at login", isOn: $preferences.openAtLogin)
                 .accessibilityIdentifier("settings.openAtLogin")
+            SettingsLoginItemFeedback()
             if !confirmUninstallExcerpt {
                 Toggle("Check for updates automatically", isOn: $preferences.checkForUpdatesAutomatically)
                     .accessibilityIdentifier("settings.automaticUpdates")
@@ -651,6 +660,45 @@ private struct SettingsWindowFrame: ViewModifier {
     private var pinnedHeight: CGFloat? {
         guard !intrinsicExcerpt, helperExcerpt else { return nil }
         return componentsExcerpt ? 330 : WattSpacing.settingsExcerptHeight
+    }
+}
+
+struct SettingsLoginItemFeedback: View {
+    var platinum = false
+    @EnvironmentObject private var preferences: PreferencesStore
+    @EnvironmentObject private var router: AppRouter
+    private let approvalActionTitle = "Open Login Items"
+
+    var body: some View {
+        if preferences.persistenceFailure == nil, let loginItem = router.loginItem,
+           let message = Self.message(for: loginItem) {
+            if platinum {
+                PlatinumSettingRow(title: message) {
+                    if loginItem.needsSystemSettings {
+                        PlatinumPushButton(title: approvalActionTitle, action: router.openApprovalSettings)
+                    }
+                }
+            } else if loginItem.needsSystemSettings {
+                LabeledContent {
+                    Button(approvalActionTitle, action: router.openApprovalSettings)
+                } label: {
+                    Text(message)
+                }
+            } else {
+                Text(message).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    static func message(for loginItem: LoginReconciliation) -> String? {
+        if loginItem.needsSystemSettings { return "Watt? needs macOS approval to open at login." }
+        if loginItem.desiredEnabled && !loginItem.effectiveEnabled {
+            return "Watt? could not register to open at login."
+        }
+        if !loginItem.desiredEnabled && (loginItem.effectiveEnabled || loginItem.status == .requiresApproval) {
+            return "Watt? could not remove its login item."
+        }
+        return nil
     }
 }
 

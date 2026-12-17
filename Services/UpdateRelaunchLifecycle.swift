@@ -277,10 +277,13 @@ enum RelaunchPredecessor {
 /// restore arguments and must stay on the production path so it still installs
 /// the menu bar item.
 enum LaunchMode {
+    static let loginLaunchArgument = "--watt-login-launch"
+
     static func isHarness(_ arguments: [String]) -> Bool {
         let ignored: Set<String> = [
             RelaunchPredecessor.argument,
             UpdateInstallRelaunch.argument,
+            loginLaunchArgument,
             "--watt-update-handshake"
         ]
         return arguments.dropFirst().contains { token in

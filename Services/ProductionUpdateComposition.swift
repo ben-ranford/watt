@@ -126,26 +126,28 @@ enum ManagedCopyPolicy {
     /// The new instance is given this process's pid and creates its menu bar
     /// item only after this process has exited.
     @MainActor
-    static func openManagedCopy(_ managed: URL,
-                                open: @MainActor (URL) async throws -> Void = launchNewInstance) async -> Bool {
+    static func openManagedCopy(_ managed: URL, openedAtLogin: Bool = false,
+                                open: (@MainActor (URL) async throws -> Void)? = nil) async -> Bool {
         guard FileManager.default.fileExists(atPath: managed.path) else { return false }
+        let open = open ?? { try await launchNewInstance($0, openedAtLogin: openedAtLogin) }
         do { try await open(managed); return true } catch { return false }
     }
 
     @MainActor
-    static func launchConfiguration(predecessorPID: Int32) -> NSWorkspace.OpenConfiguration {
+    static func launchConfiguration(predecessorPID: Int32, openedAtLogin: Bool = false) -> NSWorkspace.OpenConfiguration {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
         configuration.arguments = RelaunchPredecessor.launchArguments(pid: predecessorPID)
+        if openedAtLogin { configuration.arguments.append(LaunchMode.loginLaunchArgument) }
         return configuration
     }
 
     @MainActor
-    static func launchNewInstance(_ url: URL) async throws {
+    static func launchNewInstance(_ url: URL, openedAtLogin: Bool) async throws {
         _ = try await NSWorkspace.shared.openApplication(
             at: url,
-            configuration: launchConfiguration(predecessorPID: getpid()))
+            configuration: launchConfiguration(predecessorPID: getpid(), openedAtLogin: openedAtLogin))
     }
 }
 

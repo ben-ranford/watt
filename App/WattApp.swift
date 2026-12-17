@@ -1,5 +1,7 @@
 import AppKit
 import Combine
+import CoreServices
+import ServiceManagement
 import SwiftUI
 import UserNotifications
 #if SWIFT_PACKAGE
@@ -528,7 +530,12 @@ struct WattApp: App {
         // The delegate adaptor is applied after this function returns, once the
         // app's stored properties exist. Reopen routing stays on the AppKit
         // item and on the SwiftUI scene bridge used by harnesses.
+        let loginLaunch = AsyncStream<Bool>.makeStream()
         let finish: @MainActor (WattApplicationDelegate) -> Void = { applicationDelegate in
+            applicationDelegate.onLaunch = { openedAtLogin in
+                loginLaunch.continuation.yield(openedAtLogin)
+                loginLaunch.continuation.finish()
+            }
             applicationDelegate.watchBackgroundInstallSurfaces(router: appRouter)
             applicationDelegate.onReopen = { [weak appRouter] in
                 appRouter?.reopen(preferences: appPreferences)
@@ -537,11 +544,17 @@ struct WattApp: App {
             // not install it, because that launch builds MenuBarExtra instead.
             if !Self.isHarnessLaunch,
                MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
-                // Only the keeper installs the menu bar item and starts sampling.
+                // Only the keeper configures login registration and starts the menu bar.
                 WattIntentSession.onBecameKeeper = { [weak applicationDelegate] in
                     applicationDelegate?.scheduleFallbackStatusItem(router: appRouter,
                                                                      powerStore: appPowerStore,
-                                                                     preferences: appPreferences)
+                                                                     preferences: appPreferences) {
+                        guard !protectedFolder, bundleURL.pathExtension == "app",
+                              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+                        let driver = NativeLoginRegistrationDriver(service: .mainApp)
+                        appRouter.configureLoginItem(service: SystemLoginItemService(driver: driver),
+                                                     preferences: appPreferences)
+                    }
                 }
             }
         }
@@ -599,7 +612,9 @@ struct WattApp: App {
                         })
                     switch continuation {
                     case .handOver(let managed, let helperUpdated):
-                        if await ManagedCopyPolicy.openManagedCopy(managed) {
+                        var launch = loginLaunch.stream.makeAsyncIterator()
+                        let openedAtLogin = await launch.next() ?? false
+                        if await ManagedCopyPolicy.openManagedCopy(managed, openedAtLogin: openedAtLogin) {
                             NSApplication.shared.terminate(nil)
                             return
                         }
@@ -993,6 +1008,7 @@ private struct WattWindowScenes15: Scene {
 
 @MainActor
 final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
+    var onLaunch: ((Bool) -> Void)?
     var onReopen: (() -> Void)?
     var onTerminate: (() -> Void)?
     private(set) var isTerminating = false
@@ -1036,10 +1052,13 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func scheduleFallbackStatusItem(router: AppRouter, powerStore: PowerReadingStore,
-                                    preferences: PreferencesStore) {
+                                    preferences: PreferencesStore,
+                                    configureLoginItem: @escaping @MainActor () -> Void) {
         pendingFallbackInstall = { [weak self] in
-            self?.installFallbackStatusItem(router: router, powerStore: powerStore,
-                                            preferences: preferences)
+            guard let self else { return }
+            configureLoginItem()
+            self.installFallbackStatusItem(router: router, powerStore: powerStore,
+                                           preferences: preferences)
         }
         armFallbackInstall()
     }
@@ -1049,7 +1068,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
                                    preferences: PreferencesStore) {
         guard !isTerminating, fallbackStatusItem == nil else { return }
         fallbackStatusItem = WattFallbackStatusItem(router: router, powerStore: powerStore,
-                                                    preferences: preferences)
+                                                    preferences: preferences, openedAtLogin: openedAtLogin)
         fallbackStatusItem?.install()
     }
 
@@ -1097,8 +1116,22 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     private var didFinishLaunching = false
+    private var openedAtLogin = false
+
+    static func isLoginLaunch(_ event: NSAppleEventDescriptor?) -> Bool {
+        guard let event, event.eventClass == AEEventClass(kCoreEventClass),
+              event.eventID == AEEventID(kAEOpenApplication) else { return false }
+        return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+            == OSType(keyAELaunchedAsLogInItem)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // AppKit is still handling the open-application event here. The menu
+        // bar installs later, when currentAppleEvent no longer describes launch.
+        openedAtLogin = Self.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
+            || CommandLine.arguments.contains(LaunchMode.loginLaunchArgument)
+        onLaunch?(openedAtLogin)
+        onLaunch = nil
         didFinishLaunching = true
         armFallbackInstall()
         #if DEBUG

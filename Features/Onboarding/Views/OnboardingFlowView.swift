@@ -26,46 +26,42 @@ struct OnboardingFlowView: View {
         .onExitCommand { close() }
     }
 
+    @ViewBuilder
     private var nativeSteps: some View {
-        Group {
-            // Saving moves the checkpoint on while the strike is still playing.
-            // Keep That's it up until the strike closes the window.
-            if (preferences.onboarding.checkpoint == .allSet || router.finishSetupStrikePlaying)
-                && (router.finishSetupStrikePlaying || !preferences.onboarding.completed) {
-                AllSetView()
-            } else if OnboardingWindowRouting.route(for: preferences.onboarding) != nil {
-                OnboardingRouteAway(close: close)
-            } else {
-                setupPage
-            }
+        if let page = OnboardingWindowRouting.page(for: preferences.onboarding,
+                                                   finishStrikePlaying: router.finishSetupStrikePlaying) {
+            setupPage(page)
+        } else {
+            OnboardingRouteAway(close: close)
         }
     }
 
     @ViewBuilder
-    private var setupPage: some View {
-        if preferences.onboarding.checkpoint == .welcome {
+    private func setupPage(_ page: OnboardingCheckpoint) -> some View {
+        switch page {
+        case .welcome:
             WelcomeView(variant: welcomeVariant) {
                 Self.continueWelcome(preferences: preferences)
             }
-        } else if preferences.onboarding.checkpoint == .picker {
+        case .picker:
             ChooseMenuReadingView()
-        } else if preferences.onboarding.checkpoint == .helperOffer {
+        case .helperOffer:
             OfferComponentReadingsView()
-        } else if preferences.onboarding.checkpoint == .approval {
-                if router.settingsHelperSetup.helperServiceAvailable {
-                    WaitingForApprovalView()
-                } else {
-                    OfferComponentReadingsView()
-                }
-        } else if preferences.onboarding.checkpoint == .preview {
-                if router.settingsHelperSetup.helperServiceAvailable {
-                    ComponentPreviewView()
-                } else {
-                    OfferComponentReadingsView()
-                }
-        } else if preferences.onboarding.checkpoint == .allSet {
+        case .approval:
+            if router.settingsHelperSetup.helperServiceAvailable {
+                WaitingForApprovalView()
+            } else {
+                OfferComponentReadingsView()
+            }
+        case .preview:
+            if router.settingsHelperSetup.helperServiceAvailable {
+                ComponentPreviewView()
+            } else {
+                OfferComponentReadingsView()
+            }
+        case .allSet:
             AllSetView()
-        } else {
+        case .coachMark, .livePanel, .welcomeClosed, .runningDefaults:
             OnboardingRouteAway(close: close)
         }
     }
@@ -160,6 +156,12 @@ enum OnboardingRoute: Equatable {
 
 @MainActor
 enum OnboardingWindowRouting {
+    /// Saving moves the checkpoint on while the strike is still playing.
+    static func page(for state: OnboardingState, finishStrikePlaying: Bool) -> OnboardingCheckpoint? {
+        if finishStrikePlaying { return .allSet }
+        return route(for: state) == nil ? state.checkpoint : nil
+    }
+
     /// Nil while the window should keep showing a setup page.
     static func route(for state: OnboardingState) -> OnboardingRoute? {
         switch state.checkpoint {

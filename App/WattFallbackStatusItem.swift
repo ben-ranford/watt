@@ -15,6 +15,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     private let router: AppRouter
     private let powerStore: PowerReadingStore
     private let preferences: PreferencesStore
+    private let openedAtLogin: Bool
     private let owner = StatusItemOwner<NSStatusItem>()
     private var item: NSStatusItem? { owner.item }
     private var panel: NSPopover?
@@ -35,10 +36,12 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     private var textHighWater: CGFloat = 0
     private var widthIdentity: MenuBarStatusWidthIdentity?
 
-    init(router: AppRouter, powerStore: PowerReadingStore, preferences: PreferencesStore) {
+    init(router: AppRouter, powerStore: PowerReadingStore, preferences: PreferencesStore,
+         openedAtLogin: Bool = false) {
         self.router = router
         self.powerStore = powerStore
         self.preferences = preferences
+        self.openedAtLogin = openedAtLogin
         super.init()
     }
 
@@ -241,8 +244,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         // The normal launch does not mount the SwiftUI status-item bridge, so
         // route persisted setup here after installing its presentation handler.
         router.startAutomaticUpdates(preferences: preferences)
-        router.launch(preferences: preferences)
-        router.applyPendingUpdateInterface()
+        router.launch(preferences: preferences, openedAtLogin: openedAtLogin)
+        if !openedAtLogin { router.applyPendingUpdateInterface() }
     }
 
     func uninstall() {

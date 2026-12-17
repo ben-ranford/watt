@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreServices
 import XCTest
 import SwiftUI
 @testable import Watt
@@ -36,6 +37,56 @@ final class AppRouterTests: XCTestCase {
             router.launch(setupComplete: !completed)
             XCTAssertEqual(requests, completed ? [] : [.onboarding])
         }
+    }
+
+    func testOnlyTheLoginOpenApplicationEventStartsWithoutWindows() {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication),
+            targetDescriptor: nil, returnID: -1, transactionID: 0)
+        XCTAssertFalse(WattApplicationDelegate.isLoginLaunch(nil))
+        XCTAssertFalse(WattApplicationDelegate.isLoginLaunch(event))
+        let loginMarker = NSAppleEventDescriptor(enumCode: OSType(keyAELaunchedAsLogInItem))
+        event.setParam(loginMarker, forKeyword: AEKeyword(keyAEPropData))
+        XCTAssertTrue(WattApplicationDelegate.isLoginLaunch(event))
+
+        let reopen = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
+            targetDescriptor: nil, returnID: -1, transactionID: 0)
+        reopen.setParam(loginMarker, forKeyword: AEKeyword(keyAEPropData))
+        XCTAssertFalse(WattApplicationDelegate.isLoginLaunch(reopen))
+    }
+
+    func testLoginLaunchLeavesSetupAndSettingsClosedUntilExplicitReopen() {
+        for (checkpoint, completed, expected): (OnboardingCheckpoint, Bool, AppDestination) in [
+            (.welcome, false, .onboarding), (.coachMark, true, .settings), (.livePanel, true, .settings)
+        ] {
+            let preferences = PreferencesStore(storage: InMemoryStorage())
+            preferences.onboarding.checkpoint = checkpoint
+            preferences.onboarding.completed = completed
+            let originalSetup = preferences.onboarding
+            let router = AppRouter()
+            var requests: [AppDestination] = []
+            router.present = { requests.append($0) }
+
+            router.launch(preferences: preferences, openedAtLogin: true)
+            XCTAssertEqual(requests, [])
+            XCTAssertEqual(preferences.onboarding, originalSetup)
+
+            router.reopen(preferences: preferences)
+            XCTAssertEqual(requests, [expected])
+        }
+    }
+
+    func testPersistedLivePanelDoesNotOpenASetupWindow() {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.checkpoint = .livePanel
+        let router = AppRouter()
+        var requests: [AppDestination] = []
+        router.present = { requests.append($0) }
+
+        router.launch(preferences: preferences)
+
+        XCTAssertEqual(requests, [])
     }
 
     func testFallbackInstallationRoutesFreshAndPersistedSetupOnce() {
@@ -1826,15 +1877,103 @@ final class P03NotificationLoginTests: XCTestCase {
         driver.status = .enabled // externally approved state is freshly read
         assertSuccess(await service.effectiveEnabled(), true)
     }
-    func testLoginUnknownAndMissingFailClosed() async {
+    func testBothSettingsThemesRefreshLoginApprovalAfterReturning() async {
+        for theme in WattTheme.allCases {
+            let preferences = PreferencesStore()
+            preferences.theme = theme
+            preferences.openAtLogin = true
+            let driver = P03LoginDriver()
+            driver.status = .requiresApproval
+            let router = AppRouter()
+            let host = NSHostingView(rootView: SettingsRootView(uninstallExcerpt: true)
+                .environmentObject(preferences)
+                .environmentObject(router)
+                .environmentObject(PowerReadingStore.preview))
+            let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 550, height: 520),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.title = SettingsRootView.title
+            window.contentView = host
+            defer { window.close() }
+            host.layoutSubtreeIfNeeded()
+            let waiting = expectation(description: "\(theme.title) sees approval pending")
+            let approved = expectation(description: "\(theme.title) refreshes after returning from System Settings")
+            let observation = router.$loginItem.sink { loginItem in
+                if loginItem?.status == .requiresApproval { waiting.fulfill() }
+                if loginItem?.status == .enabled { approved.fulfill() }
+            }
+            router.configureLoginItem(service: SystemLoginItemService(driver: driver), preferences: preferences)
+            await fulfillment(of: [waiting], timeout: 2)
+            XCTAssertEqual(router.loginItem.flatMap(SettingsLoginItemFeedback.message(for:)),
+                           "Watt? needs macOS approval to open at login.", theme.title)
+
+            driver.status = .enabled
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            await fulfillment(of: [approved], timeout: 2)
+            XCTAssertEqual(router.loginItem?.status, .enabled, theme.title)
+            XCTAssertNil(router.loginItem.flatMap(SettingsLoginItemFeedback.message(for:)), theme.title)
+            XCTAssertEqual(driver.registers, 0, theme.title)
+            observation.cancel()
+        }
+    }
+
+    func testLoginItemSettingsFeedbackForBothFailedOperations() {
+        XCTAssertEqual(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: true, status: .notRegistered)),
+                       "Watt? could not register to open at login.")
+        XCTAssertEqual(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: false, status: .enabled)),
+                       "Watt? could not remove its login item.")
+        XCTAssertNil(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: true, status: .enabled)))
+        XCTAssertNil(SettingsLoginItemFeedback.message(for: .init(desiredEnabled: false, status: .notRegistered)))
+    }
+    func testLoginUnknownFailsClosedAndMissingDoesNotProveAbsence() async {
         for status in [LoginRegistrationStatus.unknown, .notFound] {
             let driver = P03LoginDriver(); driver.status = status
             let service = SystemLoginItemService(driver: driver)
-            assertFailure(await service.setEnabled(true), .unknownStatus)
             assertFailure(await service.remove(), .unknownStatus)
             assertFailure(await service.effectiveEnabled(), .unknownStatus)
             XCTAssertEqual(driver.registers + driver.removes, 0)
         }
+        let driver = P03LoginDriver(); driver.status = .unknown
+        let service = SystemLoginItemService(driver: driver)
+        assertFailure(await service.setEnabled(true), .unknownStatus)
+        XCTAssertEqual(driver.registers, 0)
+    }
+    func testLoginWiringRegistersAtLaunchAndAppliesPersistedToggleChanges() async {
+        let storage = InMemoryStorage()
+        let previous = PreferencesStore(storage: storage)
+        previous.openAtLogin = true
+        let preferences = PreferencesStore(storage: storage)
+        XCTAssertTrue(preferences.openAtLogin)
+
+        let driver = P03LoginDriver()
+        driver.status = .notFound
+        let router = AppRouter()
+        let registered = expectation(description: "register previously checked preference at launch")
+        let failedWrite = expectation(description: "keep registration after a failed opt-out write")
+        let unregistered = expectation(description: "unregister after persisted opt-out")
+        let observation = router.$loginItem.sink { state in
+            guard let state else { return }
+            if state.desiredEnabled && state.effectiveEnabled { registered.fulfill() }
+            if !state.desiredEnabled && state.effectiveEnabled { failedWrite.fulfill() }
+            if !state.desiredEnabled && state.status == .notRegistered { unregistered.fulfill() }
+        }
+
+        router.configureLoginItem(service: SystemLoginItemService(driver: driver), preferences: preferences)
+        await fulfillment(of: [registered], timeout: 2)
+        XCTAssertEqual(driver.registers, 1)
+
+        storage.failWrites = true
+        preferences.openAtLogin = false
+        await fulfillment(of: [failedWrite], timeout: 2)
+        XCTAssertEqual(driver.removes, 0)
+        XCTAssertTrue(PreferencesStore(storage: storage).openAtLogin)
+
+        storage.failWrites = false
+        preferences.openAtLogin = false
+        await fulfillment(of: [unregistered], timeout: 2)
+        XCTAssertEqual(driver.removes, 1)
+        XCTAssertFalse(PreferencesStore(storage: storage).openAtLogin)
+        observation.cancel()
     }
     func testLoginFailureNeverPersistsEffectiveSuccessOrBlindlyRetries() async {
         let driver = P03LoginDriver(); driver.failure = .denied
