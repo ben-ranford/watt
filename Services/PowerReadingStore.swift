@@ -239,6 +239,8 @@ final class PowerReadingStore: ObservableObject {
     static let chargerStatusMaximumAge: TimeInterval = 5
     static let onBatteryStatusMaximumAge: TimeInterval = 5
     static let componentsStatusMaximumAge: TimeInterval = 5
+    /// A separate, labelled display grace period for the paused component sampler.
+    static let previousComponentSampleMaximumAge: TimeInterval = 15
     /// Leave a margin past the helper's minimum gap so a capture that is still
     /// finishing is not asked again too soon and dropped.
     static let componentSampleGap: TimeInterval = retryInterval + 0.25
@@ -285,6 +287,19 @@ final class PowerReadingStore: ObservableObject {
         if !componentFreshnessRequiredAfterAppEnergy && (componentRowsHeld || componentRowsStayWhileHelperAnswers) { return pair }
         guard componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
               clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
+        return pair
+    }
+
+    /// A recent validated pair may be displayed explicitly as the last sample
+    /// while the shared helper budget is reserved for app energy. Never use it
+    /// as a fresh status reading or after a helper failure/removal.
+    var previousComponentEstimateForAppEnergy: ComponentEstimatePair? {
+        guard componentFreshnessRequiredAfterAppEnergy,
+              freshComponentEstimate == nil, componentFailure == nil,
+              let pair = componentEstimate, let received = componentReceivedUptime,
+              clock.uptime >= received, clock.now >= pair.startedAt,
+              clock.now.timeIntervalSince(pair.startedAt) <= Self.previousComponentSampleMaximumAge,
+              componentInitialAge + clock.uptime - received <= Self.previousComponentSampleMaximumAge else { return nil }
         return pair
     }
 
@@ -475,7 +490,15 @@ final class PowerReadingStore: ObservableObject {
         appEnergyRequest = request
         componentFreshnessRequiredAfterAppEnergy = true
         objectWillChange.send()
-        defer { if appEnergyRequest == request { appEnergyRequest = nil } }
+        defer {
+            if appEnergyRequest == request {
+                appEnergyRequest = nil
+                // Wake the existing sampler instead of spawning another request.
+                // Its minimum start interval and shared helper admission still apply.
+                componentPause?.cancel()
+                objectWillChange.send()
+            }
+        }
         // Allow the existing component sample and minimum start interval to finish.
         // Do not let periodic component refreshes consume every available slot.
         for attempt in 0..<5 {
@@ -585,6 +608,7 @@ final class PowerReadingStore: ObservableObject {
         componentEstimate = nil
         componentReceivedUptime = nil
         componentRowsHeld = false
+        componentFreshnessRequiredAfterAppEnergy = false
         componentFailure = .disconnected
     }
 
@@ -602,7 +626,10 @@ final class PowerReadingStore: ObservableObject {
         case .failure(let failure):
             // Busy, empty, and rejected follow-ups are not a new pair. Keep the rows
             // that are already on screen while this helper is still being sampled.
-            if failure != .disconnected, componentEstimate != nil {
+            if componentFreshnessRequiredAfterAppEnergy {
+                componentFailure = failure
+                ComponentDiagnostics.rows("empty")
+            } else if failure != .disconnected, componentEstimate != nil {
                 holdComponentRows()
             } else if componentEstimate == nil {
                 componentFailure = failure
@@ -615,7 +642,7 @@ final class PowerReadingStore: ObservableObject {
                 && age >= pair.duration && age <= Self.componentsStatusMaximumAge
                 && (lastAcquisition.map { pair.acquisitionID != $0.id && pair.startedAt > $0.startedAt } ?? true)
             guard accepted else {
-                if componentEstimate == nil {
+                if componentEstimate == nil || componentFreshnessRequiredAfterAppEnergy {
                     componentFailure = .invalidData
                     ComponentDiagnostics.rows("empty")
                 } else {

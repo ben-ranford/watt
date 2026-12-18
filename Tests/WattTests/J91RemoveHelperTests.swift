@@ -50,8 +50,12 @@ final class J91RemoveHelperTests: XCTestCase {
         let preferences = J91FixtureLaunch.makePreferences()
         let router = AppRouter()
         await J91FixtureLaunch.prepare(router: router)
+        preferences.appEnergyImpactEnabled = true
+        XCTAssertTrue(router.settingsHelperSetup.canEnableAppEnergyImpact)
         router.removeFromSettings = { target in
             XCTAssertEqual(target, .helper)
+            XCTAssertFalse(router.settingsHelperSetup.canEnableAppEnergyImpact)
+            XCTAssertTrue(preferences.appEnergyImpactEnabled)
             XCTAssertTrue(preferences.componentReadings)
             XCTAssertEqual(preferences.displayMode, .components)
             return .verifiedAbsent
@@ -59,6 +63,8 @@ final class J91RemoveHelperTests: XCTestCase {
         let outcome = await router.removeVerifiedHelper(preferences: preferences)
         XCTAssertEqual(outcome, .verifiedAbsent)
         XCTAssertFalse(preferences.componentReadings)
+        XCTAssertFalse(preferences.appEnergyImpactEnabled)
+        XCTAssertFalse(router.settingsHelperSetup.canEnableAppEnergyImpact)
         XCTAssertFalse(router.settingsHelperSetup.helperOn)
         XCTAssertEqual(preferences.displayMode, .delta)
         XCTAssertEqual(preferences.selectedComponents, ["CPU", "GPU"])
@@ -69,10 +75,13 @@ final class J91RemoveHelperTests: XCTestCase {
             let preferences = J91FixtureLaunch.makePreferences()
             let router = AppRouter()
             await J91FixtureLaunch.prepare(router: router)
+            preferences.appEnergyImpactEnabled = true
             router.removeFromSettings = { _ in outcome }
             let actual = await router.removeVerifiedHelper(preferences: preferences)
             XCTAssertEqual(actual, outcome)
             XCTAssertTrue(preferences.componentReadings)
+            XCTAssertTrue(preferences.appEnergyImpactEnabled)
+            XCTAssertTrue(router.settingsHelperSetup.canEnableAppEnergyImpact)
             XCTAssertTrue(router.settingsHelperSetup.helperOn)
             XCTAssertEqual(preferences.displayMode, .components)
         }
@@ -90,7 +99,7 @@ final class J91RemoveHelperTests: XCTestCase {
     func testNativeAlertCopyRolesNoOpCancelAndSettingsComposition() throws {
         XCTAssertEqual(SettingsRootView.removeHelperTitle, "Remove the helper?")
         XCTAssertEqual(SettingsRootView.removeHelperMessage,
-                       "Components stop and the menu bar switches to Delta. Turn it back on any time.")
+                       "Component readings and app energy impact stop. The menu bar switches to Delta. Turn the helper back on any time.")
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/Settings/Views/SettingsRootView.swift"), encoding: .utf8)
         for token in [".alert(", "Button(\"Cancel\", role: .cancel)", "role: .destructive",

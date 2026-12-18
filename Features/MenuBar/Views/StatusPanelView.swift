@@ -79,7 +79,17 @@ struct StatusPanelModel {
     /// Otherwise Remove Helper, or a helper that has stopped answering, leaves Components off.
     private var readingsOn: Bool { componentReadingsEnabled || helperResponding }
     var componentReadingsUnavailable: String?
+    var previousComponentEstimate: ComponentEstimatePair? = nil
     var components: [PowerComponent] { componentReadingsUnavailable == nil && !helperBlocksComponents && readingsOn && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
+    var previousComponents: [PowerComponent] {
+        guard components.isEmpty, helperResponding, !helperBlocksComponents,
+              readingsOn, componentReadingsUnavailable == nil, !componentsNeedInstall else { return [] }
+        return previousComponentEstimate?.components ?? []
+    }
+    var displayedComponents: [PowerComponent] { components.isEmpty ? previousComponents : components }
+    var previousComponentsLabel: String? {
+        previousComponents.isEmpty ? nil : "Last component sample. Refreshing after app energy sampling."
+    }
     var componentsOff: Bool { helperBlocksComponents || !readingsOn }
     var showsHelperOff: Bool { showsComponents && helperBlocksComponents && componentReadingsUnavailable == nil }
     /// Absent when Components is off. The helper-off status row is the one exception.
@@ -88,10 +98,10 @@ struct StatusPanelModel {
         if helperBlocksComponents || componentReadingsUnavailable != nil { return true }
         return readingsOn
     }
-    /// "On" when the helper is answering and watt rows have not arrived yet.
+    /// The helper is answering, but a validated watt sample has not arrived yet.
     var componentsPowerLabel: String? {
-        guard showsComponents, helperResponding, !componentsOff, components.isEmpty, !componentsNeedInstall else { return nil }
-        return "On"
+        guard showsComponents, helperResponding, !componentsOff, displayedComponents.isEmpty, !componentsNeedInstall else { return nil }
+        return "Measuring…"
     }
     var isDesktop: Bool { reading.batteryState == .noBattery && reading.capabilities.battery == .unsupported }
     /// A full battery has no charging delta, so the useful default headline is
@@ -119,7 +129,7 @@ struct StatusPanelModel {
         StatusPanelStructure(
             state: state,
             showsComponents: showsComponents,
-            componentIDs: components.map(\.id),
+            componentIDs: displayedComponents.map(\.id),
             helperSwitchedOff: helperSwitchedOff,
             helperResponding: helperResponding,
             componentsOff: componentsOff,
@@ -141,7 +151,7 @@ struct StatusPanelModel {
     /// The component list uses the same content height. A fixed frame made the
     /// grouped Form scroll instead of growing the dropdown.
     var showsUnavailableComponents: Bool {
-        showsComponents && components.isEmpty && !componentsOff
+        showsComponents && displayedComponents.isEmpty && !componentsOff
     }
     var componentsNeedInstall: Bool = false
     /// What the helper install state actually is, so an unfinished or other-copy
@@ -277,13 +287,13 @@ struct StatusPanelModel {
             if let componentReadingsUnavailable {
                 rows.append(StatusPanelAccessibilityRow(label: "Unavailable", value: "—",
                                                         subtitle: componentReadingsUnavailable))
-            } else if !components.isEmpty {
-                rows += components.map { StatusPanelAccessibilityRow(label: $0.name, value: PowerFormatter.watts($0.watts, signed: false)) }
+            } else if !displayedComponents.isEmpty {
+                rows += displayedComponents.map { StatusPanelAccessibilityRow(label: $0.name, value: PowerFormatter.watts($0.watts, signed: false), subtitle: previousComponentsLabel) }
             } else if showsHelperOff {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: "Off", subtitle: HelperOffPresentation.subtitle))
             } else if let componentsPowerLabel {
                 rows.append(StatusPanelAccessibilityRow(label: "Components", value: componentsPowerLabel,
-                    subtitle: SettingsHelperRows.statusSubtitle))
+                    subtitle: "Waiting for a component sample."))
             } else {
                 rows.append(StatusPanelAccessibilityRow(label: "Components",
                     value: componentsNeedInstall ? unavailableComponentsSubtitle : unavailableComponentsValue,
@@ -360,6 +370,7 @@ struct StatusPanelView: View {
     var helperResponding = false
     var includesComponents = true
     var appEnergyImpact: AppEnergyImpact? = nil
+    var previousComponentEstimate: ComponentEstimatePair? = nil
     var setupIncomplete = false
     var setupSaveFailed = false
     var insufficientChargerMinimumDuration: TimeInterval = PowerReading.defaultInsufficientChargerDuration
@@ -384,7 +395,7 @@ struct StatusPanelView: View {
     @State private var surfaceVisible = false
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
     private var accessibilityPrefix: String { setupIncomplete ? "J5.2" : model.hasNoReading ? "J8.1" : model.hasInsufficientCharger ? "J6.4" : model.hasFullOnAdapter ? "J6.3" : model.hasOptimisedChargingHold ? "J6.2" : !includesComponents ? (reading.batteryState == .discharging ? "J6.5" : "J6.1") : model.isDesktop ? "J4.3" : reading.batteryState == .discharging ? "C02" : "C01" }
-    private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
+    private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, previousComponentEstimate: previousComponentEstimate, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
 
     private var modeOn: Bool { lowPowerMode?.active == .low }
     var lowPowerPresentation: StatusPanelLowPowerModePresentation {
@@ -587,7 +598,7 @@ struct StatusPanelView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                        } else if model.components.isEmpty && model.componentsNeedInstall {
+                        } else if model.displayedComponents.isEmpty && model.componentsNeedInstall {
                             LabeledContent {
                                 Button(helperInstallButtonTitle) { onInstallHelper() }
                                     .buttonStyle(.bordered)
@@ -601,17 +612,23 @@ struct StatusPanelView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                        } else if model.components.isEmpty, let power = model.componentsPowerLabel {
-                            row("Components", value: power, subtitle: SettingsHelperRows.statusSubtitle)
+                        } else if model.displayedComponents.isEmpty, let power = model.componentsPowerLabel {
+                            row("Components", value: power, subtitle: "Waiting for a component sample.")
                                 .wattFade(.reveal, when: power, enabled: motionEnabled)
-                        } else if model.components.isEmpty {
+                        } else if model.displayedComponents.isEmpty {
                             row("Components", value: model.unavailableComponentsValue, subtitle: model.unavailableComponentsSubtitle)
-                                .wattFade(.reveal, when: model.components.isEmpty, enabled: motionEnabled)
+                                .wattFade(.reveal, when: model.displayedComponents.isEmpty, enabled: motionEnabled)
                         } else {
-                            ForEach(model.components) { component in
+                            ForEach(model.displayedComponents) { component in
                                 row(component.name, value: PowerFormatter.watts(component.watts, signed: false),
                                      number: component.watts.isFinite ? component.watts : nil)
                                     .wattFade(.reveal, when: component.id, enabled: motionEnabled)
+                            }
+                            if let label = model.previousComponentsLabel {
+                                Text(label)
+                                    .font(WattTypography.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             if reading.componentEstimate != nil {
                                 Text("Apple’s power estimates. Display, SSD and Other are unavailable.")

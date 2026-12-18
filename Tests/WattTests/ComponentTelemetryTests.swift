@@ -355,6 +355,18 @@ final class AppEnergyImpactTests: XCTestCase {
         let request = Task { await store.sampleAppEnergy() }
         while source.pending == nil { await Task.yield() }
         XCTAssertNil(store.freshComponentEstimate)
+        XCTAssertEqual(store.previousComponentEstimateForAppEnergy, pair)
+        let panel = StatusPanelModel(reading: PowerReading.sampleCharging.presenting(nil), helperResponding: true,
+                                     previousComponentEstimate: store.previousComponentEstimateForAppEnergy)
+        XCTAssertEqual(panel.displayedComponents, pair.components)
+        XCTAssertNotNil(panel.previousComponentsLabel)
+        XCTAssertNil(panel.componentsPowerLabel)
+        XCTAssertEqual(panel.accessibilityRows.filter { $0.subtitle == panel.previousComponentsLabel }.map(\.label), pair.components.map(\.name))
+        let unavailablePanel = StatusPanelModel(reading: PowerReading.sampleCharging.presenting(nil),
+                                     helperSwitchedOff: true, previousComponentEstimate: pair)
+        XCTAssertTrue(unavailablePanel.displayedComponents.isEmpty)
+        clock.advance(by: PowerReadingStore.previousComponentSampleMaximumAge)
+        XCTAssertNil(store.previousComponentEstimateForAppEnergy)
         request.cancel()
         source.pending?.resume(returning: .busy)
         _ = await request.value
@@ -364,6 +376,7 @@ final class AppEnergyImpactTests: XCTestCase {
         source.componentOutcome = .success(refreshed)
         await store.refreshComponents()
         XCTAssertEqual(store.freshComponentEstimate, refreshed)
+        XCTAssertNil(store.previousComponentEstimateForAppEnergy)
     }
 
     func testCancelledSamplingDropsResultAndReleasesComponentAdmission() async {

@@ -225,7 +225,7 @@ struct PlatinumStatusPanel: View {
                 PlatinumPushButton(title: HelperOffPresentation.action, action: onSettings)
                     .accessibilityIdentifier("J3.2.fix")
             }
-        } else if model.components.isEmpty && model.componentsNeedInstall {
+        } else if model.displayedComponents.isEmpty && model.componentsNeedInstall {
             VStack(alignment: .leading, spacing: 6) {
                 Text(model.unavailableComponentsSubtitle)
                     .font(PlatinumFontRegistration.font(.application))
@@ -233,11 +233,16 @@ struct PlatinumStatusPanel: View {
                 PlatinumPushButton(title: "Install Helper…", action: onInstallHelper)
                     .accessibilityIdentifier("panel.helper.install")
             }
-        } else if model.components.isEmpty {
-            readingRow(tokens, label: "Components", value: model.componentsPowerLabel ?? model.unavailableComponentsValue, detail: model.unavailableComponentsSubtitle)
+        } else if model.displayedComponents.isEmpty {
+            readingRow(tokens, label: "Components", value: model.componentsPowerLabel ?? model.unavailableComponentsValue,
+                       detail: model.componentsPowerLabel == nil ? model.unavailableComponentsSubtitle : "Waiting for a component sample.")
         } else {
-            ForEach(model.components) { component in
+            ForEach(model.displayedComponents) { component in
                 readingRow(tokens, label: component.name, value: PowerFormatter.watts(component.watts, signed: false))
+            }
+            if let label = model.previousComponentsLabel {
+                Text(label).font(PlatinumFontRegistration.font(.small))
+                    .foregroundStyle(tokens.color(tokens.textSecondary)).fixedSize(horizontal: false, vertical: true)
             }
             if reading.componentEstimate != nil {
                 Text("Apple’s power estimates. Display, SSD and Other are unavailable.")

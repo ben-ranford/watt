@@ -27,6 +27,10 @@ struct MenuBarRootView: View {
         return router.settingsHelperSetup.hasHelperForComponents
     }
 
+    private var energyEnabled: Bool {
+        preferences.appEnergyImpactEnabled && router.settingsHelperSetup.canEnableAppEnergyImpact
+    }
+
     var body: some View {
         if let mode = router.lowPowerMode {
             StatusPanelPowerModeHost(mode: mode, content: panel(for:))
@@ -43,7 +47,8 @@ struct MenuBarRootView: View {
                         componentReadingsEnabled: preferences.componentReadings,
                         helperResponding: router.settingsHelperSetup.helperResponding,
                         includesComponents: includesComponents,
-                        appEnergyImpact: preferences.appEnergyImpactEnabled && !SetupPromptPresentation.canPresent(expectedSetup) ? energyImpact : nil,
+                        appEnergyImpact: energyEnabled && !SetupPromptPresentation.canPresent(expectedSetup) ? energyImpact : nil,
+                        previousComponentEstimate: powerStore.previousComponentEstimateForAppEnergy,
                         setupIncomplete: SetupPromptPresentation.canPresent(expectedSetup),
                         setupSaveFailed: preferences.persistenceFailure != nil,
                         insufficientChargerMinimumDuration: preferences.insufficientChargerDuration,
@@ -89,12 +94,12 @@ struct MenuBarRootView: View {
             router.endPanelSetupPresentation(setupPresentationID)
             setupPresentationID = nil
         }
-        .task(id: preferences.appEnergyImpactEnabled && energyPanelActive && !SetupPromptPresentation.canPresent(expectedSetup)) {
-            guard preferences.appEnergyImpactEnabled, energyPanelActive, !SetupPromptPresentation.canPresent(expectedSetup) else { return }
-            while !Task.isCancelled && router.statusPanelPresented && preferences.appEnergyImpactEnabled {
+        .task(id: energyEnabled && energyPanelActive && !SetupPromptPresentation.canPresent(expectedSetup)) {
+            guard energyEnabled, energyPanelActive, !SetupPromptPresentation.canPresent(expectedSetup) else { return }
+            while !Task.isCancelled && router.statusPanelPresented && energyEnabled {
                 energyImpact = .measuring
                 let result = await powerStore.sampleAppEnergy()
-                guard !Task.isCancelled, router.statusPanelPresented, preferences.appEnergyImpactEnabled else { return }
+                guard !Task.isCancelled, router.statusPanelPresented, energyEnabled else { return }
                 energyImpact = result
                 if result == .helperUpdateRequired || result == .helperUnavailable { return }
                 // Refresh only while the panel remains visible; a busy helper does not queue work.

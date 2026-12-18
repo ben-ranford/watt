@@ -820,6 +820,7 @@ final class AppRouter: ObservableObject {
         if case .verifiedAbsent = result {
             retireHelperConnection()
             preferences.componentReadings = false
+            preferences.appEnergyImpactEnabled = false
             preferences.displayMode = .delta
             settingsHelperSetup.resetAfterVerifiedRemoval()
         } else {
