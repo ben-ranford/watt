@@ -90,7 +90,10 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(release_lib.acceptable_builds(version, release=True), {encoded})
         check = run([sys.executable, 'scripts/sync-release-version.py'])
         self.assertEqual(check.returncode, 0, check.stderr)
-        self.assertIn('SKIP: configure-release-identity.py', check.stdout)
+        if Path('/usr/bin/plutil').is_file():
+            self.assertIn('PASS: compiled app/helper identity', check.stdout)
+        else:
+            self.assertIn('SKIP: configure-release-identity.py', check.stdout)
         release = run([sys.executable, 'scripts/sync-release-version.py', '--release'])
         if build == encoded:
             self.assertEqual(release.returncode, 0, release.stderr)
