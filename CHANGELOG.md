@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/ben-ranford/watt/compare/v1.5.0...v1.5.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **menu-bar:** preserve status item placement across updates ([#155](https://github.com/ben-ranford/watt/issues/155)) ([9b64d51](https://github.com/ben-ranford/watt/commit/9b64d51d77253287e270f5da8130a7e98463f3a8))
+
 ## [1.5.0](https://github.com/ben-ranford/watt/compare/v1.4.5...v1.5.0) (2026-12-17)
 
 
