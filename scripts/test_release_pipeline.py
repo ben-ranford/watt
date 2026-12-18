@@ -433,6 +433,18 @@ class ProjectTests(unittest.TestCase):
         missing = sorted(references[build_files[build]] for build in expected - compiled)
         self.assertEqual(missing, [])
 
+    def test_widget_refresh_intent_is_compiled_in_both_targets(self) -> None:
+        project = (ROOT / 'Watt.xcodeproj/project.pbxproj').read_text()
+        reference = re.search(r'^\s+([0-9A-Z]{24}) = \{[^\n]*?path = "Models/RefreshPowerWidgetIntent.swift";', project, re.M)
+        self.assertIsNotNone(reference)
+        build_files = set(re.findall(r'^\s+([0-9A-Z]{24}) = \{ isa = PBXBuildFile; fileRef = ' + reference.group(1) + r';', project, re.M))
+        self.assertEqual(len(build_files), 2)
+        for phase_id in ('4F5BFE8DC9432F5CC7C6BD2F', 'A37B0000000000000000000D'):
+            phase = re.search(r'^\s+' + phase_id + r' = \{[^\n]*?"?files"? = \(([^)]*)\)', project, re.M)
+            self.assertIsNotNone(phase)
+            compiled = {item.strip().strip('"') for item in phase.group(1).split(',') if item.strip()}
+            self.assertEqual(len(compiled & build_files), 1)
+
     def test_app_info_plist_expands_custom_keys_before_signing(self) -> None:
         import plistlib
         app = plistlib.loads((ROOT / 'Resources/App/Info.plist').read_bytes())
