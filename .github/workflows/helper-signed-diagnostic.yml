@@ -21,3 +21,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/helper_signed_diagnostic.sh
+      - name: Preserve actual panel captures and diagnostic verdicts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-helper-panel-evidence
+          path: ${{ runner.temp }}/watt-helper-panel-evidence/
+          if-no-files-found: error
+          retention-days: 3

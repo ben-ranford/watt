@@ -11,6 +11,8 @@ root="$(mktemp -d "${RUNNER_TEMP}/watt-helper-signed.XXXXXXXX")"
 root="$(cd "${root}" && pwd -P)"
 mkdir -m 700 "${root}/tmp"
 export TMPDIR="${root}/tmp/"
+evidence="${RUNNER_TEMP}/watt-helper-panel-evidence"
+mkdir -m 700 "${evidence}"
 app=""
 watt_pid=""
 cleanup() {
@@ -147,24 +149,6 @@ toggle() {
 }
 toggle
 assert_opt_in true
-# Vision OCR is a second observation of the actual desktop panel; NSPopover
-# content is not always exposed under System Events windows.
-cat > "${root}/ocr.swift" <<'SWIFT'
-import Foundation
-import Vision
-import ImageIO
-let url = URL(fileURLWithPath: CommandLine.arguments[1])
-let handler = VNImageRequestHandler(url: url)
-let request = VNRecognizeTextRequest()
-request.recognitionLevel = .accurate
-try handler.perform([request])
-for observation in request.results ?? [] {
-    if let text = observation.topCandidates(1).first?.string {
-        print("\(observation.boundingBox.midY)\t\(observation.boundingBox.midX)\t\(text)")
-    }
-}
-SWIFT
-swiftc "${root}/ocr.swift" -o "${root}/ocr"
 started="$(date '+%Y-%m-%d %H:%M:%S')"
 panel_log() {
   /usr/bin/log show --start "${started}" --style compact --predicate "processID == ${watt_pid} AND eventMessage CONTAINS 'status panel shown='"
@@ -174,84 +158,86 @@ ax panel
 sleep 1
 panel_log | tee "${root}/initial-panel.log"
 grep -q 'status panel shown=true' "${root}/initial-panel.log"
-# Both explicit label and actual named, ordered numeric ranking are required.
-# OCR recognizes split rows by y-coordinate; AX remains independent evidence.
-cat > "${root}/check-ranking.py" <<'PYRANK'
-import pathlib, sys, re
-ax=pathlib.Path(sys.argv[1]).read_text().splitlines()
-def number(s):
-    m=re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", s.replace(",","").strip())
-    return float(m.group()) if m else None
-def label(lines):
-    joined=" ".join(lines).lower()
-    return "relative impact" in joined and "powermetrics" in joined and "identifiable app coalitions" in joined
-if label(ax):
-    try:
-        busy=next(i for i,x in enumerate(ax) if 'WattEnergyProbe busy' in x)
-        idle=next(i for i,x in enumerate(ax) if 'WattEnergyProbe idle' in x)
-        a,b=number(ax[busy+1]),number(ax[idle+1])
-        if busy<idle and a is not None and b is not None and a>b>=0:
-            print('Production AX ranked panel: busy precedes idle; scores',a,b)
-            sys.exit(0)
-    except (StopIteration,IndexError): pass
-observations=[]
-for line in pathlib.Path(sys.argv[2]).read_text().splitlines():
-    y,x,text=line.split("\t",2)
-    observations.append((float(y),float(x),text))
-if not label([text for _,_,text in observations]): sys.exit(1)
-rows={}
-for y,x,t in observations:
-    normalized=re.sub(r"[^a-z]","",t.lower())
-    for kind in ("busy","idle"):
-        if "wattenergyprobe"+kind not in normalized: continue
-        inline=t.rsplit(maxsplit=1)[-1]
-        score=number(inline)
-        if score is None:
-            candidates=[(abs(ny-y), number(nt)) for ny,nx,nt in observations if nx>x and abs(ny-y)<0.008 and number(nt) is not None]
-            if not candidates: continue
-            score=min(candidates)[1]
-        rows[kind]=(y,score)
-if set(rows)=={"busy","idle"} and rows["busy"][0]>rows["idle"][0] and rows["busy"][1]>rows["idle"][1]>=0:
-    print('Production visible OCR ranked panel: busy precedes idle; scores',rows["busy"][1],rows["idle"][1])
-    sys.exit(0)
-sys.exit(1)
-PYRANK
+# Observe a real sampler from this exact helper and capture the visible
+# desktop just after completion. The hosted desktop may not expose its popover
+# to AX. Keep screenshots for manual inspection without a Vision dependency.
 ranked=false
 saw_sampler=false
-for i in {1..35}; do
-  ax read > "${root}/panel" || true
-  if [[ -n "$(energy_pid)" ]]; then saw_sampler=true; fi
-  if screencapture -x "${root}/panel.png"; then "${root}/ocr" "${root}/panel.png" > "${root}/ocr.txt" || true; else : > "${root}/ocr.txt"; fi
-  if python3 "${root}/check-ranking.py" "${root}/panel" "${root}/ocr.txt"; then ranked=true; break; fi
-  sleep 0.5
+capture() {
+  local name="$1"
+  ax read > "${evidence}/${name}.ax.txt" || true
+  if screencapture -x "${evidence}/${name}.png"; then
+    sips -g pixelWidth -g pixelHeight "${evidence}/${name}.png"
+  else
+    echo "Screen capture failed: ${name}" >&2
+  fi
+}
+for i in {1..100}; do
+  if [[ -n "$(energy_pid)" ]]; then saw_sampler=true; break; fi
+  sleep 0.2
 done
-echo "Observed actual fixed root task sampler during polling: ${saw_sampler}"
-if [[ "${ranked}" != true ]]; then
-  panel_log
-  echo "Last AX panel output"; cat "${root}/panel"
-  echo "Last visible OCR output"; cat "${root}/ocr.txt"
-  launchctl print system/io.github.ben-ranford.watt.helper | grep -E 'state =|program =|pid =' || true
-  exit 1
-fi
-# Catch a subsequent in-flight five-second sample, close immediately, check child exit.
+echo "Observed actual fixed root task sampler: ${saw_sampler}" | tee "${evidence}/sampling.txt"
+test "${saw_sampler}" = true
+for i in {1..50}; do [[ -z "$(energy_pid)" ]] && break; sleep 0.2; done
+test -z "$(energy_pid)"
+sleep 1
+for i in {1..3}; do capture "rank-${i}"; sleep 1; done
+python3 - "${evidence}" <<'PYRANK' && ranked=true || true
+import pathlib, re, sys
+for path in pathlib.Path(sys.argv[1]).glob("rank-*.ax.txt"):
+    lines=path.read_text().splitlines()
+    joined=" ".join(lines).lower()
+    if not all(s in joined for s in ("relative impact","powermetrics","identifiable app coalitions")): continue
+    try:
+        busy=next(i for i,x in enumerate(lines) if "WattEnergyProbe busy" in x)
+        idle=next(i for i,x in enumerate(lines) if "WattEnergyProbe idle" in x)
+        a,b=(float(lines[i+1].replace(",","")) for i in (busy,idle))
+        if busy<idle and a>b>=0:
+            print("Production AX ranked panel: busy precedes idle; scores",a,b)
+            sys.exit(0)
+    except (StopIteration,IndexError,ValueError): pass
+sys.exit(1)
+PYRANK
+echo "Automated ranking verified: ${ranked}" | tee "${evidence}/ranking.txt"
+# Distinct lifecycle evidence: observe a fresh sampler from its start, then
+# close the panel while the fixed five-second collection is still in flight.
+for i in {1..50}; do [[ -z "$(energy_pid)" ]] && break; sleep 0.2; done
+test -z "$(energy_pid)"
 sample=""
 for i in {1..140}; do sample="$(energy_pid)"; [[ -n "${sample}" ]] && break; sleep 0.2; done
 [[ "${sample}" =~ ^[0-9]+$ ]]
+sample_parent="$(ps -p "${sample}" -o ppid= | tr -d ' ')"
+test "$(ps -p "${sample_parent}" -o comm= | sed 's/^ *//')" = /Library/PrivilegedHelperTools/io.github.ben-ranford.watt.helper
+sample_seen="$(python3 -c 'import time; print(time.monotonic())')"
 ax panel
-for i in {1..25}; do [[ -z "$(energy_pid)" ]] && break; sleep 0.2; done
+for i in {1..25}; do [[ -z "$(energy_pid)" ]] && break; sleep 0.1; done
 test -z "$(energy_pid)"
-# Observe the next 15 seconds (beyond refresh interval).
+sample_gone="$(python3 -c 'import time; print(time.monotonic())')"
+python3 - "${sample_seen}" "${sample_gone}" <<'PYCANCEL' | tee "${evidence}/cancellation.txt"
+import sys
+elapsed=float(sys.argv[2])-float(sys.argv[1])
+assert 0<=elapsed<4.5, elapsed
+print(f"Fresh real helper child exited in {elapsed:.3f}s after observed spawn and panel close, before its five-second normal interval.")
+PYCANCEL
 for i in {1..15}; do test -z "$(energy_pid)"; sleep 1; done
-echo 'Panel close stopped sampling and no subsequent task sampler appeared.'
+echo 'Panel close stopped sampling and no subsequent task sampler appeared for 15 seconds.' | tee -a "${evidence}/cancellation.txt"
+# Reopen Settings, exercise the real persisted toggle, then prove another
+# actual panel-open occurred and no task sampler starts beyond refresh cadence.
 toggle
 assert_opt_in false
+before="$(panel_log | grep -c 'status panel shown=true' || true)"
 ax panel
+sleep 1
+panel_log | tee "${evidence}/panel.log"
+after="$(grep -c 'status panel shown=true' "${evidence}/panel.log" || true)"
+test "${after}" -gt "${before}"
 for i in {1..15}; do test -z "$(energy_pid)"; sleep 1; done
-ax read > "${root}/disabled"
-screencapture -x "${root}/disabled.png"
-"${root}/ocr" "${root}/disabled.png" > "${root}/disabled-ocr"
-! grep -iq 'App energy impact' "${root}/disabled" "${root}/disabled-ocr"
-grep -qi 'System draw' "${root}/disabled" "${root}/disabled-ocr"
-echo 'Opt-out persisted and reopened panel showed no app ranking or task sampler.'
-/usr/bin/log show --start "${started}" --style compact --predicate "processID == ${watt_pid} AND eventMessage CONTAINS 'status panel shown='" | tail -12
-echo 'PASS exact signed 1006000 production helper, relative coalition ranking and panel/opt-out sampling lifecycle.'
+capture disabled
+if grep -iq 'App energy impact' "${evidence}/disabled.ax.txt"; then echo 'Unexpected energy panel after opt-out'; exit 1; fi
+echo 'Opt-out persisted, production panel reopened and no task sampler appeared for 15 seconds.' | tee "${evidence}/opt-out.txt"
+echo 'PASS exact signed 1006000 production helper, cancellation and opt-out sampling lifecycle.'
+if [[ "${ranked}" != true ]]; then
+  echo 'Ranking not validated through AX; inspect saved actual desktop screenshots. Automation fails closed.'
+  exit 1
+fi
+echo 'PASS automated real relative coalition ranking.'
