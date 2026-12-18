@@ -60,24 +60,45 @@ on run argv
             set targetProcess to first application process whose unix id is pidToCheck
             tell targetProcess
                 set frontmost to true
+                log ("AX windows: " & (count of windows))
                 repeat with w in (get windows)
+                    log {"window", name of w}
                     if name of w is in {"Watt? Settings", "Settings"} then
                         repeat with e in (entire contents of w)
                             try
-                                if role of e is "AXButton" then
-                                    set isCheck to false
-                                    try
-                                        if value of attribute "AXIdentifier" of e is "settings.checkForUpdatesNow" then set isCheck to true
-                                    end try
-                                    try
-                                        if name of e is in {"Check for Updates Now", "Check for Updates"} then set isCheck to true
-                                    end try
-                                    if isCheck and enabled of e then
-                                        click e
+                                if role of e is "AXScrollBar" and value of attribute "AXOrientation" of e is "AXVerticalOrientation" then set value of e to 1.0
+                            end try
+                        end repeat
+                        delay 0.5
+                        repeat with e in (entire contents of w)
+                            set elementRole to ""
+                            set elementName to ""
+                            set elementID to ""
+                            try
+                                set elementRole to role of e as text
+                            end try
+                            try
+                                set elementName to name of e as text
+                            end try
+                            try
+                                set elementID to value of attribute "AXIdentifier" of e as text
+                            end try
+                            if elementRole is "AXButton" or elementID starts with "settings." then
+                                log {elementRole, elementName, elementID}
+                            end if
+                            if elementRole is "AXButton" and (elementID is "settings.checkForUpdatesNow" or elementName is in {"Check for Updates Now", "Check for Updates"}) then
+                                try
+                                    if enabled of e then
+                                        perform action "AXPress" of e
                                         return "manual check pressed"
                                     end if
-                                end if
-                            end try
+                                on error
+                                    try
+                                        click e
+                                        return "manual check pressed"
+                                    end try
+                                end try
+                            end if
                         end repeat
                     end if
                 end repeat
@@ -92,6 +113,7 @@ for i in {1..12}; do
   if osascript "${root}/check.applescript" "${old_pid}" > "${root}/click.log" 2>&1; then
     pressed=true; break
   fi
+  if [[ "${i}" == 3 ]]; then open "${app}"; fi
   sleep 1
 done
 cat "${root}/click.log"
