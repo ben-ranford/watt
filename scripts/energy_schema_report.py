@@ -3,6 +3,7 @@ Never emit raw process names, PIDs or their scores to GitHub logs/artifacts.
 """
 import pathlib
 import plistlib
+import re
 import sys
 
 path, err, code, busy, idle, mode = sys.argv[1:]
@@ -15,6 +16,11 @@ if error:
     lowered = text.lower()
     if len(text) <= 160 and all(c.isalpha() or c in " ,.:;_()-\n" for c in text) and not any(word in lowered for word in ("process", "pid", "user", "path", "token", "secret")):
         print(f"{mode}: bounded tool diagnostic: {text}")
+    elif len(error) <= 160:
+        # The disposable runner has no personal process data. Strip paths,
+        # long numeric identifiers, addresses and control characters anyway.
+        sanitized = re.sub(r"/\S+|[0-9a-fA-F]{8,}|\b[0-9]{3,}\b|[\x00-\x1f]", "[redacted]", text)
+        print(f"{mode}: short sanitized tool diagnostic: {sanitized}")
     else:
         print(f"{mode}: redacted tool diagnostic keywords {[word for word in ('warning', 'gpu', 'smc', 'unsupported', 'invalid', 'average', 'virtual', 'sampling', 'failed', 'unavailable') if word in lowered]}")
 if int(code) != 0:
