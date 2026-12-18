@@ -246,7 +246,7 @@ struct SettingsPlatinumView: View {
     }
 
     private func check(_ title: String, detail: String? = nil, isOn: Binding<Bool>, enabled: Bool = true) -> some View {
-        PlatinumSettingRow(title: title, detail: detail) {
+        PlatinumSettingRow(title: title, detail: detail, enabled: enabled) {
             PlatinumCheckbox(title: "", isOn: isOn, enabled: enabled)
                 .accessibilityLabel(title)
         }

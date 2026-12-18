@@ -33,65 +33,27 @@ struct PowerProvider: TimelineProvider {
     }
 }
 
-// Completing a widget button intent causes WidgetKit to request a new timeline.
-// The provider then reads the latest host-written snapshot without sampling hardware.
-@available(macOS 14.0, *)
-struct RefreshPowerWidgetIntent: AppIntent {
-    static let title: LocalizedStringResource = "Refresh Watt? widget"
-    static let openAppWhenRun = false
-    static let isDiscoverable = false
-
-    func perform() async throws -> some IntentResult {
-        .result()
-    }
-}
-
 struct PowerWidgetView: View {
     let entry: PowerEntry
 
     var body: some View {
         if #available(macOS 14.0, *) {
-            content.containerBackground(for: .widget) { Color.clear }
+            content.containerBackground(for: .widget) { Color(nsColor: .windowBackgroundColor) }
         } else {
-            content.padding()
+            content.padding().background(Color(nsColor: .windowBackgroundColor))
         }
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Label("Watt?", systemImage: "bolt.fill")
-                    .font(.headline)
-                Spacer(minLength: 0)
-                if #available(macOS 14.0, *) {
-                    Button(intent: RefreshPowerWidgetIntent()) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                            .frame(minWidth: 22, minHeight: 22)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Refresh power reading")
-                }
-            }
-            Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: 4) {
+            header
+            Spacer(minLength: 3)
             if let snapshot = entry.snapshot {
-                Text(snapshot.title).font(.caption).foregroundStyle(.secondary)
-                if let value = snapshot.value {
-                    Text(value).font(.system(.title2, design: .rounded, weight: .semibold))
-                        .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-                } else if snapshot.showsWatts || (snapshot.batteryPercentage == nil && snapshot.batteryStatus == nil) {
-                    Text("No reading").font(.headline)
+                if #available(macOS 14.0, *) {
+                    reading(snapshot).invalidatableContent()
+                } else {
+                    reading(snapshot)
                 }
-                if let percentage = snapshot.batteryPercentage {
-                    Text("\(percentage)%").font(.headline).monospacedDigit()
-                }
-                if let status = snapshot.batteryStatus {
-                    Text(status).font(.caption).foregroundStyle(.secondary)
-                }
-                Text("Updated \(snapshot.timestamp, style: .relative) ago")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text("No reading").font(.headline)
                 Text("Open Watt? for a fresh reading.")
@@ -99,6 +61,54 @@ struct PowerWidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private var header: some View {
+        HStack(spacing: 4) {
+            Label("Watt?", systemImage: "bolt.fill")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if #available(macOS 14.0, *) {
+                Button(intent: RefreshPowerWidgetIntent()) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 26, height: 26)
+                        .background(.primary.opacity(0.09), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Refresh power reading")
+            }
+        }
+    }
+
+    private func reading(_ snapshot: WidgetPowerSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(snapshot.title)
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1)
+            if let value = snapshot.value {
+                Text(value).font(.system(size: 29, weight: .semibold, design: .rounded))
+                    .monospacedDigit().minimumScaleFactor(0.55).lineLimit(1)
+            } else if snapshot.showsWatts || (snapshot.batteryPercentage == nil && snapshot.batteryStatus == nil) {
+                Text("No reading").font(.headline)
+            }
+            if let percentage = snapshot.batteryPercentage {
+                HStack(spacing: 4) {
+                    Text("\(percentage)%").font(.subheadline.weight(.semibold)).monospacedDigit()
+                    if let status = snapshot.batteryStatus {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
+            } else if let status = snapshot.batteryStatus {
+                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 2)
+            Text("Updated \(snapshot.timestamp, style: .relative) ago")
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .font(.caption2).foregroundStyle(.secondary)
+        }
     }
 }
 

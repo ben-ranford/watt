@@ -366,6 +366,7 @@ struct SettingsRootView: View {
                         .accessibilityIdentifier("settings.smoothReadings")
                         Toggle(isOn: $preferences.appEnergyImpactEnabled) {
                             Text("App energy impact")
+                                .foregroundStyle(router.settingsHelperSetup.canEnableAppEnergyImpact ? WattColors.primaryLabel : WattColors.disabledLabel)
                             Text(router.settingsHelperSetup.appEnergyImpactSubtitle)
                         }
                         .accessibilityIdentifier("settings.appEnergyImpact")

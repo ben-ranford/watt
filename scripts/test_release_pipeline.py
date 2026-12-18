@@ -433,6 +433,18 @@ class ProjectTests(unittest.TestCase):
         missing = sorted(references[build_files[build]] for build in expected - compiled)
         self.assertEqual(missing, [])
 
+    def test_widget_refresh_intent_is_compiled_in_both_targets(self) -> None:
+        project = (ROOT / 'Watt.xcodeproj/project.pbxproj').read_text()
+        reference = re.search(r'^\s+([0-9A-Z]{24}) = \{[^\n]*?path = "Models/RefreshPowerWidgetIntent.swift";', project, re.M)
+        self.assertIsNotNone(reference)
+        build_files = set(re.findall(r'^\s+([0-9A-Z]{24}) = \{ isa = PBXBuildFile; fileRef = ' + reference.group(1) + r';', project, re.M))
+        self.assertEqual(len(build_files), 2)
+        for phase_id in ('4F5BFE8DC9432F5CC7C6BD2F', 'A37B0000000000000000000D'):
+            phase = re.search(r'^\s+' + phase_id + r' = \{[^\n]*?"?files"? = \(([^)]*)\)', project, re.M)
+            self.assertIsNotNone(phase)
+            compiled = {item.strip().strip('"') for item in phase.group(1).split(',') if item.strip()}
+            self.assertEqual(len(compiled & build_files), 1)
+
     def test_app_info_plist_expands_custom_keys_before_signing(self) -> None:
         import plistlib
         app = plistlib.loads((ROOT / 'Resources/App/Info.plist').read_bytes())
@@ -2702,13 +2714,20 @@ class RolloutTests(unittest.TestCase):
         with self.assertRaises(release_lib.ReleaseError):
             release_lib.manifest_payload('dev.watt.example', 1_002_003, digest, '13.0', None, {'paused': True})
 
-    def test_release_file_starts_at_one_percent_unless_critical(self) -> None:
+    def test_release_file_admits_every_bucket_immediately(self) -> None:
         spec = json.loads((ROOT / 'Resources/ReleaseRollout.json').read_text(encoding='utf-8'))
         now = 1_700_000_000
         started = rollout_manifest.initial_rollout(spec, now)
-        self.assertEqual(started['percent'], 1)
+        self.assertEqual(started['steps'], [100])
+        self.assertEqual(started['percent'], 100)
         self.assertEqual(started['basis'], now)
         self.assertFalse(started['critical'])
+        self.assertFalse(started['paused'])
+        self.assertFalse(started['halted'])
+        self.assertEqual(rollout_manifest.share(started, now - 1), 0)
+        for check_time in (now, now + 1, now + 86_400 * 30):
+            share = rollout_manifest.share(started, check_time)
+            self.assertEqual([bucket for bucket in range(100) if bucket < share], list(range(100)))
         critical = rollout_manifest.initial_rollout({**spec, 'critical': True}, now)
         self.assertTrue(critical['critical'])
         self.assertEqual(critical['percent'], 100)
