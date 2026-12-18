@@ -82,7 +82,7 @@ on run argv
                 end tell
                 error "Clock menu item not found"
             end if
-            repeat with processName in {"NotificationCenter", "ControlCenter", "WindowManager", "Dock", "WidgetKit", "WidgetRenderer"}
+            repeat with processName in {"NotificationCenter", "Notification Center", "ControlCenter", "Control Center", "WindowManager", "Dock", "WidgetKit", "WidgetRenderer", "WidgetGallery", "Widget Gallery"}
                 if exists application process (processName as text) then
                     tell application process (processName as text)
                         repeat with w in windows
@@ -92,6 +92,12 @@ on run argv
                                 set n to ""
                                 set d to ""
                                 set r to ""
+                                set v to ""
+                                set identifier to ""
+                                set px to 0
+                                set py to 0
+                                set sw to 0
+                                set sh to 0
                                 try
                                     set n to name of e as text
                                 end try
@@ -101,8 +107,18 @@ on run argv
                                 try
                                     set r to role of e as text
                                 end try
-                                log {r, n, d}
-                                if operation is "search" and (r is "AXTextField" or r is "AXSearchField") and (n contains "Search" or d contains "Search") then
+                                try
+                                    set v to value of e as text
+                                end try
+                                try
+                                    set identifier to value of attribute "AXIdentifier" of e as text
+                                end try
+                                try
+                                    set {px, py} to position of e
+                                    set {sw, sh} to size of e
+                                end try
+                                log ("AX|" & processName & "|" & r & "|" & px & "|" & py & "|" & sw & "|" & sh & "|" & n & "|" & d & "|" & v & "|" & identifier)
+                                if operation is "search" and (r is "AXTextField" or r is "AXSearchField") and (n contains "Search" or d contains "Search" or identifier contains "search" or identifier contains "Search") then
                                     click e
                                     keystroke "Watt"
                                     return "search entered"
@@ -145,9 +161,35 @@ for observation in request.results ?? [] {
 }
 SWIFT
 swiftc "${root}/ocr.swift" -o "${root}/ocr"
+# The preceding diagnostic captured a 1024x768 hosted desktop with the clock
+# at (945, 14). System Events exposed no clock AX element on that OS. Restrict
+# the coordinate fallback to that exact single-display geometry.
+cat > "${root}/click-clock.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let display = CGMainDisplayID()
+let bounds = CGDisplayBounds(display)
+guard CGDisplayIsActive(display) != 0, bounds.origin == .zero,
+      bounds.width == 1024, bounds.height == 768,
+      CGDisplayPixelsWide(display) == 1024, CGDisplayPixelsHigh(display) == 768 else {
+    print("Unexpected hosted desktop geometry; refuse coordinate click")
+    exit(2)
+}
+let point = CGPoint(x: 945, y: 14)
+guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+      let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) else { exit(3) }
+down.post(tap: .cghidEventTap)
+up.post(tap: .cghidEventTap)
+SWIFT
+swiftc "${root}/click-clock.swift" -o "${root}/click-clock"
 capture() {
   screencapture -x "${evidence}/$1.png"
-  "${root}/ocr" "${evidence}/$1.png" | tee "${evidence}/$1.ocr"
+  if ! "${root}/ocr" "${evidence}/$1.png" > "${evidence}/$1.ocr" 2> "${evidence}/$1.ocr-error"; then
+    echo "Vision OCR unavailable for $1; retaining original screenshot and independent AX evidence"
+    : > "${evidence}/$1.ocr"
+  fi
+  cat "${evidence}/$1.ocr"
+  osascript "${root}/widget.applescript" dump ignored > "${evidence}/$1.dump.ax" 2>&1 || true
 }
 ui() {
   stage="$1"; shift
@@ -157,6 +199,11 @@ ui() {
     sleep 2
   done
   cat "${evidence}/${stage}.ax"
+  if [[ "${success}" == false && "$1" == clock ]]; then
+    capture "${stage}-before-coordinate"
+    if "${root}/click-clock" > "${evidence}/${stage}.coordinate.log" 2>&1; then success=true; fi
+    cat "${evidence}/${stage}.coordinate.log"
+  fi
   sleep 2
   capture "${stage}"
   test "${success}" = true
@@ -223,7 +270,7 @@ sleep 4
 # The gallery may close Notification Center, so if its widget is not visible,
 # toggle the clock once and inspect again.
 capture installed
-if ! grep -Fq 'Watt?' "${evidence}/installed.ocr"; then
+if ! grep -Fq 'Watt?' "${evidence}/installed.ocr" && ! grep -Fq 'Watt?' "${evidence}/installed.dump.ax"; then
   ui reopened clock ignored
   capture installed
 fi
@@ -235,6 +282,23 @@ s=json.loads((root/'host-snapshot.json').read_text())
 assert s['version']==1 and 0 <= time.time()-978307200-s['timestamp'] < 1800, 'recorded host snapshot expired'
 ocr=[line.split(maxsplit=4) for line in (root/'installed.ocr').read_text().splitlines()]
 lines=[(float(x),float(y),float(w),float(h),text) for x,y,w,h,text in ocr]
+if not lines:
+    # Use rendered accessibility leaves with screen positions if the hosted VM
+    # cannot execute Vision. Ignore other roles and invalid/screenless geometry.
+    for record in (root/'installed.dump.ax').read_text().splitlines():
+        fields=record.split('AX|',1)[-1].split('|')
+        if len(fields)!=10 or fields[1] not in {'AXStaticText','AXHeading'}:
+            continue
+        _, role, xx, yy, ww, hh, n, d, v, _=fields
+        try:
+            x,y,w,h=map(float,(xx,yy,ww,hh))
+        except ValueError:
+            continue
+        if not (0<=x<1024 and 0<=y<768 and w>0 and h>0):
+            continue
+        for text in dict.fromkeys((n,d,v)):
+            if text:
+                lines.append((x/1024,(768-y-h)/768,w/1024,h/768,text.strip()))
 # Same small card only: nearby line must match the original actual snapshot.
 # A broad label match elsewhere on the screen is insufficient.
 normalize=lambda x: re.sub(r'\s+', '', x).replace('−','-').replace('–','-')
