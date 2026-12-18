@@ -55,7 +55,9 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Optional alerts when your charger can't keep up, the battery's full, or it's running low
 - Light and dark mode, launch at login, adjustable refresh rate
 - Settings, General, Theme: Default is the current Mac look. Platinum is a classic Mac look that follows light and dark mode, with a Blue or Graphite accent
-- Charts in Settings for the last 6 hours and the last 7 days. History stays on this Mac.
+- Power history for the last 6 hours and 7 days, plus battery health and cycle trends for up to a year
+- Small desktop and Notification Centre widgets for the latest power and battery reading
+- Optional relative app energy impact in the panel, using the helper while the panel is open
 
 <p align="center">
   <picture>
@@ -78,13 +80,13 @@ Yes. Shortcuts can read the current sample, open the panel or Settings, and chan
 
 ### Why does it ask for a helper?
 
-Watt uses the optional helper for component power estimates and to change Low Power Mode. Setup asks for your password once and macOS may ask you to allow the helper in Login Items. You can skip setup or remove the helper in Settings.
+Watt uses the optional helper for component power estimates, relative app energy impact and to change Low Power Mode. Setup asks for your password once and macOS may ask you to allow the helper in Login Items. You can skip setup or remove the helper in Settings.
 
 The panel shows when Low Power Mode is active, even without the helper. The menu toggle sets both the battery and power adapter profiles. Turning it off sets both to Automatic.
 
 ### Does it send my readings anywhere?
 
-No. Everything stays on your Mac, including power history, and there's no analytics. History is kept for 7 days, then the oldest samples are dropped. The only network request is the update check, which you can turn off in Settings.
+No. Readings, app impact and widget snapshots stay on your Mac, and there's no analytics. Power history is kept for 7 days and daily battery health samples for up to a year. The only network request is the update check, which you can turn off in Settings.
 
 ## Support
 

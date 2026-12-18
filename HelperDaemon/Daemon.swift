@@ -14,7 +14,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     private let lock = NSLock()
     private var pending = 0
     private var closed = false
-    private var writes: [UUID: Task<Void, Never>] = [:]
+    private var cancellableWork: [UUID: Task<Void, Never>] = [:]
 
     init(coordinator: HelperSamplerCoordinator, mutation: LowPowerModeMutation, instance: UUID,
          administration: HelperAdministrationEngine? = nil) {
@@ -34,13 +34,13 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
                 defer {
                     lock.withLock {
                         pending -= 1
-                        writes.removeValue(forKey: workID)
+                        cancellableWork.removeValue(forKey: workID)
                     }
                 }
                 let response = await response(for: request)
                 reply((try? HelperWire.encode(response)) ?? Data())
             }
-            if request.command == .setLowPowerMode { writes[workID] = task }
+            if request.command == .setLowPowerMode || request.command == .appEnergySample { cancellableWork[workID] = task }
             return true
         }
         if !admitted { reply(Data()) }
@@ -49,7 +49,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
     func invalidate() {
         lock.withLock {
             closed = true
-            for write in writes.values { write.cancel() }
+            for work in cancellableWork.values { work.cancel() }
         }
     }
 
@@ -68,9 +68,9 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             } else {
                 status = .unavailable
             }
-        case .sample, .diagnosticCapture:
+        case .sample, .diagnosticCapture, .appEnergySample:
             // Raw plist only. PowerMetricsComponentDecoder owns schema, units, and range.
-            capture = await coordinator.capture()
+            capture = await coordinator.capture(mode: request.command == .appEnergySample ? .appEnergy : .components)
             status = capture == nil ? .busy : .sourceUnvalidated
         case .prepareAdministration, .removeHelper, .updateHelper:
             if let administration {

@@ -70,9 +70,30 @@ final class HelperProtocolTests: XCTestCase {
         XCTAssertEqual(try HelperWire.decodeReply(data, for: request), reply)
     }
 
+    func testAppEnergyHasIndependentBoundedCaptureAndReplyBudget() throws {
+        let energy = HelperRequest(command: .appEnergySample, generation: UUID())
+        let components = HelperRequest(command: .sample, generation: UUID())
+        let capture = HelperCapture(startedAt: Date(), duration: 5.2,
+                                    stdout: Data(repeating: 0x20, count: HelperLimits.appEnergyCaptureBytes),
+                                    stderr: .init(), exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let reply = HelperReply(request: energy, build: "test", daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
+        let encoded = try HelperWire.encode(reply)
+        XCTAssertGreaterThan(encoded.count, HelperLimits.diagnosticReplyBytes)
+        XCTAssertLessThan(encoded.count, HelperLimits.appEnergyReplyBytes)
+        XCTAssertEqual(try HelperWire.decodeReply(encoded, for: energy), reply)
+        XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: components, build: "test", daemonInstance: UUID(),
+                                                               status: .sourceUnvalidated, capture: capture)))
+        let oversized = HelperCapture(startedAt: capture.startedAt, duration: capture.duration,
+                                      stdout: capture.stdout, stderr: Data([1]), exitStatus: 0,
+                                      status: .completed, terminationConfirmed: true)
+        XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: energy, build: "test", daemonInstance: UUID(),
+                                                               status: .sourceUnvalidated, capture: oversized)))
+    }
+
     func testFixedCommandMatchesLocalHelp() {
         XCTAssertEqual(FixedPowerSampler.executable, "/usr/bin/powermetrics")
         XCTAssertEqual(FixedPowerSampler.arguments, ["-f", "plist", "-n", "1", "-i", "1000", "-s", "cpu_power,gpu_power"])
+        XCTAssertEqual(FixedPowerSampler.appEnergyArguments, ["-f", "plist", "-a", "0", "-i", "5000", "-n", "1", "-s", "tasks", "--show-process-energy", "--show-process-coalition", "--show-responsible-pid"])
     }
 }
 
@@ -86,7 +107,75 @@ private actor CountingCaptureRunner: HelperCaptureRunning {
     }
 }
 
+private actor CancellationCaptureRunner: HelperCaptureRunning {
+    private(set) var starts = 0
+    private(set) var cancellations = 0
+
+    func capture() async -> HelperCapture {
+        starts += 1
+        do {
+            try await Task.sleep(for: .seconds(30))
+            return .init(startedAt: Date(), duration: 30, stdout: .init(), stderr: .init(),
+                         exitStatus: 0, status: .completed, terminationConfirmed: true)
+        } catch {
+            cancellations += 1
+            return .init(startedAt: Date(), duration: 0, stdout: .init(), stderr: .init(),
+                         exitStatus: nil, status: .cancelled, terminationConfirmed: true)
+        }
+    }
+}
+
 final class HelperSamplerTests: XCTestCase, @unchecked Sendable {
+    #if DEBUG
+    func testLastEnergyWaiterCancelsSharedAcquisitionAndRetainsMinimumGap() async throws {
+        let clock = HelperTestClock()
+        let runner = CancellationCaptureRunner()
+        let coordinator = HelperSamplerCoordinator(runner: CountingCaptureRunner(), energyRunner: runner, now: { clock.now() })
+        let first = Task { await coordinator.capture(mode: .appEnergy) }
+        let second = Task { await coordinator.capture(mode: .appEnergy) }
+        defer { first.cancel(); second.cancel() }
+        for _ in 0..<200 where await coordinator.activeEnergyWaiterCount != 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let admitted = await coordinator.activeEnergyWaiterCount
+        XCTAssertEqual(admitted, 2)
+        first.cancel()
+        for _ in 0..<200 where await coordinator.activeEnergyWaiterCount == 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let remaining = await coordinator.activeEnergyWaiterCount
+        let earlyCancellation = await runner.cancellations
+        XCTAssertEqual(remaining, 1)
+        XCTAssertEqual(earlyCancellation, 0)
+        second.cancel()
+        let firstResult = await first.value, secondResult = await second.value
+        XCTAssertNil(firstResult)
+        XCTAssertNil(secondResult)
+        let starts = await runner.starts, cancellations = await runner.cancellations
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(cancellations, 1)
+        let skipped = await coordinator.capture()
+        XCTAssertNil(skipped)
+        clock.advance(3)
+        let next = await coordinator.capture()
+        XCTAssertNotNil(next)
+    }
+    #endif
+
+    func testCancelledEnergyBeforeAdmissionDoesNotStartRunner() async {
+        let runner = CountingCaptureRunner()
+        let coordinator = HelperSamplerCoordinator(energyRunner: runner)
+        let request = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return await coordinator.capture(mode: .appEnergy)
+        }
+        request.cancel()
+        let result = await request.value
+        let starts = await runner.count
+        XCTAssertNil(result)
+        XCTAssertEqual(starts, 0)
+    }
+
     func testConcurrentClientsShareAcquisitionAndNoQueuedSample() async {
         let runner = CountingCaptureRunner()
         let coordinator = HelperSamplerCoordinator(runner: runner, now: { 100 })
@@ -101,6 +190,26 @@ final class HelperSamplerTests: XCTestCase, @unchecked Sendable {
         await coordinator.stop()
         let stopped = await coordinator.capture()
         XCTAssertNil(stopped)
+    }
+
+    func testDifferentModesDoNotShareOrBypassBudget() async {
+        let clock = HelperTestClock()
+        let componentRunner = CountingCaptureRunner(), appRunner = CountingCaptureRunner()
+        let coordinator = HelperSamplerCoordinator(runner: componentRunner, energyRunner: appRunner, now: { clock.now() })
+        let first = Task { await coordinator.capture() }
+        while await componentRunner.count == 0 { await Task.yield() }
+        let concurrent = await coordinator.capture(mode: .appEnergy)
+        XCTAssertNil(concurrent)
+        _ = await first.value
+        let tooSoon = await coordinator.capture(mode: .appEnergy)
+        XCTAssertNil(tooSoon)
+        clock.advance(3)
+        let energy = await coordinator.capture(mode: .appEnergy)
+        XCTAssertNotNil(energy)
+        let count = await appRunner.count
+        XCTAssertEqual(count, 1)
+        let blocked = await coordinator.capture()
+        XCTAssertNil(blocked)
     }
 
     func testRealFixedChildIsBoundedAndReaped() async {

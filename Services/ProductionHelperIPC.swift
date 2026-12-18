@@ -64,6 +64,14 @@ final class ProductionHelperIPC: HelperIPCTransport {
         self.init(connectionFactory: { NSXPCConnection(listenerEndpoint: endpoint) })
     }
 
+    /// The optional energy panel owns this separate authenticated session. Closing
+    /// it cannot invalidate the component, administration, update or power-mode session.
+    func isolatedConnection() -> ProductionHelperIPC? {
+        if let trust { return ProductionHelperIPC(trust: trust) }
+        if let connectionFactory { return ProductionHelperIPC(connectionFactory: connectionFactory) }
+        return nil
+    }
+
     func openConnection() throws {
         if connection != nil { return }
         let opened: NSXPCConnection
@@ -163,6 +171,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
         deadlines[request.id] = Task { @MainActor [weak self] in
             let timeout: Duration
             switch request.command {
+            case .appEnergySample: timeout = .seconds(10)
             case .diagnosticCapture, .sample, .setLowPowerMode, .prepareUpdate: timeout = .seconds(5)
             case .removeHelper, .updateHelper: timeout = .seconds(HelperAdministrationRight.installerReplySeconds)
             case .ping, .lowPowerModeCapability, .prepareAdministration: timeout = .seconds(3)
@@ -189,16 +198,31 @@ final class ProductionHelperIPC: HelperIPCTransport {
     }
 
     private nonisolated func noteReply(_ response: Data, for request: HelperRequest) {
-        Task { @MainActor in self.accept(response, for: request) }
+        if request.command == .appEnergySample {
+            // Large task replies are decoded on the dedicated XPC callback queue
+            // before hopping to the UI actor. A canceled request is ignored below.
+            let decoded = Result { try HelperWire.decodeReply(response, for: request) }
+            Task { @MainActor in self.acceptDecoded(decoded, for: request) }
+        } else {
+            Task { @MainActor in self.accept(response, for: request) }
+        }
     }
 
     private func accept(_ response: Data, for request: HelperRequest) {
         guard pending[request.id] != nil else { return }
-        do {
+        let decoded = Result {
             if request.command == .lowPowerModeCapability, daemonInstance != nil, response.isEmpty {
                 throw Failure.unsupportedFeature
             }
-            let reply = try HelperWire.decodeReply(response, for: request)
+            return try HelperWire.decodeReply(response, for: request)
+        }
+        acceptDecoded(decoded, for: request)
+    }
+
+    private func acceptDecoded(_ decoded: Result<HelperReply, Error>, for request: HelperRequest) {
+        guard pending[request.id] != nil else { return }
+        do {
+            let reply = try decoded.get()
             if let instance = daemonInstance, instance != reply.daemonInstance { throw Failure.invalidReply }
             if request.command == .ping, reply.status == .ready { setResponding(true) }
             finish(request.id, result: .success(reply))

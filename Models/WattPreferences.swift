@@ -129,6 +129,7 @@ private struct StoredPreferences: Codable {
     var updateInterval = "Every 2 seconds"
     var smoothReadings = true
     var componentReadings = true
+    var appEnergyImpactEnabled: Bool? = nil
     var chargerNotification = true
     var fullyChargedNotification = false
     // Optional so a preferences file written before these thresholds still decodes.
@@ -163,6 +164,7 @@ final class PreferencesStore: ObservableObject {
     @Published var updateInterval = "Every 2 seconds" { didSet { save() } }
     @Published var smoothReadings = true { didSet { save() } }
     @Published var componentReadings = true { didSet { save() } }
+    @Published var appEnergyImpactEnabled = false { didSet { save() } }
     @Published var chargerNotification = true { didSet { save() } }
     @Published var fullyChargedNotification = false { didSet { save() } }
     @Published var lowBatteryNotification = false { didSet { save() } }
@@ -285,6 +287,7 @@ final class PreferencesStore: ObservableObject {
             platinumAccent = p.platinumAccent ?? .blue
             WattThemeCenter.apply(theme: theme, accent: platinumAccent)
             smoothReadings = p.smoothReadings; componentReadings = p.componentReadings
+            appEnergyImpactEnabled = p.appEnergyImpactEnabled ?? false
             chargerNotification = p.chargerNotification; fullyChargedNotification = p.fullyChargedNotification
             lowBatteryNotification = p.lowBatteryNotification ?? false
             lowBatteryPercentage = Self.accepted(p.lowBatteryPercentage, fallback: Self.defaultLowBatteryPercentage, isValid: Self.isValidLowBatteryPercentage)
@@ -318,7 +321,7 @@ final class PreferencesStore: ObservableObject {
 
     private var snapshot: StoredPreferences {
         StoredPreferences(precision: precision, displayMode: displayMode, showSymbol: showSymbol, updateInterval: updateInterval,
-                                  smoothReadings: smoothReadings, componentReadings: componentReadings,
+                                  smoothReadings: smoothReadings, componentReadings: componentReadings, appEnergyImpactEnabled: appEnergyImpactEnabled,
                                   chargerNotification: chargerNotification, fullyChargedNotification: fullyChargedNotification,
                                   lowBatteryNotification: lowBatteryNotification, lowBatteryPercentage: lowBatteryPercentage,
                                   insufficientChargerMinutes: insufficientChargerMinutes, fullyChargedPercentage: fullyChargedPercentage,

@@ -359,6 +359,7 @@ struct StatusPanelView: View {
     var componentReadingsEnabled = true
     var helperResponding = false
     var includesComponents = true
+    var appEnergyImpact: AppEnergyImpact? = nil
     var setupIncomplete = false
     var setupSaveFailed = false
     var insufficientChargerMinimumDuration: TimeInterval = PowerReading.defaultInsufficientChargerDuration
@@ -426,7 +427,7 @@ struct StatusPanelView: View {
     var body: some View {
         if theme == .platinum {
             PlatinumStatusPanel(model: model, reading: reading, accessibilityPrefix: accessibilityPrefix,
-                                lowPowerMode: lowPowerPresentation,
+                                lowPowerMode: lowPowerPresentation, appEnergyImpact: appEnergyImpact,
                                 onContinueSetup: onContinueSetup, onRetry: onRetry, isRetrying: isRetrying,
                                 onInstallHelper: onInstallHelper, onSettings: onSettings, onQuit: onQuit)
         } else {
@@ -437,9 +438,9 @@ struct StatusPanelView: View {
     private var standardBody: some View {
         column
             .wattAnimate(.settle, value: model.structure, enabled: motionEnabled)
-            .frame(width: WattSpacing.panelWidth, height: model.panelHeight.map {
+            .frame(width: WattSpacing.panelWidth, height: appEnergyImpact == nil ? model.panelHeight.map {
                 $0 + (modeOn ? 18 : 0) + (recovery == nil ? 0 : 83)
-            })
+            } : nil)
             .wattObserveSurface($surfaceVisible)
             // The MenuBarExtra window supplies its own native material and rounded chrome.
             .accessibilityElement(children: .contain)
@@ -630,9 +631,13 @@ struct StatusPanelView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .scrollDisabled(model.usesIntrinsicPowerTableHeight)
-            .fixedSize(horizontal: false, vertical: model.usesIntrinsicPowerTableHeight)
+            .scrollDisabled(model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil)
+            .fixedSize(horizontal: false, vertical: model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil)
 
+            if let appEnergyImpact {
+                AppEnergyImpactView(impact: appEnergyImpact)
+                    .padding(.horizontal, WattSpacing.xl)
+            }
             HStack {
                 Button("Settings…", action: onSettings)
                     .keyboardShortcut(",", modifiers: .command)
@@ -717,4 +722,44 @@ enum HelperOffPresentation {
     static let subtitle = "Showing Delta until it’s back."
     static let action = "Fix…"
     static let symbol = "exclamationmark.triangle.fill"
+}
+
+
+struct AppEnergyImpactView: View {
+    let impact: AppEnergyImpact
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("App energy impact")
+                .font(WattTypography.bodyEmphasized)
+                .accessibilityAddTraits(.isHeader)
+            Text("Approximate, platform-weighted relative impact from powermetrics during the last sample.")
+                .font(WattTypography.subheadline)
+                .foregroundStyle(.secondary)
+            switch impact {
+            case .measuring: Text("Measuring…")
+            case .busy: Text("Waiting for the helper…")
+            case .helperUpdateRequired: Text("Update the helper to see app energy impact.")
+            case .helperUnavailable: Text("Install the optional helper in Settings to see app energy impact.")
+            case .unavailable: Text("App energy impact is unavailable.")
+            case .ranked(let rows, let coverage):
+                Text(coverage == .appCoalitions
+                     ? "Includes identifiable app coalitions."
+                     : "Main app processes only. Helper activity is excluded.")
+                    .font(WattTypography.subheadline)
+                    .foregroundStyle(.secondary)
+                ForEach(rows) { row in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(row.name).lineLimit(1)
+                        Spacer()
+                        Text(row.score.formatted(.number.precision(.significantDigits(3))))
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
+        .font(WattTypography.body)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.appEnergyImpact")
+    }
 }

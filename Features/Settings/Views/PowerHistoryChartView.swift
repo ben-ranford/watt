@@ -92,3 +92,63 @@ struct PowerHistoryChartView: View {
         }
     }
 }
+
+/// Shared by the Default form and Platinum Readings tab.
+struct BatteryHealthView: View {
+    let current: BatteryHealth?
+    let samples: [BatteryHealthPoint]
+    let failed: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let cycles = current?.cycleCount {
+                LabeledContent("Cycle count", value: cycles.formatted())
+                    .accessibilityIdentifier("settings.health.cycles")
+            }
+            if let design = current?.designCapacity {
+                LabeledContent("Design capacity", value: "\(design.formatted()) mAh")
+            }
+            if let full = current?.fullChargeCapacity {
+                LabeledContent("Full-charge capacity", value: "\(full.formatted()) mAh")
+                    .accessibilityIdentifier("settings.health.capacity")
+            }
+            if let full = current?.fullChargeCapacity, let design = current?.designCapacity {
+                LabeledContent("Capacity versus design", value: (Double(full) / Double(design)).formatted(.percent.precision(.fractionLength(0))))
+            }
+            if samples.contains(where: { $0.values.fullChargeCapacity != nil }) {
+                trend("Full-charge capacity (mAh)", value: \.fullChargeCapacity)
+            }
+            if samples.contains(where: { $0.values.cycleCount != nil }) {
+                trend("Cycle count", value: \.cycleCount)
+            }
+            if failed {
+                Text("Couldn’t read or save battery health history.")
+                    .foregroundStyle(.secondary)
+            }
+            Text("Battery health stays on this Mac. Watt? keeps one sample per day for up to one year.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("settings.health.privacy")
+        }
+    }
+
+    private func trend(_ title: String, value: KeyPath<BatteryHealth, Int?>) -> some View {
+        let points = samples.filter { $0.values[keyPath: value] != nil }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption)
+            Chart(points) { point in
+                if let number = point.values[keyPath: value] {
+                    PointMark(x: .value("Date", point.timestamp), y: .value(title, number))
+                }
+            }
+            .frame(height: 94)
+            .accessibilityLabel(title)
+            if let first = points.first, let last = points.last,
+               let start = first.values[keyPath: value], let end = last.values[keyPath: value] {
+                Text("\(first.timestamp.formatted(date: .abbreviated, time: .omitted)): \(start.formatted()) · \(last.timestamp.formatted(date: .abbreviated, time: .omitted)): \(end.formatted())")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}

@@ -6,6 +6,8 @@ struct MenuBarRootView: View {
     @EnvironmentObject private var powerStore: PowerReadingStore
     @EnvironmentObject private var preferences: PreferencesStore
     @State private var setupPresentationID: UUID?
+    @State private var energyImpact: AppEnergyImpact = .measuring
+    @State private var energyPanelActive = false
 
     private var chargerDescription: String? {
         #if DEBUG
@@ -41,6 +43,7 @@ struct MenuBarRootView: View {
                         componentReadingsEnabled: preferences.componentReadings,
                         helperResponding: router.settingsHelperSetup.helperResponding,
                         includesComponents: includesComponents,
+                        appEnergyImpact: preferences.appEnergyImpactEnabled && !SetupPromptPresentation.canPresent(expectedSetup) ? energyImpact : nil,
                         setupIncomplete: SetupPromptPresentation.canPresent(expectedSetup),
                         setupSaveFailed: preferences.persistenceFailure != nil,
                         insufficientChargerMinimumDuration: preferences.insufficientChargerDuration,
@@ -77,11 +80,26 @@ struct MenuBarRootView: View {
         }
         .onAppear {
             setupPresentationID = router.beginPanelSetupPresentation()
+            energyPanelActive = true
             Task { await router.settingsHelperSetup.probeForMenuBar(preferences: preferences) }
         }
         .onDisappear {
+            energyPanelActive = false
+            energyImpact = .measuring
             router.endPanelSetupPresentation(setupPresentationID)
             setupPresentationID = nil
+        }
+        .task(id: preferences.appEnergyImpactEnabled && energyPanelActive && !SetupPromptPresentation.canPresent(expectedSetup)) {
+            guard preferences.appEnergyImpactEnabled, energyPanelActive, !SetupPromptPresentation.canPresent(expectedSetup) else { return }
+            while !Task.isCancelled && router.statusPanelPresented && preferences.appEnergyImpactEnabled {
+                energyImpact = .measuring
+                let result = await powerStore.sampleAppEnergy()
+                guard !Task.isCancelled, router.statusPanelPresented, preferences.appEnergyImpactEnabled else { return }
+                energyImpact = result
+                if result == .helperUpdateRequired || result == .helperUnavailable { return }
+                // Refresh only while the panel remains visible; a busy helper does not queue work.
+                try? await Task.sleep(for: .seconds(result == .busy ? 2 : 12))
+            }
         }
     }
 

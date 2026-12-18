@@ -499,6 +499,9 @@ struct WattApp: App {
                 clock: SystemWattClock(),
                 observesTermination: true))
         }
+        if let healthURL = try? BatteryHealthHistory.productionURL() {
+            appPowerStore.attachBatteryHealthHistory(BatteryHealthHistory(fileURL: healthURL, now: Date()))
+        }
         productionHelper?.transport.onInvalidated = { [weak appPowerStore, weak service = productionHelper?.service] in
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
@@ -525,6 +528,9 @@ struct WattApp: App {
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
+        if !Self.isHarnessLaunch, !protectedFolder, let widgetURL = WidgetPowerSnapshot.productionURL() {
+            appPowerStore.attachWidget(WidgetPowerPublisher(url: widgetURL, preferences: appPreferences))
+        }
         appPowerStore.setSmoothReadings { appPreferences.smoothReadings }
         WattIntentSession.install(router: appRouter, readings: appPowerStore, preferences: appPreferences)
         // The delegate adaptor is applied after this function returns, once the

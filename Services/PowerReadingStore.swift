@@ -181,7 +181,7 @@ struct ReadingSmoother {
             chargerThreshold: reading.chargerThreshold, componentEstimate: reading.componentEstimate,
             adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName,
             adapterSerial: reading.adapterSerial, chargerConnector: reading.chargerConnector,
-            adapterSerialRatedWatts: reading.adapterSerialRatedWatts, systemDrawOrigin: reading.systemDrawOrigin)
+            adapterSerialRatedWatts: reading.adapterSerialRatedWatts, systemDrawOrigin: reading.systemDrawOrigin, batteryHealth: reading.batteryHealth)
     }
 
     /// A nil latest value stays nil. Unsigned channels drop negatives. Signed
@@ -247,6 +247,8 @@ final class PowerReadingStore: ObservableObject {
         if componentTelemetry != nil { return systemStatusReading.presenting(freshComponentEstimate) }
         return systemStatusReading
     }
+    var currentBatteryHealth: BatteryHealth? { systemStatusReading.batteryHealth }
+
     private var systemStatusReading: PowerReading {
         guard failure == nil, freshness(maximumAge: Self.statusMaximumAge) == .fresh else { return .unavailable }
         if currentReading.mode == .perComponent,
@@ -272,6 +274,7 @@ final class PowerReadingStore: ObservableObject {
     /// Set when a follow-up reply was not a newer pair. The original capture can
     /// be older than the display window; the rows stay until that follow-up itself ages out.
     private var componentRowsHeld = false
+    private var componentFreshnessRequiredAfterAppEnergy = false
     /// While the helper is answering, a quiet sampler must not turn rows into the On placeholder.
     private var componentRowsStayWhileHelperAnswers = false
     var freshComponentEstimate: ComponentEstimatePair? {
@@ -279,7 +282,7 @@ final class PowerReadingStore: ObservableObject {
               let received = componentReceivedUptime,
               clock.uptime >= received,
               clock.now >= pair.startedAt else { return nil }
-        if componentRowsHeld || componentRowsStayWhileHelperAnswers { return pair }
+        if !componentFreshnessRequiredAfterAppEnergy && (componentRowsHeld || componentRowsStayWhileHelperAnswers) { return pair }
         guard componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
               clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
         return pair
@@ -304,6 +307,7 @@ final class PowerReadingStore: ObservableObject {
     /// Nil unless production or a test attaches one. Recording is in memory on
     /// this call. The recorder's file write is a separate task.
     private(set) var history: PowerHistoryRecorder?
+    private(set) var batteryHealthHistory: BatteryHealthHistory?
     var observesSystemWake: Bool { clock is SystemWattClock && telemetry != nil }
     private var refreshRequest: UUID?
     /// Nil keeps the historical behaviour: component estimates sample whenever
@@ -432,12 +436,22 @@ final class PowerReadingStore: ObservableObject {
     }
 
     /// One recorder. History failures stay on the recorder, not on `failure`.
+    private var widgetPublisher: WidgetPowerPublisher?
+
+    func attachWidget(_ publisher: WidgetPowerPublisher) {
+        widgetPublisher = publisher
+    }
+
     func attachHistory(_ recorder: PowerHistoryRecorder) {
         guard history == nil else { return }
         history = recorder
         recorder.onSamplesChanged = { [weak self] in
             self?.objectWillChange.send()
         }
+    }
+
+    func attachBatteryHealthHistory(_ recorder: BatteryHealthHistory) {
+        batteryHealthHistory = recorder
     }
 
     /// Re-reads the policy. Call it when the panel or the menu-bar display mode
@@ -452,6 +466,29 @@ final class PowerReadingStore: ObservableObject {
     }
 
     /// A helper installed after launch starts component sampling without replacing the system sampler.
+    private var appEnergyRequest: UUID?
+
+    func sampleAppEnergy() async -> AppEnergyImpact {
+        guard let service = componentTelemetry as? any AppEnergyTelemetryService else { return .helperUnavailable }
+        guard !Task.isCancelled, appEnergyRequest == nil else { return .busy }
+        let request = UUID()
+        appEnergyRequest = request
+        componentFreshnessRequiredAfterAppEnergy = true
+        objectWillChange.send()
+        defer { if appEnergyRequest == request { appEnergyRequest = nil } }
+        // Allow the existing component sample and minimum start interval to finish.
+        // Do not let periodic component refreshes consume every available slot.
+        for attempt in 0..<5 {
+            guard !Task.isCancelled else { return .unavailable }
+            let outcome = await service.sampleAppEnergy()
+            guard !Task.isCancelled else { return .unavailable }
+            if outcome != .busy || attempt == 4 { return outcome }
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return .unavailable }
+        }
+        return .busy
+    }
+
     func attachComponentTelemetry(_ service: any ComponentTelemetryService) {
         guard componentTelemetry == nil else { return }
         componentTelemetry = service
@@ -539,7 +576,7 @@ final class PowerReadingStore: ObservableObject {
     }
 
     func refreshComponents() async {
-        guard !Task.isCancelled, let componentTelemetry, componentRequest == nil else { return }
+        guard !Task.isCancelled, let componentTelemetry, componentRequest == nil, appEnergyRequest == nil else { return }
         let started = clock.uptime
         guard lastComponentStart.map({ started - $0 >= Self.retryInterval }) ?? true else { return }
         lastComponentStart = started
@@ -576,6 +613,7 @@ final class PowerReadingStore: ObservableObject {
             lastAcquisition = (pair.acquisitionID, pair.startedAt)
             componentInitialAge = max(age, elapsed)
             componentReceivedUptime = clock.uptime
+            if appEnergyRequest == nil { componentFreshnessRequiredAfterAppEnergy = false }
             componentEstimate = pair
             componentFailure = nil
             componentRowsHeld = false
@@ -639,8 +677,11 @@ final class PowerReadingStore: ObservableObject {
         guard reading.timestamp >= currentReading.timestamp else { return false }
         currentReading = reading; failure = nil
         scheduleOnBatteryExpiry()
-        // In memory only. A batched file write must not delay the next sample.
+        // Power history batches file writes off the sampling actor. Battery
+        // health commits a small bounded file only on daily changes or retry.
         history?.record(reading: reading, estimate: freshComponentEstimate, at: clock.now)
+        batteryHealthHistory?.record(reading: reading, now: clock.now)
+        widgetPublisher?.record(reading, now: clock.now)
         return true
     }
     func freshness(maximumAge: TimeInterval) -> ReadingFreshness {
@@ -665,6 +706,11 @@ final class PowerReadingStore: ObservableObject {
 @MainActor
 protocol ComponentTelemetryService {
     func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair>
+}
+
+@MainActor
+protocol AppEnergyTelemetryService: ComponentTelemetryService {
+    func sampleAppEnergy() async -> AppEnergyImpact
 }
 
 // Adapters must return outcomes, not throw permission/network failures through view code.

@@ -207,6 +207,26 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         assertDoesNotScroll(desktopOn)
     }
 
+    func testAppEnergyRankingGrowsThePanelInBothThemes() {
+        let rows = [AppEnergyRow(id: "com.example.one", name: "One", score: 5),
+                    AppEnergyRow(id: "com.example.two", name: "Two", score: 2)]
+        for theme in WattTheme.allCases {
+            func fitted(_ impact: AppEnergyImpact?) -> CGSize {
+                let view = StatusPanelView(reading: .sampleCharging, chargerDescription: "96 W USB-C charger",
+                                           componentReadingsEnabled: false, appEnergyImpact: impact,
+                                           onSettings: {}, onQuit: {})
+                    .environment(\.wattTheme, theme)
+                let host = NSHostingController(rootView: view)
+                return host.sizeThatFits(in: CGSize(width: WattSpacing.panelWidth, height: 8_000))
+            }
+            let baseline = fitted(nil)
+            let measured = fitted(.ranked(rows, coverage: .appCoalitions))
+            XCTAssertEqual(measured.width, baseline.width, accuracy: 1)
+            XCTAssertGreaterThan(measured.height, baseline.height)
+            XCTAssertLessThan(measured.height - baseline.height, 400)
+        }
+    }
+
     func testMoreComponentRowsGrowTheDropdownInsteadOfScrolling() {
         let four = panelHost(reading: reading(count: 4))
         let eight = panelHost(reading: reading(count: 8))

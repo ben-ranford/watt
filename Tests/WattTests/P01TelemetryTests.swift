@@ -41,6 +41,33 @@ final class P01TelemetryTests: XCTestCase {
             batteryProperties: ["PowerTelemetryData": telemetry]))
     }
 
+    func testBatteryHealthNestedAndLegacyProperties() throws {
+        let nested = try parseSnapshot([battery()], properties: [
+            "CycleCount": 0, "MaxCapacity": 100,
+            "BatteryData": ["DesignCapacity": 6249, "AppleRawMaxCapacity": 6321, "NominalChargeCapacity": 6473]
+        ])
+        XCTAssertEqual(nested.batteryHealth, BatteryHealth(cycleCount: 0, designCapacity: 6249, fullChargeCapacity: 6321))
+        let legacy = try parseSnapshot([battery()], properties: [
+            "CycleCount": 17, "DesignCapacity": 6000, "FullChargeCapacity": 5820
+        ])
+        XCTAssertEqual(legacy.batteryHealth, BatteryHealth(cycleCount: 17, designCapacity: 6000, fullChargeCapacity: 5820))
+        XCTAssertEqual(legacy.replacingSystemDraw(8, origin: .smc).batteryHealth, legacy.batteryHealth)
+    }
+
+    func testBatteryHealthMissingInvalidAndNoBattery() throws {
+        XCTAssertNil(try parseSnapshot([battery()], properties: ["MaxCapacity": 100]).batteryHealth)
+        XCTAssertNil(try parseSnapshot([battery()], properties: [
+            "CycleCount": true, "DesignCapacity": 0, "AppleRawMaxCapacity": -1,
+            "NominalChargeCapacity": 2.5
+        ]).batteryHealth)
+        XCTAssertNil(try parseSnapshot([], properties: ["CycleCount": 5, "DesignCapacity": 6000]).batteryHealth)
+        let partial = try parseSnapshot([battery()], properties: [
+            "CycleCount": -1, "AppleRawMaxCapacity": "invalid",
+            "BatteryData": ["FullChargeCapacity": 5900]
+        ])
+        XCTAssertEqual(partial.batteryHealth, BatteryHealth(cycleCount: nil, designCapacity: nil, fullChargeCapacity: 5900))
+    }
+
     func testPresentChargingBatteryHasMetadataButNeverWatts() throws {
         let reading = try parse([battery(["Watts": 140, "Voltage": 12000, "Amperage": 2000])])
         XCTAssertEqual(reading.batteryState, .charging)

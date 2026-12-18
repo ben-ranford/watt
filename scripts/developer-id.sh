@@ -313,14 +313,18 @@ sign_app() {
   # parent's entitlements and can break a helper that has its own signature.
   while IFS= read -r item; do
     [[ -n "${item}" && "${item}" != "${app}" ]] || continue
-    sign_nested "${identity}" "${item}" "${entitlements}"
+    if [[ "${item}" == "${app}/Contents/PlugIns/WattPowerWidget.appex" ]]; then
+      sign_with_entitlements "${identity}" "${item}" "${root}/Resources/Entitlements/WattWidget.entitlements"
+    else
+      sign_nested "${identity}" "${item}" "${entitlements}"
+    fi
   done < <(find "${app}" -depth \( -name '*.app' -o -name '*.xpc' -o -name '*.appex' -o -name '*.framework' -o -name '*.plugin' -o -name '*.dylib' \) -print)
   for tool in WattHelper WattMaintenance WattHelperInstaller; do
     if [[ -f "${app}/Contents/MacOS/${tool}" ]]; then
       sign_with_entitlements "${identity}" "${app}/Contents/MacOS/${tool}" "${entitlements}"
     fi
   done
-  sign_with_entitlements "${identity}" "${app}" "${entitlements}"
+  sign_with_entitlements "${identity}" "${app}" "${root}/Resources/Entitlements/WattWidgetHost.entitlements"
   echo "Signed nested code inside-out with Developer ID Application."
 }
 
