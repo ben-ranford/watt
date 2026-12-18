@@ -369,9 +369,9 @@ struct SettingsRootView: View {
                 if !helperExcerpt && !menuBarExcerpt {
                     historySection
                     if powerStore.currentReading.batteryState != .noBattery,
-                       powerStore.currentReading.batteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
+                       powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
                         Section("Battery Health") {
-                            BatteryHealthView(current: powerStore.currentReading.batteryHealth,
+                            BatteryHealthView(current: powerStore.currentBatteryHealth,
                                               samples: powerStore.batteryHealthHistory?.samples ?? [],
                                               failed: powerStore.batteryHealthHistory?.failed ?? false)
                         }

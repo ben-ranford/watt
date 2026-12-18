@@ -247,6 +247,8 @@ final class PowerReadingStore: ObservableObject {
         if componentTelemetry != nil { return systemStatusReading.presenting(freshComponentEstimate) }
         return systemStatusReading
     }
+    var currentBatteryHealth: BatteryHealth? { systemStatusReading.batteryHealth }
+
     private var systemStatusReading: PowerReading {
         guard failure == nil, freshness(maximumAge: Self.statusMaximumAge) == .fresh else { return .unavailable }
         if currentReading.mode == .perComponent,
@@ -644,7 +646,8 @@ final class PowerReadingStore: ObservableObject {
         guard reading.timestamp >= currentReading.timestamp else { return false }
         currentReading = reading; failure = nil
         scheduleOnBatteryExpiry()
-        // In memory only. A batched file write must not delay the next sample.
+        // Power history batches file writes off the sampling actor. Battery
+        // health commits a small bounded file only on daily changes or retry.
         history?.record(reading: reading, estimate: freshComponentEstimate, at: clock.now)
         batteryHealthHistory?.record(reading: reading, now: clock.now)
         return true

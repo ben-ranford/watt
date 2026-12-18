@@ -150,9 +150,9 @@ struct SettingsPlatinumView: View {
                   : "Off: shows each reading without averaging.", isOn: $preferences.smoothReadings)
                 .accessibilityIdentifier("settings.smoothReadings")
             if powerStore.currentReading.batteryState != .noBattery,
-               powerStore.currentReading.batteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
+               powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
                 Text("Battery Health").font(.headline)
-                BatteryHealthView(current: powerStore.currentReading.batteryHealth,
+                BatteryHealthView(current: powerStore.currentBatteryHealth,
                                   samples: powerStore.batteryHealthHistory?.samples ?? [],
                                   failed: powerStore.batteryHealthHistory?.failed ?? false)
             }

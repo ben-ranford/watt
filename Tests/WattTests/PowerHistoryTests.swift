@@ -573,6 +573,46 @@ private final class HistoryPauseState: @unchecked Sendable {
 
 @MainActor
 final class BatteryHealthHistoryTests: XCTestCase {
+    func testCurrentHealthExpiresAndIsHiddenAfterRefreshFailure() async {
+        let clock = FakeWattClock()
+        let health = BatteryHealth(cycleCount: 12, designCapacity: 6000, fullChargeCapacity: 5900)
+        let reading = PowerReading(mode: .charging, watts: 10, timestamp: clock.now, batteryState: .charging,
+                                   capabilities: .init(battery: .available), source: .system, batteryHealth: health)
+        let telemetry = FakeTelemetryService(outcome: .failure(.disconnected))
+        let store = PowerReadingStore(currentReading: reading, clock: clock, telemetry: telemetry)
+        XCTAssertEqual(store.currentBatteryHealth, health)
+        await store.refresh()
+        XCTAssertEqual(store.currentReading.batteryHealth, health)
+        XCTAssertNil(store.currentBatteryHealth)
+
+        let agingStore = PowerReadingStore(currentReading: reading, clock: clock)
+        XCTAssertEqual(agingStore.currentBatteryHealth, health)
+        clock.advance(by: PowerReadingStore.statusMaximumAge + 1)
+        XCTAssertNil(agingStore.currentBatteryHealth)
+    }
+
+    func testFailedDailySaveRetriesWithoutAnotherDailyPoint() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data().write(to: directory)
+        let url = directory.appendingPathComponent("health.json")
+        let now = Date(timeIntervalSince1970: 40_000 * 86_400 + 3600)
+        let health = BatteryHealth(cycleCount: 12, designCapacity: 6000, fullChargeCapacity: 5900)
+        let reading = PowerReading(mode: .charging, watts: nil, timestamp: now, batteryState: .charging,
+                                   source: .system, batteryHealth: health)
+        let history = BatteryHealthHistory(fileURL: url, now: now)
+        history.record(reading: reading, now: now)
+        XCTAssertTrue(history.failed)
+        XCTAssertEqual(history.samples.count, 1)
+        try FileManager.default.removeItem(at: directory)
+        history.record(reading: reading, now: now.addingTimeInterval(299))
+        XCTAssertTrue(history.failed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        history.record(reading: reading, now: now.addingTimeInterval(300))
+        XCTAssertFalse(history.failed)
+        XCTAssertEqual(BatteryHealthHistory(fileURL: url, now: now.addingTimeInterval(300)).samples, history.samples)
+    }
+
     func testDailyRetentionAndRestart() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

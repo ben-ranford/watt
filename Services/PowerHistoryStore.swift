@@ -540,6 +540,8 @@ final class BatteryHealthHistory {
     private(set) var failed = false
     private var readable = true
     private var lastPruneDay: Double?
+    private var lastSaveAttempt: Date?
+    private static let saveRetryInterval: TimeInterval = 5 * 60
 
     static func productionURL() throws -> URL {
         try PowerHistoryFileStore.productionURL().deletingLastPathComponent()
@@ -556,7 +558,7 @@ final class BatteryHealthHistory {
             }
             let decoded = try JSONDecoder().decode([BatteryHealthPoint].self, from: Data(contentsOf: fileURL))
             samples = Self.retained(decoded, now: now)
-            if samples != decoded { save() }
+            if samples != decoded { save(now: now) }
         } catch {
             readable = false
             failed = true
@@ -566,22 +568,26 @@ final class BatteryHealthHistory {
     func record(reading: PowerReading, now: Date) {
         guard now.timeIntervalSince1970.isFinite else { return }
         let day = Self.day(now)
+        var changed = false
         if day != lastPruneDay {
             lastPruneDay = day
             let retained = Self.retained(samples, now: now)
-            if retained != samples {
-                samples = retained
-                if readable { save() }
-            }
+            changed = retained != samples
+            samples = retained
         }
-        guard reading.source == .system, reading.freshness == .fresh,
-              reading.batteryState != .noBattery, let values = reading.batteryHealth,
-              values.isValid, reading.timestamp <= now,
-              now.timeIntervalSince(reading.timestamp) <= Self.maximumAge,
-              reading.timestamp.timeIntervalSince1970.isFinite else { return }
-        if let last = samples.last, Self.day(last.timestamp) >= Self.day(reading.timestamp) { return }
-        samples = Self.retained(samples + [BatteryHealthPoint(timestamp: reading.timestamp, values: values)], now: now)
-        if readable { save() }
+        if reading.source == .system, reading.freshness == .fresh,
+           reading.batteryState != .noBattery, let values = reading.batteryHealth,
+           values.isValid, reading.timestamp <= now,
+           now.timeIntervalSince(reading.timestamp) <= Self.maximumAge,
+           reading.timestamp.timeIntervalSince1970.isFinite,
+           samples.last.map({ Self.day($0.timestamp) < Self.day(reading.timestamp) }) ?? true {
+            samples = Self.retained(samples + [BatteryHealthPoint(timestamp: reading.timestamp, values: values)], now: now)
+            changed = true
+        }
+        let retryDue = failed && (lastSaveAttempt.map {
+            now < $0 || now.timeIntervalSince($0) >= Self.saveRetryInterval
+        } ?? true)
+        if readable && (changed || retryDue) { save(now: now) }
     }
 
     static func retained(_ points: [BatteryHealthPoint], now: Date) -> [BatteryHealthPoint] {
@@ -598,9 +604,12 @@ final class BatteryHealthHistory {
         (date.timeIntervalSince1970 / 86_400).rounded(.down)
     }
 
-    // At most once a day. The small bounded file is committed atomically so
-    // a fresh observation survives even if the app quits immediately.
-    private func save() {
+    // Commit the small bounded file atomically on a daily change, including
+    // a coincident retention prune. Retry failures at most every five minutes
+    // on normal samples, without adding a timer. Keep this synchronous so an
+    // accepted observation survives even if the app quits immediately.
+    private func save(now: Date) {
+        lastSaveAttempt = now
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
