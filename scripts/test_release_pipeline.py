@@ -566,16 +566,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(cask['permissions'], {'contents': 'read'})
         self.assertEqual(cask['needs'], ['release-please', 'build'])
         self.assertEqual(cask['if'], "needs.build.result == 'success'")
-        gate = next(step for step in cask['steps'] if step.get('name') == 'Decide whether the cask can move')
-        self.assertEqual(gate['id'], 'cask-gate')
-        self.assertEqual(gate['run'], 'bash scripts/cask-rollout-gate.sh')
-        self.assertNotIn('${{', gate['run'])
         update = next(step for step in cask['steps'] if step.get('name') == 'Update the Homebrew tap')
-        self.assertEqual(update['if'], "steps.cask-gate.outputs.bump == 'true'")
-        self.assertLess(
-            [step.get('name') for step in cask['steps']].index('Decide whether the cask can move'),
-            [step.get('name') for step in cask['steps']].index('Update the Homebrew tap'),
-        )
+        self.assertNotIn('if', update)
+        self.assertEqual(update['run'], 'bash scripts/update-homebrew-cask.sh')
+        self.assertEqual(update['env']['RELEASE_TAG'], '${{ needs.release-please.outputs.tag_name }}')
+        self.assertEqual(update['env']['SOURCE_REPO'], 'ben-ranford/homebrew-tap')
+        self.assertNotIn('rollout', json.dumps(cask))
         self.assertEqual(update['env']['HOMEBREW_TAP_DEPLOY_KEY'], '${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}')
         self.assertNotIn('HOMEBREW_TAP_TOKEN', update['env'])
         self.assertNotIn('${{', update['run'])
@@ -705,7 +701,6 @@ class WorkflowTests(unittest.TestCase):
             'verify-pages-artifact.sh',
             'preserve-pages-updates.sh',
             'check-pages-artifact.sh',
-            'cask-rollout-gate.sh',
             'retry_on_timeout.sh',
             'developer-id.sh',
         ):
@@ -925,7 +920,7 @@ class HomebrewCaskTests(unittest.TestCase):
             self.assertNotIn('>= :', text)
             self.assertNotIn('postflight do', text)
 
-    def test_unset_deploy_key_skips_without_calling_git(self) -> None:
+    def test_unset_deploy_key_fails_the_cask_job(self) -> None:
         env = os.environ.copy()
         env.pop('HOMEBREW_TAP_DEPLOY_KEY', None)
         result = subprocess.run(
@@ -935,9 +930,8 @@ class HomebrewCaskTests(unittest.TestCase):
             text=True,
             capture_output=True,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('HOMEBREW_TAP_DEPLOY_KEY is unset', result.stdout)
-        self.assertIn('Skipping', result.stdout)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('HOMEBREW_TAP_DEPLOY_KEY is unset', result.stderr)
 
     def test_deploy_key_is_not_a_personal_access_token(self) -> None:
         script = (ROOT / 'scripts/update-homebrew-cask.sh').read_text()
@@ -2715,13 +2709,9 @@ class RolloutTests(unittest.TestCase):
         self.assertEqual(started['percent'], 1)
         self.assertEqual(started['basis'], now)
         self.assertFalse(started['critical'])
-        self.assertFalse(rollout_manifest.cask_ready({'rollout': started}, now))
         critical = rollout_manifest.initial_rollout({**spec, 'critical': True}, now)
         self.assertTrue(critical['critical'])
         self.assertEqual(critical['percent'], 100)
-        self.assertTrue(rollout_manifest.cask_ready({'rollout': critical}, now))
-        self.assertTrue(rollout_manifest.cask_ready({'identity': 'dev.watt.example'}, now))
-        self.assertFalse(rollout_manifest.cask_ready({'rollout': self.rollout(halted=True, paused=True, percent=0, critical=False)}, now))
 
     def test_actions_pause_advance_finish_and_halt(self) -> None:
         now = 1_700_000_000
@@ -2744,19 +2734,16 @@ class RolloutTests(unittest.TestCase):
         finished, changed = rollout_manifest.apply_action(advanced, 'finish', now + 86_400 * 4)
         self.assertTrue(changed)
         self.assertEqual(rollout_manifest.share(finished, now + 86_400 * 4), 100)
-        self.assertTrue(rollout_manifest.cask_ready({'rollout': finished}, now + 86_400 * 4))
         halted, changed = rollout_manifest.apply_action(started, 'halt', now)
         self.assertTrue(changed)
         self.assertTrue(halted['halted'])
         self.assertEqual(halted['percent'], 0)
-        self.assertFalse(rollout_manifest.cask_ready({'rollout': halted}, now))
         same, changed = rollout_manifest.apply_action(halted, 'halt', now + 10)
         self.assertFalse(changed)
         critical, changed = rollout_manifest.apply_action(halted, 'critical', now + 10)
         self.assertTrue(changed)
         self.assertTrue(critical['critical'])
         self.assertFalse(critical['halted'])
-        self.assertTrue(rollout_manifest.cask_ready({'rollout': critical}, now + 10))
 
     def test_signed_rollout_fails_verification_when_changed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -2812,7 +2799,8 @@ class RolloutTests(unittest.TestCase):
             )
             self.assertEqual(unchanged.returncode, 0, unchanged.stderr)
             self.assertIn('changed=false', unchanged.stdout)
-            self.assertIn('cask=false', unchanged.stdout)
+            self.assertIn('deploy=false', unchanged.stdout)
+            self.assertNotIn('cask=', unchanged.stdout)
             self.assertEqual(output.read_bytes(), release_lib.signed_update_document(payload, signature) + b'\n')
 
             advanced = run(
@@ -2823,6 +2811,7 @@ class RolloutTests(unittest.TestCase):
             self.assertEqual(advanced.returncode, 0, advanced.stderr)
             self.assertIn('changed=true', advanced.stdout)
             self.assertIn('deploy=true', advanced.stdout)
+            self.assertNotIn('cask=', advanced.stdout)
             republished = json.loads(base64.b64decode(json.loads(output.read_text())['payload']))
             self.assertEqual(republished['rollout']['percent'], 2)
             self.assertEqual(republished['sha256'], parsed['sha256'])
@@ -2850,7 +2839,7 @@ class RolloutWorkflowTests(unittest.TestCase):
         self.assertEqual(publish['permissions'], {'contents': 'read', 'actions': 'write', 'pages': 'write'})
         self.assertEqual(publish['environment']['name'], 'github-pages')
         self.assertNotIn('url', publish['environment'])
-        self.assertEqual(publish['outputs']['deploy'], '${{ steps.rollout.outputs.deploy }}')
+        self.assertEqual(publish['outputs'], {'deploy': '${{ steps.rollout.outputs.deploy }}'})
         names = [step.get('name') for step in publish['steps']]
         self.assertLess(names.index('Preserve published updates'), names.index('Re-sign the rollout'))
         self.assertLess(names.index('Re-sign the rollout'), names.index('Stage the landing page'))
@@ -2878,14 +2867,9 @@ class RolloutWorkflowTests(unittest.TestCase):
             self.assertEqual(step.get('if'), "steps.rollout.outputs.deploy == 'true'")
         verify = next(step for step in publish['steps'] if step.get('name') == 'Check the Pages artifact')
         self.assertEqual(verify['env']['PAGES_REQUIRE_UPDATES'], 'true')
-        cask = workflow['jobs']['cask']
-        self.assertEqual(cask['if'], "needs.publish.outputs.cask == 'true'")
-        self.assertEqual(cask['needs'], 'publish')
-        update = next(step for step in cask['steps'] if step.get('name') == 'Update the Homebrew tap')
-        self.assertEqual(update['env']['SOURCE_REPO'], 'ben-ranford/homebrew-tap')
-        self.assertNotIn('${{', update['run'])
-        delete = next(step for step in cask['steps'] if step.get('name') == 'Delete the Homebrew deploy key')
-        self.assertEqual(delete['if'], 'always()')
+        self.assertNotIn('cask', workflow['jobs'])
+        self.assertNotIn('HOMEBREW_TAP_DEPLOY_KEY', json.dumps(workflow))
+        self.assertNotIn('update-homebrew-cask.sh', json.dumps(workflow))
 
         def walk(node: object) -> None:
             if isinstance(node, dict):

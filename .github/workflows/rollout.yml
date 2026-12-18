@@ -2,8 +2,7 @@ name: Rollout
 
 "on":
   schedule:
-    # Daily, off the hour. Clients already follow the signed schedule; this
-    # republishes the snapshot and moves the cask once the last step is due.
+    # Refresh the signed snapshot daily. Clients follow the schedule independently.
     - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
@@ -23,9 +22,7 @@ name: Rollout
         required: false
         type: string
 
-# Read-only except publish, which re-signs the manifest, deploy, which
-# replaces the Pages site, and the cask job, which pushes the tap only when
-# the signed rollout is complete.
+# Only the manifest and Pages jobs need write permissions.
 permissions:
   contents: read
 
@@ -44,8 +41,6 @@ jobs:
       actions: write
       pages: write
     outputs:
-      cask: ${{ steps.rollout.outputs.cask }}
-      tag: ${{ steps.rollout.outputs.tag }}
       deploy: ${{ steps.rollout.outputs.deploy }}
     steps:
       - name: Checkout
@@ -108,29 +103,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-
-  cask:
-    name: Update Homebrew cask
-    needs: publish
-    if: needs.publish.outputs.cask == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Update the Homebrew tap
-        env:
-          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
-          SOURCE_REPO: ben-ranford/homebrew-tap
-        run: bash scripts/update-homebrew-cask.sh
-      - name: Delete the Homebrew deploy key
-        if: always()
-        run: |
-          set -euo pipefail
-          rm -f "${RUNNER_TEMP}/homebrew-tap-deploy-key"

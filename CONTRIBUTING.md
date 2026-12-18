@@ -163,7 +163,7 @@ There is no analytics and no crash reporter. The helper does not open a network 
 
 ## Homebrew cask
 
-The cask downloads `Watt-X.Y.Z.zip` from GitHub Releases and installs `Watt.app`. It sets `auto_updates true`, so Homebrew leaves upgrades to Watt. `brew upgrade` does not replace the app unless you pass `--greedy`. The cask moves when a rollout is complete or the release is critical, not while a staged rollout is still in progress. New installs during a rollout get the last complete version, then follow the in-app schedule.
+The cask downloads `Watt-X.Y.Z.zip` from GitHub Releases and installs `Watt.app`. It sets `auto_updates true`, so Homebrew leaves upgrades to Watt. `brew upgrade` does not replace the app unless you pass `--greedy`. The release workflow updates the cask as soon as it publishes a release. New Homebrew installs and greedy upgrades receive that version while existing installs continue to follow the in-app update schedule.
 
 ## Site screenshots
 

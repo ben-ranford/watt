@@ -90,14 +90,13 @@ def main() -> None:
         if fresh != signature:
             raise release_lib.ReleaseError('published manifest was not signed by WATT_UPDATE_SIGNING_KEY')
     rollout = parsed.get('rollout')
-    tag = 'v' + release_lib.marketing_from_build(int(parsed['build']))
-    if not isinstance(rollout, dict):
+    # Validate the release build even when a sync has no changes to sign.
+    release_lib.marketing_from_build(int(parsed['build']))
+    if rollout is None:
         if action != 'sync':
             raise release_lib.ReleaseError('published manifest has no rollout to change')
         _emit('changed', 'false')
         _emit('deploy', 'false')
-        _emit('cask', 'true' if rollout_manifest.cask_ready(parsed, now) else 'false')
-        _emit('tag', tag)
         return
     updated, changed = rollout_manifest.apply_action(rollout, action, now, _percent(args.percent))
     notes = parsed.get('notes')
@@ -114,19 +113,14 @@ def main() -> None:
     if not changed or new_payload == payload:
         _emit('changed', 'false')
         _emit('deploy', 'false')
-        _emit('cask', 'true' if rollout_manifest.cask_ready(parsed, now) else 'false')
-        _emit('tag', tag)
         return
     with tempfile.TemporaryDirectory(prefix='watt-rollout-sign-') as temporary:
         directory = Path(temporary)
         pem = signer._pem_from_env(directory)
         new_signature = signer.sign_payload(pem, new_payload, directory)
     args.manifest.write_bytes(release_lib.signed_update_document(new_payload, new_signature) + b'\n')
-    ready = rollout_manifest.cask_ready(json.loads(new_payload), now)
     _emit('changed', 'true')
     _emit('deploy', 'true')
-    _emit('cask', 'true' if ready else 'false')
-    _emit('tag', tag)
 
 
 if __name__ == '__main__':
