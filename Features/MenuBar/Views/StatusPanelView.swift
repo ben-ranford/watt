@@ -733,7 +733,7 @@ struct AppEnergyImpactView: View {
             Text("App energy impact")
                 .font(WattTypography.bodyEmphasized)
                 .accessibilityAddTraits(.isHeader)
-            Text("Relative impact during the last sample. Includes only identifiable running apps.")
+            Text("Approximate, platform-weighted relative impact from powermetrics during the last sample.")
                 .font(WattTypography.subheadline)
                 .foregroundStyle(.secondary)
             switch impact {
@@ -742,7 +742,12 @@ struct AppEnergyImpactView: View {
             case .helperUpdateRequired: Text("Update the helper to see app energy impact.")
             case .helperUnavailable: Text("Install the optional helper in Settings to see app energy impact.")
             case .unavailable: Text("App energy impact is unavailable.")
-            case .ranked(let rows):
+            case .ranked(let rows, let coverage):
+                Text(coverage == .appCoalitions
+                     ? "Includes identifiable app coalitions."
+                     : "Main app processes only. Helper activity is excluded.")
+                    .font(WattTypography.subheadline)
+                    .foregroundStyle(.secondary)
                 ForEach(rows) { row in
                     HStack(alignment: .firstTextBaseline) {
                         Text(row.name).lineLimit(1)

@@ -64,6 +64,14 @@ final class ProductionHelperIPC: HelperIPCTransport {
         self.init(connectionFactory: { NSXPCConnection(listenerEndpoint: endpoint) })
     }
 
+    /// The optional energy panel owns this separate authenticated session. Closing
+    /// it cannot invalidate the component, administration, update or power-mode session.
+    func isolatedConnection() -> ProductionHelperIPC? {
+        if let trust { return ProductionHelperIPC(trust: trust) }
+        if let connectionFactory { return ProductionHelperIPC(connectionFactory: connectionFactory) }
+        return nil
+    }
+
     func openConnection() throws {
         if connection != nil { return }
         let opened: NSXPCConnection

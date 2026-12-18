@@ -274,6 +274,7 @@ final class PowerReadingStore: ObservableObject {
     /// Set when a follow-up reply was not a newer pair. The original capture can
     /// be older than the display window; the rows stay until that follow-up itself ages out.
     private var componentRowsHeld = false
+    private var componentFreshnessRequiredAfterAppEnergy = false
     /// While the helper is answering, a quiet sampler must not turn rows into the On placeholder.
     private var componentRowsStayWhileHelperAnswers = false
     var freshComponentEstimate: ComponentEstimatePair? {
@@ -281,7 +282,7 @@ final class PowerReadingStore: ObservableObject {
               let received = componentReceivedUptime,
               clock.uptime >= received,
               clock.now >= pair.startedAt else { return nil }
-        if componentRowsHeld || componentRowsStayWhileHelperAnswers { return pair }
+        if !componentFreshnessRequiredAfterAppEnergy && (componentRowsHeld || componentRowsStayWhileHelperAnswers) { return pair }
         guard componentInitialAge + clock.uptime - received <= Self.componentsStatusMaximumAge,
               clock.now.timeIntervalSince(pair.startedAt) <= Self.componentsStatusMaximumAge else { return nil }
         return pair
@@ -472,6 +473,8 @@ final class PowerReadingStore: ObservableObject {
         guard !Task.isCancelled, appEnergyRequest == nil else { return .busy }
         let request = UUID()
         appEnergyRequest = request
+        componentFreshnessRequiredAfterAppEnergy = true
+        objectWillChange.send()
         defer { if appEnergyRequest == request { appEnergyRequest = nil } }
         // Allow the existing component sample and minimum start interval to finish.
         // Do not let periodic component refreshes consume every available slot.
@@ -610,6 +613,7 @@ final class PowerReadingStore: ObservableObject {
             lastAcquisition = (pair.acquisitionID, pair.startedAt)
             componentInitialAge = max(age, elapsed)
             componentReceivedUptime = clock.uptime
+            if appEnergyRequest == nil { componentFreshnessRequiredAfterAppEnergy = false }
             componentEstimate = pair
             componentFailure = nil
             componentRowsHeld = false

@@ -87,7 +87,75 @@ private actor CountingCaptureRunner: HelperCaptureRunning {
     }
 }
 
+private actor CancellationCaptureRunner: HelperCaptureRunning {
+    private(set) var starts = 0
+    private(set) var cancellations = 0
+
+    func capture() async -> HelperCapture {
+        starts += 1
+        do {
+            try await Task.sleep(for: .seconds(30))
+            return .init(startedAt: Date(), duration: 30, stdout: .init(), stderr: .init(),
+                         exitStatus: 0, status: .completed, terminationConfirmed: true)
+        } catch {
+            cancellations += 1
+            return .init(startedAt: Date(), duration: 0, stdout: .init(), stderr: .init(),
+                         exitStatus: nil, status: .cancelled, terminationConfirmed: true)
+        }
+    }
+}
+
 final class HelperSamplerTests: XCTestCase, @unchecked Sendable {
+    #if DEBUG
+    func testLastEnergyWaiterCancelsSharedAcquisitionAndRetainsMinimumGap() async throws {
+        let clock = HelperTestClock()
+        let runner = CancellationCaptureRunner()
+        let coordinator = HelperSamplerCoordinator(runner: CountingCaptureRunner(), energyRunner: runner, now: { clock.now() })
+        let first = Task { await coordinator.capture(mode: .appEnergy) }
+        let second = Task { await coordinator.capture(mode: .appEnergy) }
+        defer { first.cancel(); second.cancel() }
+        for _ in 0..<200 where await coordinator.activeEnergyWaiterCount != 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let admitted = await coordinator.activeEnergyWaiterCount
+        XCTAssertEqual(admitted, 2)
+        first.cancel()
+        for _ in 0..<200 where await coordinator.activeEnergyWaiterCount == 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let remaining = await coordinator.activeEnergyWaiterCount
+        let earlyCancellation = await runner.cancellations
+        XCTAssertEqual(remaining, 1)
+        XCTAssertEqual(earlyCancellation, 0)
+        second.cancel()
+        let firstResult = await first.value, secondResult = await second.value
+        XCTAssertNil(firstResult)
+        XCTAssertNil(secondResult)
+        let starts = await runner.starts, cancellations = await runner.cancellations
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(cancellations, 1)
+        let skipped = await coordinator.capture()
+        XCTAssertNil(skipped)
+        clock.advance(3)
+        let next = await coordinator.capture()
+        XCTAssertNotNil(next)
+    }
+    #endif
+
+    func testCancelledEnergyBeforeAdmissionDoesNotStartRunner() async {
+        let runner = CountingCaptureRunner()
+        let coordinator = HelperSamplerCoordinator(energyRunner: runner)
+        let request = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return await coordinator.capture(mode: .appEnergy)
+        }
+        request.cancel()
+        let result = await request.value
+        let starts = await runner.count
+        XCTAssertNil(result)
+        XCTAssertEqual(starts, 0)
+    }
+
     func testConcurrentClientsShareAcquisitionAndNoQueuedSample() async {
         let runner = CountingCaptureRunner()
         let coordinator = HelperSamplerCoordinator(runner: runner, now: { 100 })

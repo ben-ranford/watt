@@ -59,6 +59,10 @@ public enum BoundedHelperProcess {
         // Deliberately fixed minimal environment; no inherited DYLD or caller state.
         let env = [strdup("PATH=/usr/bin:/bin"), strdup("LC_ALL=C"), nil]
         defer { for pointer in argv + env { free(pointer) } }
+        guard !cancellation.isCancelled else {
+            status = .cancelled
+            return result()
+        }
         var pid: pid_t = 0
         let spawnResult = argv.withUnsafeBufferPointer { args in
             env.withUnsafeBufferPointer { environment in

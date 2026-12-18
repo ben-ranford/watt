@@ -203,13 +203,14 @@ final class ComponentTelemetryTests: XCTestCase {
 final class AppEnergyImpactTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 10_000)
 
-    private func reply(coalitions: [[String: Any]], total: Any = 20,
-                       status: HelperCaptureStatus = .completed) throws -> HelperReply {
-        let root: [String: Any] = ["elapsed_ns": 5_000_000_000,
-                                   "all_tasks": ["energy_impact": total],
-                                   "coalitions": coalitions]
-        let bytes = try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0)
-        let capture = HelperCapture(startedAt: start, duration: 5.2, stdout: bytes + Data([0]),
+    private func reply(coalitions: [[String: Any]], tasks: [[String: Any]]? = nil,
+                       status: HelperCaptureStatus = .completed,
+                       format: PropertyListSerialization.PropertyListFormat = .xml,
+                       transform: (Data) -> Data = { $0 + Data([0]) }) throws -> HelperReply {
+        var root: [String: Any] = ["elapsed_ns": 5_000_000_000, "coalitions": coalitions]
+        if let tasks { root["tasks"] = tasks }
+        let bytes = try PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0)
+        let capture = HelperCapture(startedAt: start, duration: 5.2, stdout: transform(bytes),
                                     stderr: .init(), exitStatus: 0, status: status, terminationConfirmed: true)
         return .init(request: .init(command: .appEnergySample, generation: UUID()), build: "1006000",
                      daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
@@ -219,36 +220,69 @@ final class AppEnergyImpactTests: XCTestCase {
         .init(bundleID: id, name: id, pid: pid, launchedAt: start.addingTimeInterval(-60))
     }
 
-    func testRanksMatchingStableAppsAndOmitsUnattributedProcesses() throws {
+    func testRanksMatchingStableCoalitionsAndOmitsUnattributedProcesses() throws {
         let apps = [running("com.test.low", pid: 11), running("com.test.high", pid: 22)]
         let sample = try reply(coalitions: [
-            ["name": "com.test.low", "energy_impact": 2],
-            ["name": "com.test.high", "energy_impact": 10],
-            ["name": "kernel_task", "energy_impact": 8]
+            ["name": "com.test.low", "energy_impact": 2, "tasks": [["pid": 11]]],
+            ["name": "com.test.high", "energy_impact": 10, "tasks": [["pid": 22], ["pid": 44]]],
+            ["name": "kernel_task", "energy_impact": 8, "tasks": [["pid": 0]]]
         ])
-        guard case .ranked(let rows) = AppEnergyDecoder.decode(sample, before: apps, after: apps) else {
-            return XCTFail("Expected attributed ranking")
+        guard case .ranked(let rows, coverage: .appCoalitions) = AppEnergyDecoder.decode(sample, before: apps, after: apps) else {
+            return XCTFail("Expected PID-attributed coalition ranking")
         }
         XCTAssertEqual(rows.map(\.id), ["com.test.high", "com.test.low"])
         XCTAssertEqual(rows.map(\.score), [10, 2])
         let changed = [apps[0], running("com.test.high", pid: 23)]
-        guard case .ranked(let stable) = AppEnergyDecoder.decode(sample, before: apps, after: changed) else {
+        guard case .ranked(let stable, coverage: .appCoalitions) = AppEnergyDecoder.decode(sample, before: apps, after: changed) else {
             return XCTFail("Expected stable app only")
         }
         XCTAssertEqual(stable.map(\.id), ["com.test.low"])
     }
 
-    func testPartialInvalidOrZeroCaptureDoesNotShowAppDrain() throws {
+    func testNameOnlyOrWrongPIDCannotAttributeCoalition() throws {
         let apps = [running("com.test.app", pid: 11)]
         for sample in [
-            try reply(coalitions: [["name": "com.test.app"]]),
-            try reply(coalitions: [["name": "com.test.app", "energy_impact": true]]),
-            try reply(coalitions: [["name": "com.test.app", "energy_impact": 0]], total: 0),
-            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2]], status: .timedOut),
-            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2], ["name": "com.test.app", "energy_impact": 4]])
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2]]),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2, "tasks": [["pid": 99]]]]),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2, "tasks": [["pid": 11]]],
+                                   ["name": "other", "energy_impact": 4, "tasks": [["pid": 11]]]])
         ] {
             XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps), .unavailable)
         }
+    }
+
+    func testDirectPIDFallbackLabelsMainProcessCoverageAndDoesNotUseCoalitionScore() throws {
+        let apps = [running("com.test.app", pid: 11)]
+        let sample = try reply(coalitions: [["name": "com.test.app", "energy_impact": 90]],
+                               tasks: [["pid": 11, "energy_impact_per_s": 3], ["pid": 44, "energy_impact_per_s": 50]],
+                               format: .binary)
+        XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps),
+                       .ranked([.init(id: "com.test.app", name: "com.test.app", score: 3)], coverage: .mainProcesses))
+    }
+
+    func testPartialInvalidOrZeroCaptureDoesNotShowAppDrain() throws {
+        let apps = [running("com.test.app", pid: 11)]
+        let valid: [[String: Any]] = [["name": "com.test.app", "energy_impact": 2, "tasks": [["pid": 11]]]]
+        for sample in [
+            try reply(coalitions: []),
+            try reply(coalitions: [["name": "com.test.app", "tasks": [["pid": 11]]]]),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": true, "tasks": [["pid": 11]]]]),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 0, "tasks": [["pid": 11]]]]),
+            try reply(coalitions: valid, status: .timedOut),
+            try reply(coalitions: valid, status: .outputLimit),
+            try reply(coalitions: valid, transform: { Data($0.dropLast(10)) }),
+            try reply(coalitions: valid, transform: { $0 + Data([0]) + $0 + Data([0]) }),
+            try reply(coalitions: valid, format: .binary, transform: { $0 + $0 }),
+            try reply(coalitions: valid, format: .binary, transform: { Data($0.dropLast(10)) })
+        ] {
+            XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps), .unavailable)
+        }
+    }
+
+    func testUnavailableHelperDoesNotShowSyntheticZero() async {
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: FakeWattClock())
+        let result = await store.sampleAppEnergy()
+        XCTAssertEqual(result, .helperUnavailable)
     }
 
     func testPreferenceDefaultsOffAndPersistsExplicitOptIn() {
@@ -263,14 +297,41 @@ final class AppEnergyImpactTests: XCTestCase {
         var energyCalls = 0
         var componentCalls = 0
         var pending: CheckedContinuation<AppEnergyImpact, Never>?
+        var componentOutcome: ServiceOutcome<ComponentEstimatePair> = .failure(.unknownStatus)
         func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> {
             componentCalls += 1
-            return .failure(.unknownStatus)
+            return componentOutcome
         }
         func sampleAppEnergy() async -> AppEnergyImpact {
             energyCalls += 1
             return await withCheckedContinuation { pending = $0 }
         }
+    }
+
+    func testEnergyReservationPreventsHeldComponentPairFromAppearingFresh() async {
+        let clock = FakeWattClock()
+        let source = SuspendedEnergySource()
+        let pair = ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
+                                         cpuWatts: 2, gpuWatts: 1, provenance: "Test source with established units")
+        source.componentOutcome = .success(pair)
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
+        await store.refreshComponents()
+        XCTAssertEqual(store.freshComponentEstimate, pair)
+        store.retainComponentRowsWhileHelperAnswers(true)
+        clock.advance(by: PowerReadingStore.componentsStatusMaximumAge + 1)
+        XCTAssertEqual(store.freshComponentEstimate, pair)
+        let request = Task { await store.sampleAppEnergy() }
+        while source.pending == nil { await Task.yield() }
+        XCTAssertNil(store.freshComponentEstimate)
+        request.cancel()
+        source.pending?.resume(returning: .busy)
+        _ = await request.value
+        XCTAssertNil(store.freshComponentEstimate)
+        let refreshed = ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
+                                              cpuWatts: 3, gpuWatts: 2, provenance: "Test source with established units")
+        source.componentOutcome = .success(refreshed)
+        await store.refreshComponents()
+        XCTAssertEqual(store.freshComponentEstimate, refreshed)
     }
 
     func testCancelledSamplingDropsResultAndReleasesComponentAdmission() async {
@@ -296,6 +357,18 @@ final class AppEnergyImpactTests: XCTestCase {
             commands.append(request.command)
             return .init(request: request, build: "1005002", daemonInstance: UUID(), status: .ready)
         }
+    }
+
+    private final class UnavailableHelper: ComponentHelperTransport {
+        func connect() async throws -> HelperPeer { throw ServiceFailure.disconnected }
+        func request(_ request: HelperRequest) async throws -> HelperReply {
+            throw ServiceFailure.disconnected
+        }
+    }
+
+    func testUnavailableTransportReturnsUnavailable() async {
+        let result = await ProductionHelperTelemetry(transport: UnavailableHelper()).sampleAppEnergy()
+        XCTAssertEqual(result, .unavailable)
     }
 
     func testOldHelperNeverReceivesNewCommand() async {

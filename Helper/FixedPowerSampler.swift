@@ -85,6 +85,9 @@ public actor HelperSamplerCoordinator {
     private let runner: any HelperCaptureRunning
     private let energyRunner: any HelperCaptureRunning
     private var activeMode: FixedPowerSampler.Mode?
+    private var activeID: UUID?
+    private var energyWaiters = Set<UUID>()
+    private var drainingEnergy = false
     private let now: @Sendable () -> Double
     private var lastStart: Double?
     private var active: Task<HelperCapture, Never>?
@@ -101,29 +104,75 @@ public actor HelperSamplerCoordinator {
 
     /// Returns nil during the minimum interval; never queues or bursts missed acquisitions.
     public func capture(mode: FixedPowerSampler.Mode = .components) async -> HelperCapture? {
-        guard accepting, waitingRequests < 16 else { return nil }
+        guard accepting, waitingRequests < 16, !Task.isCancelled else { return nil }
         waitingRequests += 1
         defer { waitingRequests -= 1 }
-        if let active { return activeMode == mode ? await active.value : nil }
-        let start = now()
-        if let lastStart, start - lastStart < HelperLimits.minimumStartInterval { return nil }
-        lastStart = start
-        let selectedRunner = mode == .components ? runner : energyRunner
-        let task = Task { await selectedRunner.capture() }
-        activeMode = mode
-        active = task
-        let capture = await task.value
-        active = nil
-        activeMode = nil
-        if !capture.terminationConfirmed { accepting = false }
-        return capture
+
+        let task: Task<HelperCapture, Never>
+        let acquisition: UUID
+        if let active, let activeID {
+            guard activeMode == mode, !drainingEnergy else { return nil }
+            task = active
+            acquisition = activeID
+        } else {
+            let start = now()
+            if let lastStart, start - lastStart < HelperLimits.minimumStartInterval { return nil }
+            lastStart = start
+            let selectedRunner = mode == .components ? runner : energyRunner
+            acquisition = UUID()
+            task = Task { await selectedRunner.capture() }
+            activeMode = mode
+            activeID = acquisition
+            active = task
+        }
+
+        let waiter = UUID()
+        if mode == .appEnergy { energyWaiters.insert(waiter) }
+        // Install cancellation while the actor owns the waiter registration. A caller
+        // cancelled before admission starts no work. The last energy waiter cancels
+        // the child; no new acquisition can start until that child has been reaped.
+        let capture = await withTaskCancellationHandler {
+            if Task.isCancelled, mode == .appEnergy {
+                cancelEnergyWaiter(waiter, acquisition: acquisition)
+            }
+            return await task.value
+        } onCancel: {
+            if mode == .appEnergy {
+                Task { await self.cancelEnergyWaiter(waiter, acquisition: acquisition) }
+            }
+        }
+        if activeID == acquisition {
+            finish(capture)
+        }
+        return Task.isCancelled ? nil : capture
     }
+
+    private func cancelEnergyWaiter(_ waiter: UUID, acquisition: UUID) {
+        guard activeID == acquisition, energyWaiters.remove(waiter) != nil else { return }
+        if energyWaiters.isEmpty {
+            drainingEnergy = true
+            active?.cancel()
+        }
+    }
+
+    private func finish(_ capture: HelperCapture) {
+        active = nil
+        activeID = nil
+        activeMode = nil
+        energyWaiters.removeAll()
+        drainingEnergy = false
+        if !capture.terminationConfirmed { accepting = false }
+    }
+
+    #if DEBUG
+    var activeEnergyWaiterCount: Int { energyWaiters.count }
+    #endif
 
     public func stop() async {
         accepting = false
         guard let active else { return }
-        active.cancel()
-        _ = await active.value
-        self.active = nil
+        self.active?.cancel()
+        let capture = await active.value
+        finish(capture)
     }
 }
