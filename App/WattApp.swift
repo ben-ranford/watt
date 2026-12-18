@@ -528,6 +528,9 @@ struct WattApp: App {
             }
         }
         let appPreferences = PreferencesStore(storage: UserDefaultsStorage(defaults: .standard))
+        if !Self.isHarnessLaunch, !protectedFolder, let widgetURL = WidgetPowerSnapshot.productionURL() {
+            appPowerStore.attachWidget(WidgetPowerPublisher(url: widgetURL, preferences: appPreferences))
+        }
         appPowerStore.setSmoothReadings { appPreferences.smoothReadings }
         WattIntentSession.install(router: appRouter, readings: appPowerStore, preferences: appPreferences)
         // The delegate adaptor is applied after this function returns, once the

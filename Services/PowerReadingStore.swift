@@ -435,6 +435,12 @@ final class PowerReadingStore: ObservableObject {
     }
 
     /// One recorder. History failures stay on the recorder, not on `failure`.
+    private var widgetPublisher: WidgetPowerPublisher?
+
+    func attachWidget(_ publisher: WidgetPowerPublisher) {
+        widgetPublisher = publisher
+    }
+
     func attachHistory(_ recorder: PowerHistoryRecorder) {
         guard history == nil else { return }
         history = recorder
@@ -650,6 +656,7 @@ final class PowerReadingStore: ObservableObject {
         // health commits a small bounded file only on daily changes or retry.
         history?.record(reading: reading, estimate: freshComponentEstimate, at: clock.now)
         batteryHealthHistory?.record(reading: reading, now: clock.now)
+        widgetPublisher?.record(reading, now: clock.now)
         return true
     }
     func freshness(maximumAge: TimeInterval) -> ReadingFreshness {
