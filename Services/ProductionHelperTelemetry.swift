@@ -211,8 +211,7 @@ enum AppEnergyDecoder {
     }
 
     private static func isDeltaSample(_ root: [String: Any]) -> Bool {
-        guard let value = root["is_delta"] else { return true }
-        guard let flag = value as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return false }
+        guard let flag = root["is_delta"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return false }
         return flag.boolValue
     }
 

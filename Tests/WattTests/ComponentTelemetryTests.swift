@@ -205,10 +205,11 @@ final class AppEnergyImpactTests: XCTestCase {
 
     private func reply(coalitions: [[String: Any]], tasks: [[String: Any]]? = nil,
                        status: HelperCaptureStatus = .completed,
-                       stderr: String = "", isDelta: Bool = true,
+                       stderr: String = "", isDelta: Any? = true,
                        format: PropertyListSerialization.PropertyListFormat = .xml,
                        transform: (Data) -> Data = { $0 + Data([0]) }) throws -> HelperReply {
-        var root: [String: Any] = ["elapsed_ns": 5_000_000_000, "is_delta": isDelta, "coalitions": coalitions]
+        var root: [String: Any] = ["elapsed_ns": 5_000_000_000, "coalitions": coalitions]
+        if let isDelta { root["is_delta"] = isDelta }
         if let tasks { root["tasks"] = tasks }
         let bytes = try PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0)
         let capture = HelperCapture(startedAt: start, duration: 5.2, stdout: transform(bytes),
@@ -263,7 +264,9 @@ final class AppEnergyImpactTests: XCTestCase {
         }
         for sample in [try reply(coalitions: coalitions, stderr: "unrelated sampler failure\n"),
                        try reply(coalitions: coalitions, stderr: "proc_pidpath 11 failed(3)\n"),
-                       try reply(coalitions: coalitions, isDelta: false)] {
+                       try reply(coalitions: coalitions, isDelta: false),
+                       try reply(coalitions: coalitions, isDelta: nil),
+                       try reply(coalitions: coalitions, isDelta: 1)] {
             XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps), .unavailable)
         }
     }
