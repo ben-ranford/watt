@@ -1,0 +1,23 @@
+name: Disposable signed helper diagnostic
+on:
+  pull_request:
+    paths:
+      - .github/workflows/helper-signed-diagnostic.yml
+      - scripts/helper_signed_diagnostic.sh
+      - scripts/helper_signed_ax.applescript
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'codex/helper-signed-diagnostic'
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise signed 1.6 helper on disposable host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/helper_signed_diagnostic.sh
