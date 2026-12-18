@@ -6,11 +6,12 @@ public enum HelperLimits {
     public static let diagnosticReplyBytes = 2 * 1024 * 1024
     public static let captureBytes = 1024 * 1024
     public static let runtimeSeconds = 4.0
+    public static let appEnergyRuntimeSeconds = 9.0
     public static let minimumStartInterval = 3.0
 }
 
 public enum HelperCommand: String, Codable, Sendable {
-    case ping, sample, diagnosticCapture, prepareUpdate, lowPowerModeCapability, setLowPowerMode
+    case ping, sample, appEnergySample, diagnosticCapture, prepareUpdate, lowPowerModeCapability, setLowPowerMode
     /// Rewrites the Watt? authorization right's dialog text. It does not run the installer.
     case prepareAdministration
     case removeHelper, updateHelper
@@ -65,6 +66,7 @@ public struct HelperRequest: Codable, Equatable, Sendable {
             return lowPowerModeEnabled != nil && receipt == nil
         case .lowPowerModeCapability:
             return receipt == nil
+        case .appEnergySample: return receipt == nil
         case .ping, .sample, .diagnosticCapture:
             return true
         }
@@ -163,7 +165,7 @@ public enum HelperWire {
                 throw HelperProtocolError.invalidEnvelope
             }
         } else if fields.contains("lowPowerModeEnabled") ||
-                    (request.command == .lowPowerModeCapability && fields.contains("receipt")) {
+                    ([.lowPowerModeCapability, .appEnergySample].contains(request.command) && fields.contains("receipt")) {
             throw HelperProtocolError.invalidEnvelope
         }
         guard request.version == HelperRequest.currentVersion else { throw HelperProtocolError.unsupportedVersion }
@@ -193,7 +195,7 @@ public enum HelperWire {
     private static func limit(for command: HelperCommand) -> Int {
         // A cpu_power,gpu_power plist is larger than the short reply budget once it is JSON-encoded.
         switch command {
-        case .diagnosticCapture, .sample: return HelperLimits.diagnosticReplyBytes
+        case .diagnosticCapture, .sample, .appEnergySample: return HelperLimits.diagnosticReplyBytes
         case .ping, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode,
              .prepareAdministration, .removeHelper, .updateHelper:
             return HelperLimits.replyBytes
@@ -204,7 +206,7 @@ public enum HelperWire {
         guard reply.version == HelperRequest.currentVersion else { throw HelperProtocolError.unsupportedVersion }
         guard !reply.build.isEmpty, reply.build.utf8.count <= 128 else { throw HelperProtocolError.invalidEnvelope }
         if let capture = reply.capture {
-            guard reply.command == .diagnosticCapture || reply.command == .sample,
+            guard reply.command == .diagnosticCapture || reply.command == .sample || reply.command == .appEnergySample,
                   capture.stdout.count + capture.stderr.count <= HelperLimits.captureBytes,
                   capture.duration.isFinite, capture.duration >= 0,
                   capture.startedAt.timeIntervalSince1970.isFinite else { throw HelperProtocolError.invalidEnvelope }

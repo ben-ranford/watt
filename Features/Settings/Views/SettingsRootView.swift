@@ -364,6 +364,12 @@ struct SettingsRootView: View {
                                                 number: nil, enabled: motionEnabled)
                         }
                         .accessibilityIdentifier("settings.smoothReadings")
+                        Toggle(isOn: $preferences.appEnergyImpactEnabled) {
+                            Text("App energy impact")
+                            Text("Ranks apps while the panel is open using the optional helper. Component readings pause during sampling. App activity stays on this Mac.")
+                        }
+                        .accessibilityIdentifier("settings.appEnergyImpact")
+
                     }
                 }
                 if !helperExcerpt && !menuBarExcerpt {

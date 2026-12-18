@@ -7,6 +7,7 @@ struct PlatinumStatusPanel: View {
     var reading: PowerReading
     var accessibilityPrefix: String
     var lowPowerMode = StatusPanelLowPowerModePresentation()
+    var appEnergyImpact: AppEnergyImpact? = nil
     var onContinueSetup: () -> Void
     var onRetry: () -> Void
     var isRetrying: Bool
@@ -20,7 +21,7 @@ struct PlatinumStatusPanel: View {
     }
 
     private var panelHeight: CGFloat? {
-        lowPowerMode.isOn || lowPowerMode.recovery != nil ? nil : model.panelHeight
+        appEnergyImpact != nil || lowPowerMode.isOn || lowPowerMode.recovery != nil ? nil : model.panelHeight
     }
 
     var body: some View {
@@ -67,6 +68,11 @@ struct PlatinumStatusPanel: View {
                     .foregroundStyle(tokens.color(tokens.textSecondary))
                     .accessibilityAddTraits(.isHeader)
                 componentBlock(tokens)
+            }
+            if let appEnergyImpact {
+                PlatinumSeparator()
+                AppEnergyImpactView(impact: appEnergyImpact)
+                    .foregroundStyle(tokens.color(tokens.textPrimary))
             }
             PlatinumSeparator()
             HStack {

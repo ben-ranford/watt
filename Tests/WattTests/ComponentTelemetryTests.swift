@@ -197,3 +197,111 @@ final class ComponentTelemetryTests: XCTestCase {
     }
 
 }
+
+
+@MainActor
+final class AppEnergyImpactTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 10_000)
+
+    private func reply(coalitions: [[String: Any]], total: Any = 20,
+                       status: HelperCaptureStatus = .completed) throws -> HelperReply {
+        let root: [String: Any] = ["elapsed_ns": 5_000_000_000,
+                                   "all_tasks": ["energy_impact": total],
+                                   "coalitions": coalitions]
+        let bytes = try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0)
+        let capture = HelperCapture(startedAt: start, duration: 5.2, stdout: bytes + Data([0]),
+                                    stderr: .init(), exitStatus: 0, status: status, terminationConfirmed: true)
+        return .init(request: .init(command: .appEnergySample, generation: UUID()), build: "1006000",
+                     daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
+    }
+
+    private func running(_ id: String, pid: pid_t) -> AppEnergyDecoder.Application {
+        .init(bundleID: id, name: id, pid: pid, launchedAt: start.addingTimeInterval(-60))
+    }
+
+    func testRanksMatchingStableAppsAndOmitsUnattributedProcesses() throws {
+        let apps = [running("com.test.low", pid: 11), running("com.test.high", pid: 22)]
+        let sample = try reply(coalitions: [
+            ["name": "com.test.low", "energy_impact": 2],
+            ["name": "com.test.high", "energy_impact": 10],
+            ["name": "kernel_task", "energy_impact": 8]
+        ])
+        guard case .ranked(let rows) = AppEnergyDecoder.decode(sample, before: apps, after: apps) else {
+            return XCTFail("Expected attributed ranking")
+        }
+        XCTAssertEqual(rows.map(\.id), ["com.test.high", "com.test.low"])
+        XCTAssertEqual(rows.map(\.score), [10, 2])
+        let changed = [apps[0], running("com.test.high", pid: 23)]
+        guard case .ranked(let stable) = AppEnergyDecoder.decode(sample, before: apps, after: changed) else {
+            return XCTFail("Expected stable app only")
+        }
+        XCTAssertEqual(stable.map(\.id), ["com.test.low"])
+    }
+
+    func testPartialInvalidOrZeroCaptureDoesNotShowAppDrain() throws {
+        let apps = [running("com.test.app", pid: 11)]
+        for sample in [
+            try reply(coalitions: [["name": "com.test.app"]]),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": true]]),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 0]], total: 0),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2]], status: .timedOut),
+            try reply(coalitions: [["name": "com.test.app", "energy_impact": 2], ["name": "com.test.app", "energy_impact": 4]])
+        ] {
+            XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps), .unavailable)
+        }
+    }
+
+    func testPreferenceDefaultsOffAndPersistsExplicitOptIn() {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        XCTAssertFalse(preferences.appEnergyImpactEnabled)
+        preferences.appEnergyImpactEnabled = true
+        XCTAssertTrue(PreferencesStore(storage: storage).appEnergyImpactEnabled)
+    }
+
+    private final class SuspendedEnergySource: AppEnergyTelemetryService {
+        var energyCalls = 0
+        var componentCalls = 0
+        var pending: CheckedContinuation<AppEnergyImpact, Never>?
+        func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> {
+            componentCalls += 1
+            return .failure(.unknownStatus)
+        }
+        func sampleAppEnergy() async -> AppEnergyImpact {
+            energyCalls += 1
+            return await withCheckedContinuation { pending = $0 }
+        }
+    }
+
+    func testCancelledSamplingDropsResultAndReleasesComponentAdmission() async {
+        let source = SuspendedEnergySource()
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: FakeWattClock(), componentTelemetry: source)
+        let request = Task { await store.sampleAppEnergy() }
+        while source.pending == nil { await Task.yield() }
+        await store.refreshComponents()
+        XCTAssertEqual(source.componentCalls, 0)
+        request.cancel()
+        source.pending?.resume(returning: .busy)
+        let result = await request.value
+        XCTAssertEqual(result, .unavailable)
+        XCTAssertEqual(source.energyCalls, 1)
+        await store.refreshComponents()
+        XCTAssertEqual(source.componentCalls, 1)
+    }
+
+    private final class OldHelper: ComponentHelperTransport {
+        var commands: [HelperCommand] = []
+        func connect() async throws -> HelperPeer { .init(identifier: "test", team: "test", protocolVersion: 1) }
+        func request(_ request: HelperRequest) async throws -> HelperReply {
+            commands.append(request.command)
+            return .init(request: request, build: "1005002", daemonInstance: UUID(), status: .ready)
+        }
+    }
+
+    func testOldHelperNeverReceivesNewCommand() async {
+        let transport = OldHelper()
+        let result = await ProductionHelperTelemetry(transport: transport).sampleAppEnergy()
+        XCTAssertEqual(result, .helperUpdateRequired)
+        XCTAssertEqual(transport.commands, [.ping])
+    }
+}

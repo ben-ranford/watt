@@ -68,9 +68,9 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             } else {
                 status = .unavailable
             }
-        case .sample, .diagnosticCapture:
+        case .sample, .diagnosticCapture, .appEnergySample:
             // Raw plist only. PowerMetricsComponentDecoder owns schema, units, and range.
-            capture = await coordinator.capture()
+            capture = await coordinator.capture(mode: request.command == .appEnergySample ? .appEnergy : .components)
             status = capture == nil ? .busy : .sourceUnvalidated
         case .prepareAdministration, .removeHelper, .updateHelper:
             if let administration {

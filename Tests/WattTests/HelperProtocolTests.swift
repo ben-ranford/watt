@@ -73,6 +73,7 @@ final class HelperProtocolTests: XCTestCase {
     func testFixedCommandMatchesLocalHelp() {
         XCTAssertEqual(FixedPowerSampler.executable, "/usr/bin/powermetrics")
         XCTAssertEqual(FixedPowerSampler.arguments, ["-f", "plist", "-n", "1", "-i", "1000", "-s", "cpu_power,gpu_power"])
+        XCTAssertEqual(FixedPowerSampler.appEnergyArguments, ["-f", "plist", "-a", "0", "-i", "5000", "-n", "1", "-s", "tasks", "--show-process-energy", "--show-process-coalition", "--show-responsible-pid"])
     }
 }
 
@@ -101,6 +102,26 @@ final class HelperSamplerTests: XCTestCase, @unchecked Sendable {
         await coordinator.stop()
         let stopped = await coordinator.capture()
         XCTAssertNil(stopped)
+    }
+
+    func testDifferentModesDoNotShareOrBypassBudget() async {
+        let clock = HelperTestClock()
+        let componentRunner = CountingCaptureRunner(), appRunner = CountingCaptureRunner()
+        let coordinator = HelperSamplerCoordinator(runner: componentRunner, energyRunner: appRunner, now: { clock.now() })
+        let first = Task { await coordinator.capture() }
+        while await componentRunner.count == 0 { await Task.yield() }
+        let concurrent = await coordinator.capture(mode: .appEnergy)
+        XCTAssertNil(concurrent)
+        _ = await first.value
+        let tooSoon = await coordinator.capture(mode: .appEnergy)
+        XCTAssertNil(tooSoon)
+        clock.advance(3)
+        let energy = await coordinator.capture(mode: .appEnergy)
+        XCTAssertNotNil(energy)
+        let count = await appRunner.count
+        XCTAssertEqual(count, 1)
+        let blocked = await coordinator.capture()
+        XCTAssertNil(blocked)
     }
 
     func testRealFixedChildIsBoundedAndReaped() async {

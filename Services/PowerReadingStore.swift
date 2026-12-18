@@ -465,6 +465,27 @@ final class PowerReadingStore: ObservableObject {
     }
 
     /// A helper installed after launch starts component sampling without replacing the system sampler.
+    private var appEnergyRequest: UUID?
+
+    func sampleAppEnergy() async -> AppEnergyImpact {
+        guard let service = componentTelemetry as? any AppEnergyTelemetryService else { return .helperUnavailable }
+        guard !Task.isCancelled, appEnergyRequest == nil else { return .busy }
+        let request = UUID()
+        appEnergyRequest = request
+        defer { if appEnergyRequest == request { appEnergyRequest = nil } }
+        // Allow the existing component sample and minimum start interval to finish.
+        // Do not let periodic component refreshes consume every available slot.
+        for attempt in 0..<5 {
+            guard !Task.isCancelled else { return .unavailable }
+            let outcome = await service.sampleAppEnergy()
+            guard !Task.isCancelled else { return .unavailable }
+            if outcome != .busy || attempt == 4 { return outcome }
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return .unavailable }
+        }
+        return .busy
+    }
+
     func attachComponentTelemetry(_ service: any ComponentTelemetryService) {
         guard componentTelemetry == nil else { return }
         componentTelemetry = service
@@ -552,7 +573,7 @@ final class PowerReadingStore: ObservableObject {
     }
 
     func refreshComponents() async {
-        guard !Task.isCancelled, let componentTelemetry, componentRequest == nil else { return }
+        guard !Task.isCancelled, let componentTelemetry, componentRequest == nil, appEnergyRequest == nil else { return }
         let started = clock.uptime
         guard lastComponentStart.map({ started - $0 >= Self.retryInterval }) ?? true else { return }
         lastComponentStart = started
@@ -681,6 +702,11 @@ final class PowerReadingStore: ObservableObject {
 @MainActor
 protocol ComponentTelemetryService {
     func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair>
+}
+
+@MainActor
+protocol AppEnergyTelemetryService: ComponentTelemetryService {
+    func sampleAppEnergy() async -> AppEnergyImpact
 }
 
 // Adapters must return outcomes, not throw permission/network failures through view code.

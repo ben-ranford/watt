@@ -163,6 +163,7 @@ final class ProductionHelperIPC: HelperIPCTransport {
         deadlines[request.id] = Task { @MainActor [weak self] in
             let timeout: Duration
             switch request.command {
+            case .appEnergySample: timeout = .seconds(10)
             case .diagnosticCapture, .sample, .setLowPowerMode, .prepareUpdate: timeout = .seconds(5)
             case .removeHelper, .updateHelper: timeout = .seconds(HelperAdministrationRight.installerReplySeconds)
             case .ping, .lowPowerModeCapability, .prepareAdministration: timeout = .seconds(3)

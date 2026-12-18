@@ -13,10 +13,13 @@ public struct FixedPowerSampler: HelperCaptureRunning {
     public static let executable = "/usr/bin/powermetrics"
     public static let arguments = ["-f", "plist", "-n", "1", "-i", "1000", "-s", "cpu_power,gpu_power"]
 
-    public init() {}
+    public static let appEnergyArguments = ["-f", "plist", "-a", "0", "-i", "5000", "-n", "1", "-s", "tasks", "--show-process-energy", "--show-process-coalition", "--show-responsible-pid"]
+    private let mode: Mode
+    public enum Mode: Sendable { case components, appEnergy }
+    public init(mode: Mode = .components) { self.mode = mode }
 
     public func capture() async -> HelperCapture {
-        await Self.captureCommand(executable: Self.executable, arguments: Self.arguments)
+        await Self.captureCommand(executable: Self.executable, arguments: mode == .components ? Self.arguments : Self.appEnergyArguments, runtimeSeconds: mode == .components ? HelperLimits.runtimeSeconds : HelperLimits.appEnergyRuntimeSeconds)
     }
 
     // Internal, fixed fixtures for adversarial process tests; no XPC surface or caller-selected command.
@@ -66,13 +69,13 @@ public struct FixedPowerSampler: HelperCaptureRunning {
     }
     #endif
 
-    private static func captureCommand(executable: String, arguments: [String]) async -> HelperCapture {
+    private static func captureCommand(executable: String, arguments: [String], runtimeSeconds: TimeInterval = HelperLimits.runtimeSeconds) async -> HelperCapture {
         #if DEBUG
-        await BoundedHelperProcess.capture(executable: executable, arguments: arguments) {
+        await BoundedHelperProcess.capture(executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds) {
             HelperDebugSpawn.shared.signal()
         }
         #else
-        await BoundedHelperProcess.capture(executable: executable, arguments: arguments)
+        await BoundedHelperProcess.capture(executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds)
         #endif
     }
 }
@@ -80,6 +83,8 @@ public struct FixedPowerSampler: HelperCaptureRunning {
 /// One instance belongs to the daemon, shared by every authenticated connection.
 public actor HelperSamplerCoordinator {
     private let runner: any HelperCaptureRunning
+    private let energyRunner: any HelperCaptureRunning
+    private var activeMode: FixedPowerSampler.Mode?
     private let now: @Sendable () -> Double
     private var lastStart: Double?
     private var active: Task<HelperCapture, Never>?
@@ -87,24 +92,29 @@ public actor HelperSamplerCoordinator {
     private var waitingRequests = 0
 
     public init(runner: any HelperCaptureRunning = FixedPowerSampler(),
+                energyRunner: any HelperCaptureRunning = FixedPowerSampler(mode: .appEnergy),
                 now: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.runner = runner
+        self.energyRunner = energyRunner
         self.now = now
     }
 
     /// Returns nil during the minimum interval; never queues or bursts missed acquisitions.
-    public func capture() async -> HelperCapture? {
+    public func capture(mode: FixedPowerSampler.Mode = .components) async -> HelperCapture? {
         guard accepting, waitingRequests < 16 else { return nil }
         waitingRequests += 1
         defer { waitingRequests -= 1 }
-        if let active { return await active.value }
+        if let active { return activeMode == mode ? await active.value : nil }
         let start = now()
         if let lastStart, start - lastStart < HelperLimits.minimumStartInterval { return nil }
         lastStart = start
-        let task = Task { await runner.capture() }
+        let selectedRunner = mode == .components ? runner : energyRunner
+        let task = Task { await selectedRunner.capture() }
+        activeMode = mode
         active = task
         let capture = await task.value
         active = nil
+        activeMode = nil
         if !capture.terminationConfirmed { accepting = false }
         return capture
     }
