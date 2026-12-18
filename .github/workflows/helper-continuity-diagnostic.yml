@@ -1,0 +1,22 @@
+name: Disposable signed helper continuity diagnostic
+on:
+  pull_request:
+    paths:
+      - .github/workflows/helper-continuity-diagnostic.yml
+      - scripts/helper_continuity_diagnostic.sh
+permissions:
+  contents: read
+  actions: read
+jobs:
+  continuity:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'codex/helper-continuity-diagnostic'
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise real signed helper removal and re-enrollment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/helper_continuity_diagnostic.sh
