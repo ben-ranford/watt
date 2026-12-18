@@ -467,15 +467,10 @@ struct WattApp: App {
             }
         }
         if !Self.isHarnessLaunch && !protectedFolder {
-            do {
-                let removal = try ProductionRemovalComposition.configured(helper: productionHelper?.service)
-                appRouter.configureUninstall(coordinator: removal)
-            } catch {
-                let previous = appRouter.removeFromSettings
-                appRouter.removeFromSettings = { target in
-                    target == .uninstall ? .failed((error as? ServiceFailure) ?? .untrustedIdentity) : await previous(target)
-                }
-            }
+            appRouter.configureUninstall(factory: { [weak appRouter] in
+                guard let appRouter else { throw ServiceFailure.unknownStatus }
+                return try ProductionRemovalComposition.configured(helper: appRouter.settingsHelperSetup.service)
+            })
         }
         appRouter.onUninstalled = { NSApplication.shared.terminate(nil) }
         appRouter.captureUpdateInterface = { [weak appRouter] in

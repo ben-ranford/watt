@@ -73,6 +73,23 @@ final class AppRouter: ObservableObject {
         }
     }
 
+    /// Resolve the trust generation at explicit confirmation. A retry retains
+    /// its receipt only if the authorized installation and route have not changed.
+    func configureUninstall(factory: @escaping () throws -> ProductionRemovalComposition) {
+        var last: (identity: ProductionRemovalComposition.ReceiptIdentity, receipt: OperationReceipt)?
+        let previousRemoval = removeFromSettings
+        removeFromSettings = { target in
+            guard target == .uninstall else { return await previousRemoval(target) }
+            let coordinator: ProductionRemovalComposition
+            do { coordinator = try factory() }
+            catch { return .failed((error as? ServiceFailure) ?? .untrustedIdentity) }
+            let identity = coordinator.receiptIdentity
+            let receipt = last.flatMap { $0.identity == identity ? $0.receipt : nil } ?? OperationReceipt(createdAt: Date())
+            last = (identity, receipt)
+            return await coordinator.removeOwnedResources(receipt: receipt)
+        }
+    }
+
     func configureUninstall(adapter: ScopedRemovalAdapter) {
         guard Set(adapter.manifest.resources.map(\.kind)) == Set(RemovalManifest.Kind.allCases) else {
             let previous = removeFromSettings
