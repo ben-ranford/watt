@@ -1,356 +1,259 @@
 #!/bin/bash
-# Sample a Release Watt the way docs/PERFORMANCE.md describes.
-# Panel closed, menu bar on System Draw, 60 seconds after the status item
-# before the idle window. Prints a report. Does not print a serial number,
-# host name, or chip name.
+# Compare real Release menu-bar processes on a disposable macOS GitHub runner.
+# Never use this on a personal Mac: the fixture writes Watt's preferences.
+set -euo pipefail
 
-set -u
-APP="${1:-DerivedData/Build/Products/Release/Watt.app}"
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != macOS || "${RUNNER_ENVIRONMENT:-}" != github-hosted || "${WATT_DISPOSABLE_BENCHMARK:-}" != 1 ]]; then
+  echo "BLOCKED: run only in the disposable hosted macOS benchmark job." >&2
+  exit 2
+fi
+APP="$(cd "${1:?pass a Release Watt.app}" && pwd -P)"
+# Match the supported, exclusive placement created by the hosted job.
+python3 - "${APP}" "${HOME}/Applications" <<'PYAPP'
+import stat, sys
+from pathlib import Path
+app, applications = map(Path, sys.argv[1:])
+if applications not in app.parents or not app.name.endswith(".app"):
+    raise SystemExit("BLOCKED: benchmark app must be in the user Applications directory")
+for part in [*reversed(app.parents), app]:
+    mode = part.lstat().st_mode
+    if not stat.S_ISDIR(mode) or mode & stat.S_IWOTH:
+        raise SystemExit(f"BLOCKED: unsafe benchmark placement: {part}")
+PYAPP
+OUT="${2:?pass an output directory}"
+mkdir -p "${OUT}"
+OUT="$(cd "${OUT}" && pwd -P)"
+REPORT="${OUT}/report.txt"
 BIN="${APP}/Contents/MacOS/Watt"
-REPORT="${2:-idle-sample.txt}"
+test -x "${BIN}"
 : > "${REPORT}"
+log() { printf '%s\n' "$*" | tee -a "${REPORT}"; }
 
-log() { printf '%s\n' "$*" | tee -a "${REPORT}" >&2; }
-
-if [[ ! -x "${BIN}" ]]; then
-  log "error: missing ${BIN}"
+# A direct child gives us an exact process identity and a safe cleanup target.
+pid=""
+cleanup() {
+  if [[ -n "${pid}" ]]; then
+    if jobs -pr | grep -qx "${pid}"; then kill "${pid}" 2>/dev/null || true; fi
+    wait "${pid}" 2>/dev/null || true
+    pid=""
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if pgrep -x Watt >/dev/null; then
+  log "BLOCKED: another Watt process is running on this runner"
   exit 1
 fi
 
-quit_watt() {
-  if pgrep -x Watt >/dev/null 2>&1; then
-    killall Watt >/dev/null 2>&1 || true
-    sleep 1
-    if pgrep -x Watt >/dev/null 2>&1; then
-      killall -9 Watt >/dev/null 2>&1 || true
-      sleep 1
-    fi
-  fi
-}
-
-log "host: macOS CI runner"
-log "macos: $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
-if [[ "$(uname -m)" == "arm64" ]]; then
-  log "cpu: Apple silicon"
-else
-  log "cpu: $(uname -m)"
-fi
-log "commit: ${GITHUB_SHA:-$(git rev-parse HEAD)}"
-VERSION="$(defaults read "${APP}/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo unknown)"
-BUILD="$(defaults read "${APP}/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo unknown)"
-log "watt: ${VERSION} (${BUILD})"
-log "power: not recorded (the runner does not report a user power source)"
-log "display: System Draw, interval Every 2 seconds"
-BID="$(defaults read "${APP}/Contents/Info.plist" CFBundleIdentifier)"
+BID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "${APP}/Contents/Info.plist")"
+log "commit: ${WATT_BENCHMARK_SHA:?pass exact source commit}"
+log "macos: $(sw_vers -productVersion) ($(sw_vers -buildVersion)); arch: $(uname -m)"
+log "version: $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${APP}/Contents/Info.plist")"
 log "bundle: ${BID}"
+log "method: PID-scoped cumulative CPU nanoseconds, wakeup counters, RSS and physical footprint; one-second samples"
+
+cat > "${OUT}/sample.swift" <<'SWIFT'
+import Foundation
+import CoreGraphics
+import Darwin
+
+let a = CommandLine.arguments
+let pid = Int32(a[1])!
+let expectedPath = a[2]
+let seconds = Int(a[3])!
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+let pathDeadline = DispatchTime.now().uptimeNanoseconds + 2_000_000_000
+while proc_pidpath(pid, &path, UInt32(path.count)) <= 0 || String(cString: path) != expectedPath {
+    guard DispatchTime.now().uptimeNanoseconds < pathDeadline else { fail("PID path mismatch") }
+    Thread.sleep(forTimeInterval: 0.02)
+}
+var identity: UInt64?
+var timebase = mach_timebase_info_data_t()
+guard mach_timebase_info(&timebase) == KERN_SUCCESS, timebase.denom > 0 else { fail("missing Mach timebase") }
+let started = DispatchTime.now().uptimeNanoseconds
+print("elapsed_ns,process_age_ns,cpu_ticks,timebase_numer,timebase_denom,cpu_ns,interrupt_wakeups,package_idle_wakeups,rss_bytes,footprint_bytes,visible_content_windows,visible_status_windows")
+for index in 0...seconds {
+    var info = rusage_info_v4()
+    let result = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+            proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+        }
+    }
+    guard result == 0 else { fail("missing process sample at \(index)") }
+    if let identity, identity != info.ri_proc_start_abstime { fail("PID was reused") }
+    identity = info.ri_proc_start_abstime
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+    var content = 0
+    var status = 0
+    if let windows {
+        for row in windows where (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid {
+            guard let bounds = row[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.width > 0, rect.height > 0 else { continue }
+            if rect.width >= 180 && rect.height >= 100 { content += 1 }
+            if rect.height <= 60 { status += 1 }
+        }
+    } else { content = -1; status = -1 }
+    let elapsed = DispatchTime.now().uptimeNanoseconds - started
+    let (ticks, overflow) = info.ri_user_time.addingReportingOverflow(info.ri_system_time)
+    guard !overflow else { fail("CPU ticks overflow") }
+    let nanoseconds = (Double(ticks) * Double(timebase.numer) / Double(timebase.denom)).rounded()
+    guard nanoseconds.isFinite, nanoseconds >= 0, nanoseconds < Double(UInt64.max) else { fail("CPU time overflow") }
+    let nowTicks = mach_absolute_time()
+    guard nowTicks >= info.ri_proc_start_abstime else { fail("invalid process start time") }
+    let ageNanoseconds = (Double(nowTicks - info.ri_proc_start_abstime) * Double(timebase.numer) / Double(timebase.denom)).rounded()
+    guard ageNanoseconds.isFinite, ageNanoseconds < Double(UInt64.max) else { fail("process age overflow") }
+    print("\(elapsed),\(UInt64(ageNanoseconds)),\(ticks),\(timebase.numer),\(timebase.denom),\(UInt64(nanoseconds)),\(info.ri_interrupt_wkups),\(info.ri_pkg_idle_wkups),\(info.ri_resident_size),\(info.ri_phys_footprint),\(content),\(status)")
+    fflush(stdout)
+    if index < seconds {
+        let wake = DispatchTime(uptimeNanoseconds: started + UInt64(index + 1) * 1_000_000_000)
+        let now = DispatchTime.now()
+        if wake > now { Thread.sleep(forTimeInterval: Double(wake.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9) }
+    }
+}
+SWIFT
+swiftc -O -o "${OUT}/sample" "${OUT}/sample.swift"
 
 seed_preferences() {
-  local updates="$1"
-  python3 - "${BID}" "${updates}" <<'PY'
+  python3 - "${BID}" "$1" <<'PY'
 import json, subprocess, sys
 bundle, updates = sys.argv[1], sys.argv[2] == "on"
-payload = {
-    "displayMode": "Draw",
-    "showSymbol": True,
-    "updateInterval": "Every 2 seconds",
-    "smoothReadings": True,
-    "componentReadings": True,
-    "chargerNotification": True,
-    "fullyChargedNotification": False,
-    "openAtLogin": False,
-    "checkForUpdatesAutomatically": updates,
-    "selectedComponents": ["CPU", "GPU"],
-    "onboarding": {"checkpoint": "runningDefaults", "completed": False, "helperOptIn": False},
+payload = {"displayMode":"Draw","showSymbol":True,"updateInterval":"Every 2 seconds",
+           "smoothReadings":True,"componentReadings":True,"chargerNotification":False,
+           "fullyChargedNotification":False,"openAtLogin":False,"checkForUpdatesAutomatically":updates,
+           "selectedComponents":["CPU","GPU"],
+           "onboarding":{"checkpoint":"livePanel","completed":True,"helperOptIn":False}}
+subprocess.check_call(["defaults","write",bundle,"preferences.v1","-data",
+                       json.dumps(payload,separators=(",",":")).encode().hex()])
+# Enable checking without unattended install, even if a newer update is published.
+subprocess.check_call(["defaults","write",bundle,"update.automatic-install.v1","-data","66616c7365"])
+PY
 }
-raw = json.dumps(payload, separators=(",", ":")).encode()
-subprocess.check_call(["defaults", "write", bundle, "preferences.v1", "-data", raw.hex()])
-print("seeded-bytes", len(raw), "updates", updates)
+launch() {
+  seed_preferences "$1"
+  launch_started="$(date '+%Y-%m-%d %H:%M:%S')"
+  "${BIN}" > "${OUT}/app-$1.log" 2>&1 &
+  pid=$!
+  log "launch updates=$1 PID=${pid} at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+sample() {
+  "${OUT}/sample" "${pid}" "${BIN}" "$2" > "${OUT}/$1.csv"
+}
+
+summarize() {
+  python3 - "${OUT}/$1.csv" "$1" "$2" "$3" "$4" <<'PY' | tee -a "${REPORT}"
+import csv, statistics, sys
+path, name, begin, end, state = sys.argv[1:]
+begin, end = int(begin), int(end)
+with open(path, newline="") as f:
+    rows = [{k:int(v) for k,v in row.items()} for row in csv.DictReader(f)]
+if len(rows) < end + 1:
+    raise SystemExit(f"{name}: incomplete sample count {len(rows)}, wanted {end+1}")
+rows = rows[begin:end+1]
+if any(not 0.8e9 <= b["elapsed_ns"]-a["elapsed_ns"] <= 1.2e9 for a,b in zip(rows, rows[1:])):
+    raise SystemExit(f"{name}: irregular sampling intervals")
+if any(r["rss_bytes"] <= 0 or r["footprint_bytes"] <= 0 for r in rows):
+    raise SystemExit(f"{name}: missing process memory")
+if state == "closed" and any(r["visible_content_windows"] != 0 for r in rows):
+    print(f"{name}: unavailable; closed window scenario could not be verified")
+    sys.exit(3)
+if state == "closed" and not any(r["visible_status_windows"] > 0 for r in rows):
+    print(f"{name}: status-item readiness unavailable; process-only quiet-window metrics follow")
+if state == "open" and any(r["visible_content_windows"] < 1 for r in rows):
+    print(f"{name}: unavailable; opened panel could not be verified throughout the interval")
+    sys.exit(3)
+cpu, irq, idle = [], [], []
+for a,b in zip(rows, rows[1:]):
+    elapsed = (b["elapsed_ns"]-a["elapsed_ns"])/1e9
+    for k, out, factor in [("cpu_ns",cpu,100/1e9),("interrupt_wakeups",irq,1),("package_idle_wakeups",idle,1)]:
+        delta = b[k]-a[k]
+        if delta < 0: raise SystemExit(f"{name}: counter reset {k}")
+        out.append(delta/elapsed*factor)
+print(f"{name}: {len(cpu)} intervals cpu% mean={statistics.mean(cpu):.3f} median={statistics.median(cpu):.3f} range={min(cpu):.3f}–{max(cpu):.3f}")
+print(f"{name}: interrupt/sec={statistics.mean(irq):.3f} package-idle/sec={statistics.mean(idle):.3f} cpu-total-seconds={(rows[-1]['cpu_ns']-rows[0]['cpu_ns'])/1e9:.3f}")
+for k in ("rss_bytes","footprint_bytes"):
+    values = [r[k]/1048576 for r in rows]
+    print(f"{name}: {k} MiB median={statistics.median(values):.2f} range={min(values):.2f}–{max(values):.2f}")
+print(f"{name}: window scenario={state}; status-window observed={any(r['visible_status_windows']>0 for r in rows)}")
+if state == "launch":
+    print(f"{name}: first observation lag seconds={rows[0]['process_age_ns']/1e9:.3f}; last observation process age seconds={rows[-1]['process_age_ns']/1e9:.3f}")
+    print(f"{name}: process-start cumulative CPU seconds={rows[-1]['cpu_ns']/1e9:.3f}, interrupt wakeups={rows[-1]['interrupt_wakeups']}, package-idle wakeups={rows[-1]['package_idle_wakeups']}")
+    print(f"{name}: sampled peak RSS lower bound MiB={max(r['rss_bytes'] for r in rows)/1048576:.2f}")
 PY
 }
 
-compile_watcher() {
-  local source="${TMPDIR:-/tmp}/watt-window-watch.swift"
-  local binary="${TMPDIR:-/tmp}/watt-window-watch"
-  cat > "${source}" <<'SWIFT'
-import CoreGraphics
-import Foundation
-
-let arguments = CommandLine.arguments
-let pid = Int32(arguments.count > 1 ? arguments[1] : "") ?? -1
-let limit = arguments.count > 2 ? (TimeInterval(arguments[2]) ?? 15) : 15
-let start = Date()
-let deadline = start.addingTimeInterval(limit)
-func dump(_ rows: [[String: Any]]) {
-    print("windows \(rows.count)")
-    for row in rows {
-        let name = row[kCGWindowName as String] as? String ?? ""
-        let bounds = row[kCGWindowBounds as String] as? [String: Any] ?? [:]
-        let height = bounds["Height"] as? Double ?? (bounds["Height"] as? NSNumber)?.doubleValue ?? -1
-        let width = bounds["Width"] as? Double ?? (bounds["Width"] as? NSNumber)?.doubleValue ?? -1
-        print(String(format: "window name=%@ %.0fx%.0f", name, width, height))
-    }
-}
-while Date() < deadline {
-    let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    let mine = info.filter { row in
-        let owner = row[kCGWindowOwnerPID as String]
-        if let value = owner as? NSNumber { return value.int32Value == pid }
-        return false
-    }
-    if !mine.isEmpty {
-        print(String(format: "after-ms %d", Int(Date().timeIntervalSince(start) * 1000)))
-        dump(mine)
-        exit(0)
-    }
-    usleep(100_000)
-}
-fputs("no on-screen window\n", stderr)
-exit(2)
-SWIFT
-  swiftc -O -o "${binary}" "${source}"
-  printf '%s' "${binary}"
+benchmark_failed=0
+capture_update_evidence() {
+  /usr/bin/log show --start "${launch_started}" --style compact --predicate "processID == ${pid} AND subsystem == 'io.github.ben-ranford.watt' AND ((category == 'intents' AND eventMessage CONTAINS 'keeper pid=') OR (category == 'updates' AND (eventMessage CONTAINS 'update check start' OR eventMessage CONTAINS 'update request start' OR eventMessage CONTAINS 'update finish' OR eventMessage CONTAINS 'update check outcome')))" > "${OUT}/$1-evidence.log"
 }
 
-list_windows() {
-  local pid="$1"
-  local watcher="$2"
-  "${watcher}" "${pid}" 2 >> "${REPORT}" 2>&1 || log "windows: none for pid ${pid}"
-}
-
-close_extra_windows() {
-  osascript >> "${REPORT}" 2>&1 <<'EOF' || log "close-windows: osascript failed"
-tell application "System Events"
-  tell process "Watt"
-    set frontmost to true
-    keystroke "w" using command down
-  end tell
-end tell
-EOF
-}
-
-sample_top() {
+sample_panel() {
   local label="$1"
-  local pid="$2"
-  local out="${TMPDIR:-/tmp}/watt-top-${label}.txt"
-  log "top begin ${label} pid ${pid}"
-  top -l 60 -s 1 -stats pid,command,cpu,mem,threads,csw -pid "${pid}" > "${out}" 2>> "${REPORT}" || log "top failed for ${label}"
-  python3 - "${label}" "${out}" <<'PY' | tee -a "${REPORT}" >&2
-import sys
-label, path = sys.argv[1], sys.argv[2]
-rows = []
-first = None
-for line in open(path, errors="replace"):
-    parts = line.split()
-    if len(parts) < 4 or not parts[0].isdigit() or parts[1] != "Watt":
-        continue
-    if first is None:
-        first = " ".join(parts)
-    def num(token):
-        token = token.strip("%")
-        try:
-            if token.endswith("M"):
-                return float(token[:-1])
-            if token.endswith("K"):
-                return float(token[:-1]) / 1024
-            if token.endswith("G"):
-                return float(token[:-1]) * 1024
-            return float(token)
-        except ValueError:
-            return None
-    cpu, mem, csw = num(parts[2]), num(parts[3]), num(parts[5]) if len(parts) > 5 else None
-    if cpu is None:
-        continue
-    rows.append((cpu, mem, csw))
-if first:
-    print(f"{label}: top-row {first}")
-if not rows:
-    print(f"{label}: no top rows")
-    sys.exit(0)
-cpus = [row[0] for row in rows]
-mems = [row[1] for row in rows if row[1] is not None]
-csws = [row[2] for row in rows if row[2] is not None]
-ordered = sorted(cpus)
-median = ordered[len(ordered) // 2]
-print(f"{label}: samples {len(rows)}")
-print(f"{label}: cpu-average {sum(cpus) / len(cpus):.3f} cpu-min {min(cpus):.2f} cpu-max {max(cpus):.2f} cpu-median {median:.2f}")
-if mems:
-    print(f"{label}: mem-min-mib {min(mems):.1f} mem-max-mib {max(mems):.1f}")
-if len(csws) >= 2:
-    print(f"{label}: csw-first {csws[0]:.0f} csw-last {csws[-1]:.0f} csw-delta {csws[-1] - csws[0]:.0f}")
-PY
-}
-
-sample_power() {
-  local label="$1"
-  local out="${TMPDIR:-/tmp}/watt-power-${label}.txt"
-  if ! sudo -n true >/dev/null 2>&1; then
-    log "${label}: powermetrics skipped, sudo -n is not available"
-    return
-  fi
-  log "powermetrics begin ${label}"
-  sudo -n powermetrics --samplers tasks --show-process-energy --sample-rate 1000 -n 30 -i 1000 > "${out}" 2>> "${REPORT}" || log "powermetrics failed for ${label}"
-  python3 - "${label}" "${out}" <<'PY' | tee -a "${REPORT}" >&2
-import re, sys
-label, path = sys.argv[1], sys.argv[2]
-text = open(path, errors="replace").read()
-lines = text.splitlines()
-kept = []
-for index, line in enumerate(lines):
-    if re.search(r"\bWatt\b", line):
-        kept.extend(lines[max(0, index - 1):index + 3])
-# Unique, keep order, cap the report.
-seen = []
-for line in kept:
-    if line not in seen:
-        seen.append(line)
-print(f"{label}: powermetrics-watt-lines {len(seen)}")
-for line in seen[:80]:
-    print(f"{label}: power {line.strip()}")
-wakeups = []
-for line in seen:
-    match = re.search(r"(?i)wakeups?\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)", line)
-    if match:
-        wakeups.append(float(match.group(1)))
-if wakeups:
-    print(f"{label}: power-wakeups-average {sum(wakeups) / len(wakeups):.2f} power-wakeups-samples {len(wakeups)}")
-elif not seen:
-    print(f"{label}: powermetrics had no Watt lines, bytes {len(text)}")
-PY
-}
-
-launch_app() {
-  local updates="$1"
-  local watcher="$2"
-  quit_watt
-  seed_preferences "${updates}" >> "${REPORT}" 2>&1
-  local started
-  started="$(python3 -c 'import time; print(time.time())')"
-  open -n "${APP}"
-  local pid=""
-  local _try
-  for _try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    pid="$(pgrep -x Watt | head -n 1 || true)"
-    if [[ -n "${pid}" ]]; then
-      break
+  # Attempt the real status item, not a fixture branch. CG evidence and the
+  # production log must agree before this sample may be called an open panel.
+  if osascript - "${pid}" > "${OUT}/${label}-click.log" 2>&1 <<'APPLESCRIPT'
+on run argv
+    set wanted to item 1 of argv as integer
+    tell application "System Events"
+        set targetProcess to first application process whose unix id is wanted
+        tell targetProcess
+            if (count of menu bars) < 2 then error "status menu unavailable"
+            click menu bar item 1 of menu bar 2
+        end tell
+    end tell
+end run
+APPLESCRIPT
+  then
+    sleep 2
+    sample "${label}" 60
+    if /usr/bin/log show --start "${launch_started}" --style compact --predicate "processID == ${pid} AND eventMessage CONTAINS 'status panel shown=true'" > "${OUT}/${label}-evidence.log" &&
+       grep -q 'status panel shown=true' "${OUT}/${label}-evidence.log"; then
+      summarize "${label}" 0 60 open || benchmark_failed=1
+    else
+      log "${label}: INCOMPLETE; production presenter did not confirm opening"
+      benchmark_failed=1
     fi
-    sleep 0.2
-  done
-  if [[ -z "${pid}" ]]; then
-    log "launch: process did not start (updates ${updates})"
-    return 1
-  fi
-  log "launch: pid ${pid} updates ${updates}"
-  if "${watcher}" "${pid}" 20 >> "${REPORT}" 2>&1; then
-    :
   else
-    log "launch: no on-screen window within 20s"
+    log "${label}: INCOMPLETE; CI accessibility could not click the status item (see ${label}-click.log)"
+    benchmark_failed=1
   fi
-  python3 - "${started}" "$(python3 -c 'import time; print(time.time())')" <<'PY' | tee -a "${REPORT}" >&2
-import sys
-start, end = float(sys.argv[1]), float(sys.argv[2])
-print(f"launch: open-to-window-or-timeout-ms {int((end - start) * 1000)}")
-PY
-  printf '%s' "${pid}" > "${TMPDIR:-/tmp}/watt.pid"
 }
 
-log "method: top -l 60 -s 1 after a 60 second settle, plus powermetrics tasks for 30 seconds. This top has no IDLEW column, so wakeups come from powermetrics."
-log "preferences: runningDefaults so launch should not open setup. If a Setup window is still on screen it is closed before the settle."
-
-WATCHER="$(compile_watcher)"
-
-run_closed() {
-  local updates="$1"
-  local label="$2"
-  launch_app "${updates}" "${WATCHER}" || return 0
-  local pid
-  pid="$(cat "${TMPDIR:-/tmp}/watt.pid")"
-  close_extra_windows
-  sleep 1
-  log "windows after close:"
-  list_windows "${pid}" "${WATCHER}"
-  log "settle: 60 seconds, panel closed, automatic updates ${updates}"
-  sleep 60
-  if ! kill -0 "${pid}" >/dev/null 2>&1; then
-    log "${label}: process exited during settle"
-    return 0
-  fi
-  sample_top "${label}" "${pid}"
-  sample_power "${label}"
-  printf '%s' "${pid}" > "${TMPDIR:-/tmp}/watt.pid"
-}
-
-run_closed off "closed-updates-off"
-CLOSED_PID="$(cat "${TMPDIR:-/tmp}/watt.pid" 2>/dev/null || true)"
-if [[ -n "${CLOSED_PID}" ]] && kill -0 "${CLOSED_PID}" >/dev/null 2>&1; then
-  log "panel-open attempt on pid ${CLOSED_PID}"
-  osascript >> "${REPORT}" 2>&1 <<'EOF' || log "panel-open: click was not available"
-tell application "System Events"
-  tell process "Watt"
-    set frontmost to true
-    set report to ""
-    repeat with bar in menu bars
-      set report to report & "bar;"
-      repeat with itemRef in menu bar items of bar
-        try
-          set report to report & (name of itemRef as text) & ","
-        end try
-      end repeat
-    end repeat
-    return report
-  end tell
-end tell
-EOF
-  # The status item is not the Apple menu. Try the second menu bar when it exists.
-  osascript >> "${REPORT}" 2>&1 <<'EOF' || log "panel-open: second menu bar was not clicked"
-tell application "System Events"
-  tell process "Watt"
-    if (count of menu bars) > 1 then
-      click menu bar item 1 of menu bar 2
-    end if
-  end tell
-end tell
-EOF
-  sleep 2
-  list_windows "${CLOSED_PID}" "${WATCHER}"
-  if kill -0 "${CLOSED_PID}" >/dev/null 2>&1; then
-    sample_top "panel-after-click" "${CLOSED_PID}"
-    sample_power "panel-after-click"
-  fi
+launch off
+sample closed-off 120
+summarize closed-off 60 120 closed || benchmark_failed=1
+sample_panel panel-open-off
+if capture_update_evidence disabled-checks && grep -q "keeper pid=${pid}" "${OUT}/disabled-checks-evidence.log" &&
+   ! grep -q 'update check start automatic' "${OUT}/disabled-checks-evidence.log"; then
+  log "disabled-checks: no automatic check observed throughout the sampled launch/panel horizon; keeper log confirms process identity"
+else
+  log "disabled-checks: INCOMPLETE/FAIL; log unavailable, keeper not confirmed, or an automatic check was observed"
+  benchmark_failed=1
 fi
-quit_watt
+cleanup
 
-run_closed on "closed-updates-on"
-quit_watt
-
-log "time: /usr/bin/time -l on the binary, stopped about 6 seconds after launch"
-seed_preferences off >> "${REPORT}" 2>&1 || true
-TIME_OUT="${TMPDIR:-/tmp}/watt-time.txt"
-: > "${TIME_OUT}"
-/usr/bin/time -l "${BIN}" > /dev/null 2>> "${TIME_OUT}" &
-TIME_PID=$!
-sleep 6
-quit_watt
-wait "${TIME_PID}" >/dev/null 2>&1 || true
-log "time output follows"
-while IFS= read -r line; do
-  log "time: ${line}"
-done < "${TIME_OUT}"
-python3 - "${TIME_OUT}" <<'PY' | tee -a "${REPORT}" >&2
-import re, sys
-text = open(sys.argv[1], errors="replace").read()
-combined = re.search(r"([\d.]+)\s+real\s+([\d.]+)\s+user\s+([\d.]+)\s+sys", text)
-if combined:
-    print(f"time-parsed: real {combined.group(1)}s user {combined.group(2)}s sys {combined.group(3)}s")
-else:
-    print("time-parsed: real/user/sys missing")
-rss = re.search(r"(\d+)\s+maximum resident set size", text)
-foot = re.search(r"(\d+)\s+peak memory footprint", text)
-if rss:
-    value = int(rss.group(1))
-    print(f"time-parsed: max-rss {value / (1024 * 1024):.1f} MB ({value} bytes)")
-if foot:
-    value = int(foot.group(1))
-    print(f"time-parsed: peak-footprint {value / (1024 * 1024):.1f} MB ({value} bytes)")
-PY
-
+launch on
+# Common launch horizon includes both scheduled checks plus their 60s deadline.
+# This records total work, not just the quiet window before a deferred request.
+sample launch-updates-on 195
+summarize launch-updates-on 60 120 closed || benchmark_failed=1
+summarize launch-updates-on 0 195 launch || benchmark_failed=1
+if capture_update_evidence transfer &&
+   grep -q "keeper pid=${pid}" "${OUT}/transfer-evidence.log" &&
+   grep -q 'update check start automatic' "${OUT}/transfer-evidence.log" &&
+   grep -q 'update request start host ' "${OUT}/transfer-evidence.log" &&
+   grep -q 'update finish' "${OUT}/transfer-evidence.log" &&
+   grep -q 'update check outcome' "${OUT}/transfer-evidence.log"; then
+  log "transfer: automatic check, network request start and finish, and check outcome observed (including failed outcomes); see transfer-evidence.log for timing"
+else
+  log "transfer: INCOMPLETE/FAIL; keeper, automatic check, network request start and finish, and outcome not all observed"
+  benchmark_failed=1
+fi
+sample_panel panel-open-on
+cleanup
 log "done"
+exit "${benchmark_failed}"
