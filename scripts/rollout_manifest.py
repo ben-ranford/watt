@@ -91,21 +91,6 @@ def share(rollout: dict, now: int) -> int:
     return document['steps'][index]
 
 
-def cask_ready(payload: dict, now: int) -> bool:
-    """Homebrew cannot stage. It moves only when every install may take the build."""
-    if not isinstance(payload, dict):
-        raise RolloutError('manifest payload must be an object')
-    rollout = payload.get('rollout')
-    if rollout is None:
-        return True
-    document = canonical(rollout)
-    if document['halted']:
-        return False
-    if document['critical']:
-        return True
-    return share(document, now) == 100
-
-
 def initial_rollout(spec: dict, now: int) -> dict:
     """Rollout embedded when a release is signed. ``spec`` is ReleaseRollout.json."""
     if not isinstance(spec, dict):

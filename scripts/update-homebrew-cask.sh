@@ -6,8 +6,8 @@
 set -euo pipefail
 
 if [[ -z "${HOMEBREW_TAP_DEPLOY_KEY:-}" ]]; then
-  echo "HOMEBREW_TAP_DEPLOY_KEY is unset. Skipping the Homebrew tap update."
-  exit 0
+  echo "HOMEBREW_TAP_DEPLOY_KEY is unset. Cannot update the Homebrew tap." >&2
+  exit 1
 fi
 
 tag=${RELEASE_TAG:?}
@@ -66,7 +66,8 @@ printf '%s\n' "$HOMEBREW_TAP_DEPLOY_KEY" > "$key_file"
 chmod 0600 "$key_file"
 unset HOMEBREW_TAP_DEPLOY_KEY
 
-export GIT_SSH_COMMAND="ssh -i $(printf '%q' "$key_file") -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$(printf '%q' "$known_hosts") -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 -o UpdateHostKeys=no -o BatchMode=yes"
+GIT_SSH_COMMAND="ssh -i $(printf '%q' "$key_file") -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$(printf '%q' "$known_hosts") -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 -o UpdateHostKeys=no -o BatchMode=yes"
+export GIT_SSH_COMMAND
 
 git_safe() {
   git \
