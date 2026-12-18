@@ -61,9 +61,12 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         // a zero-height NSStatusBarWindow.
         let decision = StatusItemVisibilityDecision.make(from: .standard())
         NSApp.setActivationPolicy(.accessory)
-        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Publish the named item before giving it a visible width. Menu bar
+        // managers can otherwise discover its temporary automatic identity.
+        let statusItem = NSStatusBar.system.statusItem(withLength: 0)
         owner.claim(statusItem, decision: decision)
         if let button = item?.button {
+            button.setAccessibilityIdentifier(StatusItemAutosave.name)
             button.target = self
             button.action = #selector(handleStatusClick)
             button.sendAction(on: [.leftMouseUp])
@@ -248,7 +251,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         if !openedAtLogin { router.applyPendingUpdateInterface() }
     }
 
-    func uninstall() {
+    func uninstall(preservingStatusItem: Bool = false) {
         samplingTask?.cancel()
         samplingTask = nil
         observations.removeAll()
@@ -263,8 +266,12 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         closeCoachMark()
         fallbackWindow?.close()
         fallbackWindow = nil
-        if let item { NSStatusBar.system.removeStatusItem(item) }
-        owner.release()
+        // An update handoff is a process exit. Let AppKit retire the item
+        // with its process instead of explicitly deleting its registration.
+        if !preservingStatusItem {
+            if let item { NSStatusBar.system.removeStatusItem(item) }
+            owner.release()
+        }
     }
 
     private func presentCoachMark() {

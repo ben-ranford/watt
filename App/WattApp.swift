@@ -1100,8 +1100,8 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         let cleanup = onTerminate
         onTerminate = nil
         cleanup?()
-        fallbackStatusItem?.uninstall()
-        fallbackStatusItem = nil
+        fallbackStatusItem?.uninstall(preservingStatusItem: Self.handoffRequiresQuit)
+        if !Self.handoffRequiresQuit { fallbackStatusItem = nil }
         WattIntentBridge.stop()
         if let backgroundInstallSurfaceWatch {
             NotificationCenter.default.removeObserver(backgroundInstallSurfaceWatch)
