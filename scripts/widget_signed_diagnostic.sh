@@ -191,7 +191,14 @@ import json, sys, time
 with open(sys.argv[1]) as f:
     snapshot=json.load(f)
 assert snapshot['version']==1 and 0 <= time.time()-978307200-snapshot['timestamp'] < 120
-assert snapshot.get('value') or snapshot.get('batteryPercentage') is not None, 'host produced no numeric telemetry'
+assert isinstance(snapshot['title'], str) and snapshot['title']
+assert isinstance(snapshot['showsWatts'], bool)
+assert snapshot.get('value') is None or isinstance(snapshot['value'], str)
+percentage = snapshot.get('batteryPercentage')
+assert percentage is None or (type(percentage) is int and 0 <= percentage <= 100)
+if not snapshot.get('value') and percentage is None:
+    assert snapshot['showsWatts'], 'no-numeric check requires widget to display No reading'
+    print('Hosted snapshot is fresh and valid but contains no numeric telemetry.')
 with open(sys.argv[2], 'w') as f:
     json.dump(snapshot, f)
 PY
@@ -222,9 +229,10 @@ if ! grep -Fq 'Watt?' "${evidence}/installed.ocr"; then
 fi
 osascript "${root}/widget.applescript" dump ignored > "${evidence}/installed.ax" 2>&1 || true
 python3 - "${evidence}" <<'PY'
-import json, pathlib, re, sys
+import json, pathlib, re, sys, time
 root=pathlib.Path(sys.argv[1])
 s=json.loads((root/'host-snapshot.json').read_text())
+assert s['version']==1 and 0 <= time.time()-978307200-s['timestamp'] < 1800, 'recorded host snapshot expired'
 ocr=[line.split(maxsplit=4) for line in (root/'installed.ocr').read_text().splitlines()]
 lines=[(float(x),float(y),float(w),float(h),text) for x,y,w,h,text in ocr]
 # Same small card only: nearby line must match the original actual snapshot.
@@ -237,10 +245,26 @@ for x,y,w,h,txt in lines:
     if 'Watt?' not in txt:
         continue
     nearby=[t for xx,yy,ww,hh,t in lines if abs(xx-x)<.12 and 0<y-yy<.26]
-    if any(normalize(v) in normalize(t) for v in expected for t in nearby):
-        print('Candidate host is terminated; installed widget renders matching genuine host snapshot:', expected)
+    if expected:
+        if any(normalize(v) == normalize(t) for v in expected for t in nearby):
+            print('PASS: signed candidate registered and installed; after host exit, widget renders matching numeric host telemetry:', expected)
+            (root/'result.txt').write_text('numeric-host-snapshot-match\n')
+            break
+        continue
+    # On battery-less hosted machines the genuine system reading can contain
+    # no numerical telemetry. Only a snapshot-backed card has the title and
+    # relative date; a placeholder instead invites the user to open Watt.
+    title_visible = any(normalize(t).casefold() == normalize(s['title']).casefold() for t in nearby)
+    no_reading = any(normalize(t).casefold() == 'noreading' for t in nearby)
+    relative_time_visible = any(
+        re.search(r'\b(?:\d+\s*(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b|now\b)', t, re.IGNORECASE)
+        for t in nearby
+    )
+    placeholder_visible = bool(re.search(r'open\s*watt|fresh\s*reading', ' '.join(nearby), re.IGNORECASE))
+    if title_visible and no_reading and relative_time_visible and not placeholder_visible:
+        print('PASS: signed candidate registered and installed; after host exit, widget renders the matching fresh nonnumeric snapshot. Numeric device telemetry remains unverified.')
+        (root/'result.txt').write_text('nonnumeric-host-snapshot-match\n')
         break
 else:
-    raise SystemExit('No verified installed widget reading matching genuine host snapshot')
+    raise SystemExit('No verified installed widget rendering matching genuine host snapshot')
 PY
-echo 'PASS: signed candidate registered, installed through the system gallery and rendered a matching live host reading after host exit.'
