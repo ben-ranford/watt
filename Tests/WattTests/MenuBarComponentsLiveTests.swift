@@ -45,6 +45,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         setup.service = service
         await setup.refreshStatus(preferences: preferences)
         XCTAssertEqual(setup.statusTitle, "Off")
+        XCTAssertFalse(setup.canEnableAppEnergyImpact)
         XCTAssertEqual(setup.statusSubtitle, SettingsHelperRows.offSubtitle)
         let off = menuBarPanel(setup: setup, preferences: preferences)
         XCTAssertFalse(off.showsComponentSection)
@@ -54,6 +55,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         service.status = .connected
         await setup.turnOn(preferences: preferences)
         XCTAssertEqual(setup.statusTitle, "On")
+        XCTAssertTrue(setup.canEnableAppEnergyImpact)
         XCTAssertEqual(setup.statusSubtitle, SettingsHelperRows.statusSubtitle)
         XCTAssertTrue(preferences.componentReadings)
         let on = menuBarPanel(setup: setup, preferences: preferences)
@@ -66,7 +68,7 @@ final class MenuBarComponentsLiveTests: XCTestCase {
                                    timestamp: Date(), batteryState: .charging,
                                    capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
                                    source: .fixture, chargerWatts: 30, systemWatts: 18)
-        XCTAssertEqual(menuBarPanel(setup: setup, preferences: preferences, reading: waiting).componentsPowerLabel, "On")
+        XCTAssertEqual(menuBarPanel(setup: setup, preferences: preferences, reading: waiting).componentsPowerLabel, "Measuring…")
 
         service.status = .failed(.denied)
         await setup.refreshStatus(preferences: preferences)

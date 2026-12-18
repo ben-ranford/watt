@@ -7,6 +7,8 @@ struct WidgetPowerSnapshot: Codable, Equatable, Sendable {
     static let group = "GUT4TJFVQ2.io.github.ben-ranford.watt.widget"
     static let kind = "WattPowerWidget"
     static let maximumAge: TimeInterval = 30 * 60
+    // WidgetKit may defer requested reloads according to its system-managed budget.
+    static let reloadInterval: TimeInterval = 5 * 60
 
     let version: Int
     let timestamp: Date

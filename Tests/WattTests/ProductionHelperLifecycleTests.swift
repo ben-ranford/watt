@@ -369,6 +369,10 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         XCTAssertTrue(normalComposition.contains("appRouter.settingsHelperSetup.unavailableReason = .configurationFailure(error,"))
         XCTAssertTrue(normalComposition.contains("appRouter.settingsHelperSetup.service = helper.service"))
         XCTAssertTrue(normalComposition.contains("await helper.service.remove(receipt: receipt)"))
+        let installer = String(source[stores.upperBound...])
+        XCTAssertTrue(installer.contains("productionHelper?.usesAdministratorInstaller == true"),
+                      "Initially enrolled protected copies also need the installer after removal")
+        XCTAssertTrue(installer.contains("InstalledHelperAdoption.configureRetirement(of: helper, router: appRouter, powerStore: appPowerStore)"))
     }
 
     func testReadOnlyProcessInventoryCannotClaimCurrentExecutableAbsent() throws {

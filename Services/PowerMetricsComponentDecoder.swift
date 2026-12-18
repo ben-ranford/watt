@@ -16,6 +16,7 @@ enum PowerMetricsComponentDecoder {
     static let maximumRailMilliwatts = 200_000.0
 
     static func estimate(from reply: HelperReply) -> ServiceOutcome<ComponentEstimatePair> {
+        if reply.command == .sample, reply.status == .busy, reply.capture == nil { return .failure(.busy) }
         guard reply.command == .sample, reply.status == .sourceUnvalidated, let capture = reply.capture else {
             return .failure(.unknownStatus)
         }

@@ -3,6 +3,10 @@ import WidgetKit
 
 @MainActor
 final class WidgetPowerPublisher {
+    // Use existing system samples, without a separate timer. A bounded 30-second
+    // atomic write keeps the stored reading useful for manual widget refreshes.
+    static let publishInterval: TimeInterval = 30
+
     private let url: URL
     private let preferences: PreferencesStore
     private var lastAttempt: Date?
@@ -18,7 +22,7 @@ final class WidgetPowerPublisher {
         guard reading.source == .system, reading.freshness == .fresh, reading.hasCurrentObservation,
               reading.timestamp <= now, now.timeIntervalSince(reading.timestamp) < WidgetPowerSnapshot.maximumAge,
               !isWriting,
-              lastAttempt.map({ $0 > now || now.timeIntervalSince($0) >= 60 }) ?? true else { return }
+              Self.intervalDue(since: lastAttempt, at: now, interval: Self.publishInterval) else { return }
         let snapshot = Self.snapshot(reading, mode: preferences.displayMode, precision: preferences.precision)
         // At most one atomic write in flight. Sampling continues on the main
         // actor and there is no queue of old readings to publish afterwards.
@@ -32,11 +36,15 @@ final class WidgetPowerPublisher {
             guard let self else { return }
             self.isWriting = false
             guard wrote else { return }
-            if self.lastReload.map({ $0 > now || now.timeIntervalSince($0) >= 15 * 60 }) ?? true {
+            if Self.intervalDue(since: self.lastReload, at: now, interval: WidgetPowerSnapshot.reloadInterval) {
                 WidgetCenter.shared.reloadTimelines(ofKind: WidgetPowerSnapshot.kind)
                 self.lastReload = now
             }
         }
+    }
+
+    static func intervalDue(since last: Date?, at now: Date, interval: TimeInterval) -> Bool {
+        last.map { $0 > now || now.timeIntervalSince($0) >= interval } ?? true
     }
 
     static func snapshot(_ reading: PowerReading, mode: WattDisplayMode, precision: WattPrecision) -> WidgetPowerSnapshot {

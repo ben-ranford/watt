@@ -482,7 +482,7 @@ struct OfferComponentReadingsView: View {
     @EnvironmentObject private var router: AppRouter
 
     static let title = "CPU and GPU readings"
-    static let message = "The helper is optional. It adds CPU and GPU readings."
+    static let message = "The helper is optional. It adds CPU and GPU readings and relative app energy impact."
     static let unavailableTitle = "CPU and GPU readings aren’t available"
     static let installMessage = HelperPurpose.explanation + " Everything else works without it."
     static func unavailableMessage(for reason: HelperUnavailableReason) -> String {

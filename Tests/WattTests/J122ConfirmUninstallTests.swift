@@ -41,6 +41,31 @@ final class J122ConfirmUninstallTests: XCTestCase {
         XCTAssertFalse(router.uninstallInFlight)
     }
 
+    func testProductionRemovalResolvesTrustOnlyAtEachConfirmedRequest() async throws {
+        let router = AppRouter()
+        var failure = ServiceFailure.unknownStatus
+        var calls = 0
+        router.configureUninstall(factory: {
+            calls += 1
+            throw failure
+        })
+        XCTAssertEqual(calls, 0)
+        let presentation = router.beginUninstallPresentation()
+        router.requestUninstall(presentation: presentation, removing: false)
+        let first = try XCTUnwrap(router.uninstallIntent)
+        XCTAssertEqual(calls, 0)
+        failure = .untrustedIdentity
+        let firstOutcome = await router.confirmUninstall(first)
+        XCTAssertEqual(firstOutcome, .failed(.untrustedIdentity))
+        XCTAssertEqual(calls, 1)
+        router.requestUninstall(presentation: presentation, removing: false)
+        let retry = try XCTUnwrap(router.uninstallIntent)
+        failure = .invalidData
+        let nextOutcome = await router.confirmUninstall(retry)
+        XCTAssertEqual(nextOutcome, .failed(.invalidData))
+        XCTAssertEqual(calls, 2)
+    }
+
     func testCancelRetryCloseAndStaleGeneration() async throws {
         let router = AppRouter()
         var calls = 0

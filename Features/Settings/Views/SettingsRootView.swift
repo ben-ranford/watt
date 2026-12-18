@@ -101,7 +101,7 @@ enum HelperInstallOffer {
 
 /// What the helper is for, in the words the install button sits beside.
 enum HelperPurpose {
-    static let explanation = "The helper lets Watt? show how much power your CPU, GPU and Neural Engine use. macOS only shares those readings with tools that have administrator access, so it asks for your password once. It also keeps Watt? in a protected folder, so only genuine Watt? updates can replace it."
+    static let explanation = "The helper lets Watt? show how much power your CPU, GPU and Neural Engine use and rank apps by relative energy impact. macOS only shares those readings with tools that have administrator access, so it asks for your password once. It also keeps Watt? in a protected folder, so only genuine Watt? updates can replace it."
     static let installing = "Installing the helper…"
 }
 
@@ -178,7 +178,7 @@ struct SettingsRootView: View {
         _ = await PowerNotificationDelivery.deliver(store: store, router: router)
     }
     static let removeHelperTitle = "Remove the helper?"
-    static let removeHelperMessage = "Components stop and the menu bar switches to Delta. Turn it back on any time."
+    static let removeHelperMessage = "Component readings and app energy impact stop. The menu bar switches to Delta. Turn the helper back on any time."
     static let helperRemovalNeedsAdministrator = "Removing the helper needs Touch ID or your administrator password. The helper is still on."
     static let componentsSubtitle = "Two fit."
     static let componentSelectionSubtitle = "Two fit. More crowd the menu bar."
@@ -366,9 +366,10 @@ struct SettingsRootView: View {
                         .accessibilityIdentifier("settings.smoothReadings")
                         Toggle(isOn: $preferences.appEnergyImpactEnabled) {
                             Text("App energy impact")
-                            Text("Ranks apps while the panel is open using the optional helper. Component readings pause during sampling. App activity stays on this Mac.")
+                            Text(router.settingsHelperSetup.appEnergyImpactSubtitle)
                         }
                         .accessibilityIdentifier("settings.appEnergyImpact")
+                        .disabled(!router.settingsHelperSetup.canEnableAppEnergyImpact)
 
                     }
                 }
@@ -1267,6 +1268,12 @@ final class SettingsHelperSetup: ObservableObject {
     var componentsInstallSubtitle: String { installPresence.componentsSubtitle }
     /// The helper is installed or enabled and answering. This is what Components shows as on.
     var helperResponding: Bool { helperOn || ipcResponding }
+    var canEnableAppEnergyImpact: Bool { helperResponding && !isRemoving }
+    var appEnergyImpactSubtitle: String {
+        canEnableAppEnergyImpact
+            ? "Ranks apps while the panel is open. Component readings pause during sampling. App activity stays on this Mac."
+            : "Install and enable the helper to rank apps by relative energy impact."
+    }
     var hasHelperForComponents: Bool {
         // Verified removal can leave a service adapter alive in this process.
         helperResponding || installPresence != .notInstalled || (helperServiceAvailable && !wasRemoved)
@@ -1407,6 +1414,16 @@ final class SettingsHelperSetup: ObservableObject {
         case .failed: return "Helper setup could not be verified. Try again."
         }
     }
+    /// A protected installation's trust pins were removed. Its driver cannot register
+    /// again; the next install must run the reviewed administrator installer.
+    func releaseAdministratorHelper() {
+        service = nil
+        unavailableReason = .installationRequired
+        repairReceipt = nil
+        pendingRepair = { false }
+        captureDiagnostic = nil
+    }
+
     func resetAfterVerifiedRemoval() {
         wasRemoved = true
         reconnectedFromLastInstall = false
