@@ -143,6 +143,8 @@ private struct StatusPanelPowerModeHost<Content: View>: View {
 /// The dropdown's content size. Height follows the fitted panel and is clamped
 /// to the visible screen only when the rows would not fit.
 enum StatusPanelMetrics {
+    fileprivate static let measurementHeightLimit: CGFloat = 8_000
+
     static func contentSize(fitting: CGSize, visibleHeight: CGFloat) -> NSSize {
         let width = max(WattSpacing.panelWidth, fitting.width.rounded(.up))
         let fittedHeight = max(1, fitting.height.rounded(.up))
@@ -160,13 +162,13 @@ enum StatusPanelMetrics {
         view.window?.screen?.visibleFrame.height ?? NSScreen.main?.visibleFrame.height ?? 0
     }
 
-    /// The live hosting view repeats the popover's current height. A new host
-    /// of the same root view is unconstrained, so turning Components off can shrink it.
+    /// Measure the current SwiftUI tree independently of the popover's
+    /// existing frame, giving grouped forms room for their full content.
     @MainActor
     static func fittedContentSize(of controller: NSViewController) -> CGSize? {
         guard let measuring = controller as? StatusPanelContentMeasuring else { return nil }
         let fitted = measuring.statusPanelContentSize()
-        guard fitted.width > 1, fitted.height > 1, fitted.height < 8_000 else { return nil }
+        guard fitted.width > 1, fitted.height > 1, fitted.height < measurementHeightLimit else { return nil }
         return fitted
     }
 
@@ -181,9 +183,9 @@ enum StatusPanelMetrics {
         let visible = visibleHeight(for: host)
         let size = contentSize(fitting: fitted, visibleHeight: visible)
         if let popover = StatusPanelAnchor.popover(from: host) {
-            host.window?.contentViewController?.preferredContentSize = size
             guard abs(popover.contentSize.width - size.width) > 0.5
                     || abs(popover.contentSize.height - size.height) > 0.5 else { return }
+            host.window?.contentViewController?.preferredContentSize = size
             popover.contentSize = size
             return
         }
@@ -251,10 +253,7 @@ private protocol StatusPanelContentMeasuring: AnyObject {
 @MainActor
 extension NSHostingController: StatusPanelContentMeasuring {
     func statusPanelContentSize() -> CGSize {
-        let probe = NSHostingView(rootView: rootView)
-        probe.frame = NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 1)
-        probe.layoutSubtreeIfNeeded()
-        return probe.fittingSize
+        sizeThatFits(in: CGSize(width: WattSpacing.panelWidth, height: StatusPanelMetrics.measurementHeightLimit))
     }
 }
 

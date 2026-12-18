@@ -243,6 +243,75 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertFalse(removed.componentReadings)
     }
 
+    func testFirstOptInProbePersistsComponentsAndStopsRetrying() async throws {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.componentReadings = false
+        let service = FakeHelperService()
+        service.status = .connected
+        let setup = SettingsHelperSetup(service: service)
+        var sleeps = 0
+
+        setup.armComponentsOptIn(preferences, pause: { sleeps += 1 })
+        let probe = try XCTUnwrap(setup.componentsOptInProbe)
+        await probe.value
+        XCTAssertTrue(preferences.componentReadings)
+        XCTAssertTrue(setup.helperResponding)
+        XCTAssertEqual(sleeps, 1)
+        XCTAssertTrue(probe.isCancelled)
+        XCTAssertNil(setup.componentsOptInProbe)
+
+        preferences.componentReadings = false
+        setup.armComponentsOptIn(preferences, pause: { sleeps += 1 })
+        XCTAssertTrue(preferences.componentReadings, "An already-answering helper needs no probe")
+        XCTAssertEqual(sleeps, 1)
+        XCTAssertNil(setup.componentsOptInProbe)
+    }
+
+    func testLateAnswerOrRemovalCancelsAnActiveOptInSleepWithoutPollingAgain() async throws {
+        for removed in [false, true] {
+            let preferences = PreferencesStore(storage: InMemoryStorage())
+            preferences.componentReadings = false
+            let setup = SettingsHelperSetup()
+            var sleeps = 0
+            var presenceChecks = 0
+            var sleeping: CheckedContinuation<Void, Never>?
+            let secondSleep = expectation(description: "one unsuccessful probe followed by a sleep")
+            setup.presenceProbe = {
+                presenceChecks += 1
+                return .notInstalled
+            }
+
+            setup.armComponentsOptIn(preferences, pause: {
+                sleeps += 1
+                guard sleeps == 2 else { return }
+                await withCheckedContinuation { continuation in
+                    sleeping = continuation
+                    secondSleep.fulfill()
+                }
+                try Task.checkCancellation()
+            })
+            let probe = try XCTUnwrap(setup.componentsOptInProbe)
+            defer { probe.cancel() }
+            await fulfillment(of: [secondSleep], timeout: 2)
+            let suspended = try XCTUnwrap(sleeping)
+            XCTAssertEqual(presenceChecks, 1)
+            XCTAssertFalse(preferences.componentReadings)
+
+            if removed { setup.resetAfterVerifiedRemoval() }
+            setup.noteHelperResponding(true)
+            let checksAfterResponse = presenceChecks
+            XCTAssertEqual(preferences.componentReadings, !removed)
+            XCTAssertTrue(probe.isCancelled)
+            XCTAssertNil(setup.componentsOptInProbe)
+
+            suspended.resume()
+            await probe.value
+            XCTAssertEqual(sleeps, 2, "The cancelled sleep must be the last one")
+            XCTAssertEqual(presenceChecks, checksAfterResponse, "No further helper status probe after the answer or removal")
+            XCTAssertEqual(preferences.componentReadings, !removed)
+        }
+    }
+
     func testDropdownProbeShowsComponentsWithoutASettingsPing() async {
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.componentReadings = false

@@ -311,8 +311,10 @@ enum StatusItemLaunchGate {
 }
 
 enum StatusItemLaunchTiming {
-    static let predecessorPollNanoseconds: UInt64 = 50_000_000
-    static let predecessorPollAttempts = 600
+    static let predecessorPollInterval: Duration = .milliseconds(250)
+    static let predecessorPollTolerance: Duration = .milliseconds(25)
+    static let predecessorWaitLimit: Duration = .seconds(30)
+    static let predecessorPollAttempts = 120
     /// Hosts whose status bar window is still zero-height at launch.
     static let menuBarSettleNanoseconds: UInt64 = 500_000_000
 }
@@ -338,14 +340,19 @@ enum StatusItemLaunchSequence {
         predecessorPID: Int32?,
         maxPauses: Int,
         isRunning: @escaping @MainActor (Int32) -> Bool,
-        pause: @escaping @MainActor () async -> Void,
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
+        pause: @escaping @MainActor (ContinuousClock.Instant, Duration) async -> Void,
         install: @escaping @MainActor () -> Void
     ) async {
         guard launchFinished, !Task.isCancelled else { return }
+        let deadline = now().advanced(by: StatusItemLaunchTiming.predecessorWaitLimit)
         var pauses = 0
-        while let predecessorPID, predecessorPID > 1, pauses < maxPauses, !Task.isCancelled, isRunning(predecessorPID) {
+        while let predecessorPID, predecessorPID > 1, pauses < maxPauses, !Task.isCancelled,
+              now() < deadline, isRunning(predecessorPID) {
+            let wake = min(now().advanced(by: StatusItemLaunchTiming.predecessorPollInterval), deadline)
+            let tolerance = min(StatusItemLaunchTiming.predecessorPollTolerance, wake.duration(to: deadline))
             pauses += 1
-            await pause()
+            await pause(wake, tolerance)
         }
         guard !Task.isCancelled else { return }
         install()
