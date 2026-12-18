@@ -479,9 +479,9 @@ final class PowerReadingStore: ObservableObject {
         // Allow the existing component sample and minimum start interval to finish.
         // Do not let periodic component refreshes consume every available slot.
         for attempt in 0..<5 {
-            guard !Task.isCancelled else { return .unavailable }
+            guard !Task.isCancelled, appEnergyRequest == request else { return .unavailable }
             let outcome = await service.sampleAppEnergy()
-            guard !Task.isCancelled else { return .unavailable }
+            guard !Task.isCancelled, appEnergyRequest == request else { return .unavailable }
             if outcome != .busy || attempt == 4 { return outcome }
             do { try await Task.sleep(for: .seconds(1)) }
             catch { return .unavailable }
@@ -496,6 +496,19 @@ final class PowerReadingStore: ObservableObject {
         Task { await runComponentSampling() }
     }
 
+    /// Do not let a removed trust generation's sampler or late reply survive
+    /// adoption of the newly installed helper. System readings are unaffected.
+    func detachComponentTelemetry() {
+        componentTelemetry = nil
+        appEnergyRequest = nil
+        lastComponentStart = nil
+        lastAcquisition = nil
+        invalidateComponents()
+        componentEpoch &+= 1
+        componentPause?.cancel()
+        resumeComponentWaiters()
+    }
+
     private var componentSamplerRunning = false
     private var componentSamplingIsNeeded: Bool { componentSamplingPolicy?() ?? true }
 
@@ -505,14 +518,14 @@ final class PowerReadingStore: ObservableObject {
         guard componentTelemetry != nil, !componentSamplerRunning else { return }
         componentSamplerRunning = true
         defer { componentSamplerRunning = false }
-        while !Task.isCancelled {
+        while !Task.isCancelled, componentTelemetry != nil {
             if !componentSamplingIsNeeded {
                 await waitForComponentDemand()
                 continue
             }
             let started = clock.uptime
             await refreshComponents()
-            if Task.isCancelled { return }
+            if Task.isCancelled || componentTelemetry == nil { return }
             if !componentSamplingIsNeeded { continue }
             let delay = max(0.05, Self.componentSampleGap - (clock.uptime - started))
             do { try await pauseWhileNeeded(delay: delay, tolerance: Self.samplingTolerance(for: delay)) }

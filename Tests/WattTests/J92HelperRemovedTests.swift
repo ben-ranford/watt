@@ -192,6 +192,59 @@ final class J92HelperRemovedTests: XCTestCase {
         XCTAssertFalse(setup.canRemoveHelper)
     }
 
+    func testVerifiedProtectedRemovalReopensInstallerWithoutRestarting() async {
+        let router = AppRouter()
+        let setup = router.settingsHelperSetup
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        let driver = J92RegistrationDriver()
+        driver.current = .requiresApproval
+        let service = HelperLifecycleAdapter(driver: driver, transport: J92DisconnectedTransport(), expectedPeer: driver.peer)
+        let transport = ProductionHelperIPC(connectionFactory: { fatalError("No privileged connection in this test") })
+        let helper = ProductionHelperComposition(service: service, transport: transport,
+            lowPowerModeHelper: LowPowerModeHelper(transport: transport, registrationAvailable: { false }),
+            removalReceipt: { OperationReceipt(createdAt: Date()) },
+            updateReceipt: { OperationReceipt(createdAt: Date()) }, hasPendingUpdate: { false },
+            usesAdministratorInstaller: true)
+        let powerStore = PowerReadingStore(currentReading: .sampleCharging)
+        setup.service = service
+        setup.presenceProbe = { driver.current == .absent ? .notInstalled : .otherCopy }
+        setup.unavailableReason = .installationRequired
+        var installerCalls = 0
+        let replacement = ApprovalService()
+        replacement.status = .connected
+        defer { setup.installHelper = nil }
+        setup.installHelper = {
+            installerCalls += 1
+            setup.service = replacement
+            await setup.refreshStatus(preferences: preferences)
+            return nil
+        }
+        InstalledHelperAdoption.configureRetirement(of: helper, router: router, powerStore: powerStore)
+        router.removeInstalledHelper = { .cancelled }
+        let cancelled = await router.removeVerifiedHelper(preferences: preferences)
+        XCTAssertEqual(cancelled, .cancelled)
+        XCTAssertNotNil(setup.service)
+        XCTAssertNotNil(router.retireInstalledHelper)
+        XCTAssertFalse(setup.canInstallHelper)
+        XCTAssertEqual(installerCalls, 0)
+
+        router.removeInstalledHelper = { await service.remove(receipt: OperationReceipt(createdAt: Date())) }
+        let removed = await router.removeVerifiedHelper(preferences: preferences)
+        XCTAssertEqual(removed, .verifiedAbsent)
+        XCTAssertNil(router.removeInstalledHelper)
+        XCTAssertNil(router.retireInstalledHelper)
+        XCTAssertNil(setup.service)
+        XCTAssertTrue(setup.wasRemoved)
+        XCTAssertTrue(setup.canInstallHelper)
+        XCTAssertEqual(setup.helperInstallButtonTitle, "Install Helper…")
+        XCTAssertFalse(setup.canTurnOn, "Do not register using deleted trust pins")
+        let failure = await setup.installFromInterface(preferences: preferences)
+        XCTAssertNil(failure)
+        XCTAssertEqual(installerCalls, 1)
+        XCTAssertTrue(setup.helperOn)
+        XCTAssertFalse(setup.wasRemoved)
+    }
+
     private func settingsSource() throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return try String(contentsOf: root.appendingPathComponent("Features/Settings/Views/SettingsRootView.swift"), encoding: .utf8)

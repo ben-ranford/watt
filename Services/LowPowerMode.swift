@@ -203,7 +203,7 @@ final class LowPowerModeModel: ObservableObject {
         self.read = read
     }
 
-    func attachHelper(_ helper: any LowPowerModeHelping) {
+    func attachHelper(_ helper: (any LowPowerModeHelping)?) {
         self.helper = helper
         helperGeneration = UUID()
         systemDidChange()

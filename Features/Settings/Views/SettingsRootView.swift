@@ -1407,6 +1407,16 @@ final class SettingsHelperSetup: ObservableObject {
         case .failed: return "Helper setup could not be verified. Try again."
         }
     }
+    /// A protected installation's trust pins were removed. Its driver cannot register
+    /// again; the next install must run the reviewed administrator installer.
+    func releaseAdministratorHelper() {
+        service = nil
+        unavailableReason = .installationRequired
+        repairReceipt = nil
+        pendingRepair = { false }
+        captureDiagnostic = nil
+    }
+
     func resetAfterVerifiedRemoval() {
         wasRemoved = true
         reconnectedFromLastInstall = false

@@ -28,6 +28,7 @@ enum InstalledHelperAdoption {
         let helper: ProductionHelperComposition
         do { helper = try ProductionHelperComposition.adoptInstalled() }
         catch { return (error as? ServiceFailure) ?? .untrustedIdentity }
+        router.retireHelperConnection()
         router.helperChangedAfterUpdate = helper.hasPendingUpdate
         router.settingsHelperSetup.service = helper.service
         router.lowPowerMode?.attachHelper(helper.lowPowerModeHelper)
@@ -35,16 +36,15 @@ enum InstalledHelperAdoption {
         router.settingsHelperSetup.captureDiagnostic = {
             await HelperDiagnosticExport.present(transport: helper.transport)
         }
-        let previousRemoval = router.removeFromSettings
         var helperRemovalReceipt: OperationReceipt?
-        router.removeFromSettings = { target in
-            guard target == .helper else { return await previousRemoval(target) }
+        router.removeInstalledHelper = {
             let receipt = helperRemovalReceipt ?? helper.removalReceipt()
             helperRemovalReceipt = receipt
             let result = await helper.service.remove(receipt: receipt)
             if case .verifiedAbsent = result { helperRemovalReceipt = nil }
             return result
         }
+        configureRetirement(of: helper, router: router, powerStore: powerStore)
         powerStore?.attachComponentTelemetry(ProductionHelperTelemetry(transport: helper.transport))
         helper.transport.onInvalidated = { [weak powerStore, weak service = helper.service] in
             service?.connectionLost()
@@ -58,6 +58,23 @@ enum InstalledHelperAdoption {
         }
         await router.settingsHelperSetup.refreshStatus(preferences: preferences)
         return nil
+    }
+
+    /// A verified protected removal ends the old trust generation. An enrolled
+    /// certificate helper instead keeps its driver for ServiceManagement registration.
+    static func configureRetirement(of helper: ProductionHelperComposition,
+                                    router: AppRouter, powerStore: PowerReadingStore?) {
+        guard helper.usesAdministratorInstaller else { return }
+        router.retireInstalledHelper = { [weak router, weak powerStore] in
+            helper.transport.onInvalidated = nil
+            helper.transport.onResponsiveness = nil
+            helper.transport.invalidate()
+            powerStore?.detachComponentTelemetry()
+            router?.lowPowerMode?.attachHelper(nil)
+            router?.removeInstalledHelper = nil
+            router?.helperChangedAfterUpdate = { false }
+            router?.settingsHelperSetup.releaseAdministratorHelper()
+        }
     }
 }
 
@@ -440,10 +457,8 @@ struct WattApp: App {
             appRouter.settingsHelperSetup.captureDiagnostic = {
                 await HelperDiagnosticExport.present(transport: helper.transport)
             }
-            let previousRemoval = appRouter.removeFromSettings
             var helperRemovalReceipt: OperationReceipt?
-            appRouter.removeFromSettings = { target in
-                guard target == .helper else { return await previousRemoval(target) }
+            appRouter.removeInstalledHelper = {
                 let receipt = helperRemovalReceipt ?? helper.removalReceipt()
                 helperRemovalReceipt = receipt
                 let result = await helper.service.remove(receipt: receipt)
@@ -509,8 +524,13 @@ struct WattApp: App {
         productionHelper?.transport.onResponsiveness = { [weak appRouter] responding in
             appRouter?.settingsHelperSetup.noteHelperResponding(responding)
         }
-        if productionHelper == nil, !Self.isHarnessLaunch, !protectedFolder,
-           appRouter.settingsHelperSetup.unavailableReason == .installationRequired {
+        if let helper = productionHelper {
+            InstalledHelperAdoption.configureRetirement(of: helper, router: appRouter, powerStore: appPowerStore)
+        }
+        if !Self.isHarnessLaunch, !protectedFolder,
+           productionHelper?.usesAdministratorInstaller == true
+               || (productionHelper == nil && appRouter.settingsHelperSetup.unavailableReason == .installationRequired) {
+            appRouter.settingsHelperSetup.presenceProbe = { HelperInstallPresence.current() }
             let installer = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/WattHelperInstaller")
             if FileManager.default.isExecutableFile(atPath: installer.path) {
                 appRouter.settingsHelperSetup.installHelper = { [weak appRouter, weak appPowerStore] in

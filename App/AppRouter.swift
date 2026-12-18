@@ -766,6 +766,15 @@ final class AppRouter: ObservableObject {
     }
     // Installed composition may inject verified service adapters. Never simulate success.
     var removeFromSettings: (SettingsRemoval) async -> RemovalOutcome = { _ in .failed(.unknownStatus) }
+    /// Replace the currently enrolled helper independently of the uninstall transaction.
+    var removeInstalledHelper: (() async -> RemovalOutcome)?
+    var retireInstalledHelper: (() -> Void)?
+
+    func retireHelperConnection() {
+        let retire = retireInstalledHelper
+        retireInstalledHelper = nil
+        retire?()
+    }
     // Adapter-owned effects; pending UI never synthesizes approval or cancellation success.
     var openApprovalSettings: () -> Void = { SMAppService.openSystemSettingsLoginItems() }
     var cancelOnboardingApproval: () -> Void = {}
@@ -804,9 +813,12 @@ final class AppRouter: ObservableObject {
         await settingsHelperSetup.refreshStatus()
         guard settingsHelperSetup.canRemoveHelper else { return .failed(.unknownStatus) }
         guard settingsHelperSetup.beginRemoval() else { return .failed(.unknownStatus) }
-        let result = await removeFromSettings(.helper)
+        let result: RemovalOutcome
+        if let removeInstalledHelper { result = await removeInstalledHelper() }
+        else { result = await removeFromSettings(.helper) }
         settingsHelperSetup.endRemoval()
         if case .verifiedAbsent = result {
+            retireHelperConnection()
             preferences.componentReadings = false
             preferences.displayMode = .delta
             settingsHelperSetup.resetAfterVerifiedRemoval()

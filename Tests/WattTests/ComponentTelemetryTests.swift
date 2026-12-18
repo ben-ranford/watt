@@ -382,6 +382,37 @@ final class AppEnergyImpactTests: XCTestCase {
         XCTAssertEqual(source.componentCalls, 1)
     }
 
+    func testRemovedHelperLateResultCannotReplaceNewHelperSampling() async {
+        let clock = FakeWattClock()
+        let old = SuspendedEnergySource()
+        let replacement = SuspendedEnergySource()
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: old)
+        store.setComponentSamplingPolicy { false }
+        let oldRequest = Task { await store.sampleAppEnergy() }
+        while old.pending == nil { await Task.yield() }
+        store.detachComponentTelemetry()
+        let absent = await store.sampleAppEnergy()
+        XCTAssertEqual(absent, .helperUnavailable)
+        store.attachComponentTelemetry(replacement)
+        let request = Task { await store.sampleAppEnergy() }
+        while replacement.pending == nil { await Task.yield() }
+        old.pending?.resume(returning: .ranked([], coverage: .appCoalitions))
+        let obsolete = await oldRequest.value
+        XCTAssertEqual(obsolete, .unavailable)
+        let busy = await store.sampleAppEnergy()
+        XCTAssertEqual(busy, .busy, "Old completion must not release the new helper reservation")
+        replacement.pending?.resume(returning: .unavailable)
+        _ = await request.value
+        let pair = ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1),
+                                         duration: 1, cpuWatts: 3, gpuWatts: 2, provenance: "Test source with established units")
+        replacement.componentOutcome = .success(pair)
+        await store.refreshComponents()
+        XCTAssertEqual(store.freshComponentEstimate, pair)
+        XCTAssertEqual(old.componentCalls, 0)
+        XCTAssertEqual(replacement.componentCalls, 1)
+        store.detachComponentTelemetry()
+    }
+
     private final class OldHelper: ComponentHelperTransport {
         var commands: [HelperCommand] = []
         func connect() async throws -> HelperPeer { .init(identifier: "test", team: "test", protocolVersion: 1) }
