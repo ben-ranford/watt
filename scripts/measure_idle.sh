@@ -23,6 +23,11 @@ PYAPP
 OUT="${2:?pass an output directory}"
 mkdir -p "${OUT}"
 OUT="$(cd "${OUT}" && pwd -P)"
+MODE="${WATT_BENCHMARK_MODE:-full}"
+if [[ "${MODE}" != full && "${MODE}" != closed ]]; then
+  echo "BLOCKED: unsupported benchmark mode ${MODE}" >&2
+  exit 2
+fi
 REPORT="${OUT}/report.txt"
 BIN="${APP}/Contents/MacOS/Watt"
 test -x "${BIN}"
@@ -48,6 +53,7 @@ fi
 
 BID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "${APP}/Contents/Info.plist")"
 log "commit: ${WATT_BENCHMARK_SHA:?pass exact source commit}"
+log "mode: ${MODE}"
 log "macos: $(sw_vers -productVersion) ($(sw_vers -buildVersion)); arch: $(uname -m)"
 log "version: $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${APP}/Contents/Info.plist")"
 log "bundle: ${BID}"
@@ -144,6 +150,56 @@ sample() {
   "${OUT}/sample" "${pid}" "${BIN}" "$2" > "${OUT}/$1.csv"
 }
 
+# On an ordinary launch with completed onboarding, AppRouter presents Settings.
+# Keep collecting launch counters while dismissing that exact window, as a user
+# would before settling into menu-bar-only operation. Never close other windows.
+sample_after_closing_settings() {
+  local label="$1" seconds="$2" sampler_pid
+  sample "${label}" "${seconds}" &
+  sampler_pid=$!
+  sleep 5
+  if ! osascript - "${pid}" > "${OUT}/${label}-settings-close.log" 2>&1 <<'APPLESCRIPT'
+on run argv
+    set wanted to item 1 of argv as integer
+    tell application "System Events"
+        set targetProcess to first application process whose unix id is wanted
+        tell targetProcess
+            log ("PID: " & (unix id as text))
+            repeat with w in (get windows)
+                set windowTitle to name of w
+                set windowRole to value of attribute "AXRole" of w
+                set windowSubrole to value of attribute "AXSubrole" of w
+                log {"before", windowTitle, windowRole, windowSubrole, size of w}
+                if windowRole is "AXWindow" and windowSubrole is "AXStandardWindow" and windowTitle is in {"Watt? Settings", "Settings"} then
+                    set closeButton to value of attribute "AXCloseButton" of w
+                    if closeButton is missing value then error "Settings close button unavailable"
+                    click closeButton
+                    log ("closed Settings: " & windowTitle)
+                end if
+            end repeat
+            delay 1
+            repeat with w in (get windows)
+                log {"after", name of w, value of attribute "AXRole" of w, size of w}
+            end repeat
+            if (count of menu bars) >= 2 then
+                log {"status menu item count", count of menu bar items of menu bar 2}
+            else
+                log "status menu unavailable"
+            end if
+        end tell
+    end tell
+end run
+APPLESCRIPT
+  then
+    log "${label}: INCOMPLETE; Settings dismissal unavailable; see ${label}-settings-close.log"
+    benchmark_failed=1
+  fi
+  if ! wait "${sampler_pid}"; then
+    log "${label}: INCOMPLETE; launch sampler failed"
+    benchmark_failed=1
+  fi
+}
+
 summarize() {
   python3 - "${OUT}/$1.csv" "$1" "$2" "$3" "$4" <<'PY' | tee -a "${REPORT}"
 import csv, statistics, sys
@@ -224,12 +280,13 @@ APPLESCRIPT
 }
 
 launch off
-sample closed-off 120
+# Match the enabled launch horizon so an erroneous delayed check would be observable.
+sample_after_closing_settings closed-off 195
 summarize closed-off 60 120 closed || benchmark_failed=1
-sample_panel panel-open-off
+if [[ "${MODE}" == full ]]; then sample_panel panel-open-off; fi
 if capture_update_evidence disabled-checks && grep -q "keeper pid=${pid}" "${OUT}/disabled-checks-evidence.log" &&
    ! grep -q 'update check start automatic' "${OUT}/disabled-checks-evidence.log"; then
-  log "disabled-checks: no automatic check observed throughout the sampled launch/panel horizon; keeper log confirms process identity"
+  log "disabled-checks: no automatic check observed throughout the sampled horizon; keeper log confirms process identity"
 else
   log "disabled-checks: INCOMPLETE/FAIL; log unavailable, keeper not confirmed, or an automatic check was observed"
   benchmark_failed=1
@@ -239,7 +296,7 @@ cleanup
 launch on
 # Common launch horizon includes both scheduled checks plus their 60s deadline.
 # This records total work, not just the quiet window before a deferred request.
-sample launch-updates-on 195
+sample_after_closing_settings launch-updates-on 195
 summarize launch-updates-on 60 120 closed || benchmark_failed=1
 summarize launch-updates-on 0 195 launch || benchmark_failed=1
 if capture_update_evidence transfer &&
@@ -253,7 +310,11 @@ else
   log "transfer: INCOMPLETE/FAIL; keeper, automatic check, network request start and finish, and outcome not all observed"
   benchmark_failed=1
 fi
-sample_panel panel-open-on
+if [[ "${MODE}" == full ]]; then
+  sample_panel panel-open-on
+else
+  log "panel-open-off/on: skipped for closed-only rerun; requires separate matched open-panel artifact"
+fi
 cleanup
 log "done"
 exit "${benchmark_failed}"

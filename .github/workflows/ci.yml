@@ -321,6 +321,7 @@ jobs:
       - name: Build matched Release apps and measure
         env:
           WATT_DISPOSABLE_BENCHMARK: '1'
+          WATT_BENCHMARK_MODE: ${{ contains(github.event.pull_request.labels.*.name, 'performance-closed') && 'closed' || 'full' }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail

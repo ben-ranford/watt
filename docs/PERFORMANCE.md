@@ -168,6 +168,10 @@ base commit and the tested PR merge tree with the same ad-hoc Release settings
 and verified public update configuration. Both builds run on the same runner
 in baseline–candidate–candidate–baseline order. The artifact
 `matched-performance` contains source SHAs, build logs, raw samples and reports.
+Add the `performance-closed` label alongside `performance` for a rerun of just
+the quiet-window and launch-transfer rows. This mode retains the four alternating
+runs and explicitly skips the open rows, which require separate matched evidence
+from the same app sources. Full benchmarking is the default.
 No signing secrets are needed for these measurements. Both apps are placed
 under a private, unique directory in the runner's Applications folder, as
 required by the production updater; the build directories are not supported
@@ -191,8 +195,15 @@ variation across the two runs per build rather than a fixed percentage target.
 A missing process, reused PID, missing samples, memory or reset counters fails
 the measurement. This is distinct from the older `top`/`powermetrics` results.
 
-- With checks off, sample 60–120 seconds after launching the real app. Require
-  no visible content window throughout. On systems that no longer expose an
+- With checks off, collect the same 195-second launch horizon as the enabled
+  lane so that an erroneous deferred check would be observable. Summarize the
+  quiet interval 60–120 seconds after launching the real app. Require
+  no visible content window throughout. An ordinary launch with completed
+  onboarding presents Settings; the sampler starts immediately and the script
+  dismisses only a standard Settings window of the exact Watt PID after five
+  seconds, preserving before/after accessibility evidence. Unknown windows are
+  left alone, and the quiet row still requires zero visible content windows.
+  On systems that no longer expose an
   app-owned status-item window, report it as a launch-relative quiet process
   sample; the exact status-item appearance time cannot be established.
 - Attempt to open the real status panel with checks off and again after the enabled-check launch horizon on the disposable runner. Require
