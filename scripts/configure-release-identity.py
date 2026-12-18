@@ -45,7 +45,7 @@ try:
     project_path = root / 'Watt.xcodeproj/project.pbxproj'
     project = json.loads(subprocess.check_output(['/usr/bin/plutil', '-convert', 'json', '-o', '-', str(project_path)]))
     objects = project['objects']; project_text = project_path.read_text()
-    targets = {'Watt': '', 'WattHelper': '.helper', 'WattMaintenance': '.maintenance', 'WattHelperInstaller': '.installer', 'WattTests': '.WattTests', 'WattUITests': '.WattUITests'}
+    targets = {'Watt': '', 'WattHelper': '.helper', 'WattMaintenance': '.maintenance', 'WattHelperInstaller': '.installer', 'WattTests': '.WattTests', 'WattUITests': '.WattUITests', 'WattPowerWidget': '.widget'}
     def serial(value):
         # macOS plutil turns bare YES/NO into JSON booleans. Keep those tokens so a later --write stays valid.
         if isinstance(value, dict): return '{ ' + ' '.join(json.dumps(k) + ' = ' + serial(v) + ';' for k, v in value.items()) + ' }'

@@ -240,9 +240,29 @@ enum SystemPowerSourceParser {
             adapterSerial: serial?.serial,
             chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil,
             adapterSerialRatedWatts: serial?.ratedWatts,
-            systemDrawOrigin: draw.origin)
+            systemDrawOrigin: draw.origin,
+            batteryHealth: battery == nil ? nil : batteryHealth(snapshot.batteryProperties))
         try reading.validate()
         return reading
+    }
+
+    private static func batteryHealth(_ properties: [String: Any]?) -> BatteryHealth? {
+        guard let properties else { return nil }
+        let nested = properties["BatteryData"] as? [String: Any] ?? [:]
+        func raw(_ keys: [String], minimum: Int) -> Int? {
+            for key in keys {
+                for dictionary in [properties, nested] {
+                    guard let value = capacity(dictionary[key]), let integer = Int(exactly: value),
+                          integer >= minimum else { continue }
+                    return integer
+                }
+            }
+            return nil
+        }
+        let health = BatteryHealth(cycleCount: raw(["CycleCount"], minimum: 0),
+                                   designCapacity: raw(["DesignCapacity"], minimum: 1),
+                                   fullChargeCapacity: raw(["AppleRawMaxCapacity", "FullChargeCapacity", "NominalChargeCapacity"], minimum: 1))
+        return health.isValid ? health : nil
     }
 
     fileprivate static func boolean(_ value: Any?) -> Bool? {
@@ -584,7 +604,8 @@ final class SystemPowerSourceTelemetryService: TelemetryService {
         // gas gauge; they are numbers, not a second copy of PowerTelemetryData.
         var properties: [String: Any] = [:]
         for key in ["PowerTelemetryData", "AdapterDetails", "AppleRawAdapterDetails",
-                    "Voltage", "InstantAmperage", "Amperage"] {
+                    "Voltage", "InstantAmperage", "Amperage", "CycleCount", "DesignCapacity",
+                    "AppleRawMaxCapacity", "FullChargeCapacity", "NominalChargeCapacity", "BatteryData"] {
             guard let value = property(key, on: service) else { continue }
             properties[key] = value
         }

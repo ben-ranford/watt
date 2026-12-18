@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -1171,6 +1172,25 @@ class HomebrewCaskTests(unittest.TestCase):
         self.assertLess(text.index('sign-app'), text.index('notarize-app'))
         self.assertLess(text.index('notarize-app'), text.index('verify-release-readiness.sh local'))
         self.assertLess(text.index('hdiutil create'), text.index('notarize-dmg'))
+
+    def test_widget_group_is_shared_only_by_host_and_widget(self):
+        group = 'GUT4TJFVQ2.io.github.ben-ranford.watt.widget'
+        directory = ROOT / 'Resources/Entitlements'
+        host = plistlib.loads((directory / 'WattWidgetHost.entitlements').read_bytes())
+        widget = plistlib.loads((directory / 'WattWidget.entitlements').read_bytes())
+        local = plistlib.loads((directory / 'WattWidgetLocal.entitlements').read_bytes())
+        self.assertEqual(host, {'com.apple.security.application-groups': [group]})
+        self.assertEqual(widget, {
+            'com.apple.security.app-sandbox': True,
+            'com.apple.security.application-groups': [group],
+        })
+        self.assertEqual(local, {'com.apple.security.app-sandbox': True})
+        self.assertNotIn('com.apple.security.application-groups',
+                         plistlib.loads((directory / 'HardenedRuntime.entitlements').read_bytes()))
+        signer = (ROOT / 'scripts/developer-id.sh').read_text()
+        self.assertIn('Contents/PlugIns/WattPowerWidget.appex', signer)
+        self.assertIn('WattWidgetHost.entitlements', signer)
+        self.assertIn('WattWidget.entitlements', signer)
 
     def test_readiness_reads_signing_authority(self):
         # `codesign -dv` omits Authority lines; the identity check needs `-dvv`.

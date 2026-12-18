@@ -5,17 +5,19 @@ import Foundation
 /// Executable and arguments are supplied by trusted code, never by a wire request.
 public enum BoundedHelperProcess {
     public static func capture(executable: String, arguments: [String],
+                               runtimeSeconds: TimeInterval = HelperLimits.runtimeSeconds,
+                               captureByteLimit: Int = HelperLimits.captureBytes,
                                onSpawn: (@Sendable () -> Void)? = nil) async -> HelperCapture {
         let cancellation = CaptureCancellation()
         return await withTaskCancellationHandler {
-            await Task.detached { Self.run(cancellation, executable: executable, arguments: arguments, onSpawn: onSpawn) }.value
+            await Task.detached { Self.run(cancellation, executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds, captureByteLimit: captureByteLimit, onSpawn: onSpawn) }.value
         } onCancel: {
             cancellation.cancel()
         }
     }
 
     private static func run(_ cancellation: CaptureCancellation, executable: String, arguments: [String],
-                            onSpawn: (@Sendable () -> Void)?) -> HelperCapture {
+                            runtimeSeconds: TimeInterval, captureByteLimit: Int, onSpawn: (@Sendable () -> Void)?) -> HelperCapture {
         let startedAt = Date()
         let start = DispatchTime.now().uptimeNanoseconds
         func elapsed() -> Double { Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000 }
@@ -37,7 +39,8 @@ public enum BoundedHelperProcess {
             reaped = true // No child was created.
             return result()
         }
-        guard pipe(&out) == 0, pipe(&err) == 0 else { return result() }
+        guard (1...HelperLimits.appEnergyCaptureBytes).contains(captureByteLimit),
+              pipe(&out) == 0, pipe(&err) == 0 else { return result() }
         for fd in out + err {
             guard fcntl(fd, F_SETFD, FD_CLOEXEC) != -1 else { return result() }
         }
@@ -58,6 +61,10 @@ public enum BoundedHelperProcess {
         // Deliberately fixed minimal environment; no inherited DYLD or caller state.
         let env = [strdup("PATH=/usr/bin:/bin"), strdup("LC_ALL=C"), nil]
         defer { for pointer in argv + env { free(pointer) } }
+        guard !cancellation.isCancelled else {
+            status = .cancelled
+            return result()
+        }
         var pid: pid_t = 0
         let spawnResult = argv.withUnsafeBufferPointer { args in
             env.withUnsafeBufferPointer { environment in
@@ -87,13 +94,13 @@ public enum BoundedHelperProcess {
                     if errno != EAGAIN && errno != EINTR { eof = true }
                     return
                 }
-                let room = HelperLimits.captureBytes - stdout.count - stderr.count - data.count
+                let room = captureByteLimit - stdout.count - stderr.count - data.count
                 data.append(contentsOf: buffer.prefix(min(count, max(0, room))))
                 if count > room { status = .outputLimit; return }
             }
         }
 
-        while elapsed() < HelperLimits.runtimeSeconds {
+        while elapsed() < runtimeSeconds {
             // Use local copies to avoid Swift exclusivity conflict with total byte accounting.
             var nextOut = Data(), nextErr = Data()
             drain(out[0], into: &nextOut, eof: &outEOF)
@@ -114,7 +121,7 @@ public enum BoundedHelperProcess {
             if reaped && outEOF && errEOF { break }
             if cancellation.isCancelled { status = .cancelled }
             // Reserve the final second of the four-second budget for termination and drain.
-            if elapsed() >= HelperLimits.runtimeSeconds - 1 && status == .completed { status = .timedOut }
+            if elapsed() >= runtimeSeconds - 1 && status == .completed { status = .timedOut }
             if status != .completed, terminationStarted == nil {
                 terminationStarted = elapsed()
                 if !reaped { _ = kill(pid, SIGTERM) }

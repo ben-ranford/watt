@@ -181,6 +181,38 @@ private final class ListenerFixture: NSObject, NSXPCListenerDelegate, @unchecked
 
 @MainActor
 final class ProductionHelperIPCTests: XCTestCase {
+    func testCancellingIsolatedSamplingSessionLeavesSharedConnectionReady() async throws {
+        let fixture = ListenerFixture(behavior: .legacy)
+        defer { fixture.close() }
+        let shared = ProductionHelperIPC(endpoint: fixture.listener.endpoint)
+        // Anonymous listener cannot satisfy production peer signing; open both
+        // test transports and exercise request/cancellation isolation directly.
+        try shared.openConnection()
+        _ = try await shared.request(.init(command: .ping, generation: UUID()))
+        var sharedInvalidated = false
+        shared.onInvalidated = { sharedInvalidated = true }
+        let isolated = try XCTUnwrap(shared.isolatedConnection())
+        try isolated.openConnection()
+        let request = Task { @MainActor in
+            try await isolated.request(.init(command: .sample, generation: UUID()))
+        }
+        guard await fixture.waitForSample() else {
+            request.cancel()
+            _ = await request.result
+            XCTFail("isolated sampling request did not reach the helper")
+            return
+        }
+        request.cancel()
+        let result = await request.result
+        guard case .failure = result else { return XCTFail("Cancellation must stop the isolated wait") }
+        fixture.releaseSample()
+        let ping = try await shared.request(.init(command: .ping, generation: UUID()))
+        XCTAssertEqual(ping.status, .ready)
+        XCTAssertFalse(sharedInvalidated)
+        XCTAssertTrue(shared.isResponding)
+        shared.invalidate()
+    }
+
     func testSilentHelperRequestTimesOutAndErrorHandlerRuns() async throws {
         let fixture = ListenerFixture(behavior: .silent)
         defer { fixture.close() }

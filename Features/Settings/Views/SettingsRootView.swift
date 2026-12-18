@@ -364,10 +364,24 @@ struct SettingsRootView: View {
                                                 number: nil, enabled: motionEnabled)
                         }
                         .accessibilityIdentifier("settings.smoothReadings")
+                        Toggle(isOn: $preferences.appEnergyImpactEnabled) {
+                            Text("App energy impact")
+                            Text("Ranks apps while the panel is open using the optional helper. Component readings pause during sampling. App activity stays on this Mac.")
+                        }
+                        .accessibilityIdentifier("settings.appEnergyImpact")
+
                     }
                 }
                 if !helperExcerpt && !menuBarExcerpt {
                     historySection
+                    if powerStore.currentReading.batteryState != .noBattery,
+                       powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
+                        Section("Battery Health") {
+                            BatteryHealthView(current: powerStore.currentBatteryHealth,
+                                              samples: powerStore.batteryHealthHistory?.samples ?? [],
+                                              failed: powerStore.batteryHealthHistory?.failed ?? false)
+                        }
+                    }
                 }
                 if !menuBarExcerpt {
                     SettingsHelperRows(setup: router.settingsHelperSetup,

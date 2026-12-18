@@ -77,6 +77,14 @@ def main(argv: list[str] | None = None) -> None:
                 ['/usr/bin/codesign', '-d', '--entitlements', ':-', str(binary)],
                 capture_output=True, text=True)
             entitlements = entitlement_result.stdout + entitlement_result.stderr
+            group = 'GUT4TJFVQ2.io.github.ben-ranford.watt.widget'
+            signed_for_widget = 'TeamIdentifier=GUT4TJFVQ2\n' in detail and trust_mode != 'certificate'
+            decoded = plistlib.loads(entitlement_result.stdout.encode()) if entitlement_result.stdout.strip() else {}
+            if name == 'Watt' and args.mode == 'distribution-preflight':
+                require(signed_for_widget, 'host distribution signing team mismatch')
+            expected_groups = [group] if name == 'Watt' and (signed_for_widget or args.mode == 'distribution-preflight') else None
+            require(decoded.get('com.apple.security.application-groups') == expected_groups,
+                    'widget group entitlement mismatch: ' + name)
             require(entitlement_result.returncode == 0, 'unable to read entitlements: ' + name)
             failures.extend(release_readiness.entitlement_failures(
                 entitlements, name, distribution=args.mode == 'distribution-preflight', main_app=name == 'Watt'))
@@ -90,6 +98,30 @@ def main(argv: list[str] | None = None) -> None:
             requirement = run(['/usr/bin/codesign', '-d', '-r-', str(binary)])
             failures.extend(release_readiness.codesign_identity_failures(
                 detail, requirement, name, distribution=args.mode == 'distribution-preflight'))
+        widget = application / 'Contents/PlugIns/WattPowerWidget.appex'
+        widget_info = plistlib.loads((widget / 'Contents/Info.plist').read_bytes())
+        require(widget_info.get('CFBundleIdentifier') == identity + '.widget', 'widget bundle identifier mismatch')
+        require(widget_info.get('CFBundleVersion') == build, 'widget build version mismatch')
+        require(widget_info.get('CFBundleShortVersionString') == info.get('CFBundleShortVersionString'),
+                'widget marketing version mismatch')
+        require(widget_info.get('NSExtension', {}).get('NSExtensionPointIdentifier') == 'com.apple.widgetkit-extension',
+                'missing WidgetKit extension point')
+        run(['/usr/bin/codesign', '--verify', '--strict', '--all-architectures', str(widget)])
+        widget_detail = run(['/usr/bin/codesign', '-dvv', str(widget)])
+        require('Identifier=' + identity + '.widget\n' in widget_detail, 'widget code identifier mismatch')
+        widget_entitlements = subprocess.run(
+            ['/usr/bin/codesign', '-d', '--entitlements', ':-', str(widget)],
+            capture_output=True, check=True)
+        entitlements = plistlib.loads(widget_entitlements.stdout)
+        expected = {'com.apple.security.app-sandbox': True}
+        if 'TeamIdentifier=GUT4TJFVQ2\n' in widget_detail and trust_mode != 'certificate':
+            expected['com.apple.security.application-groups'] = ['GUT4TJFVQ2.io.github.ben-ranford.watt.widget']
+        require(entitlements == expected, 'widget entitlement mismatch')
+        if args.mode == 'distribution-preflight':
+            require('TeamIdentifier=GUT4TJFVQ2\n' in widget_detail, 'widget distribution signing team mismatch')
+        requirement = run(['/usr/bin/codesign', '-d', '-r-', str(widget)])
+        failures.extend(release_readiness.codesign_identity_failures(
+            widget_detail, requirement, 'widget', distribution=args.mode == 'distribution-preflight'))
         run(['/usr/bin/codesign', '--verify', '--deep', '--strict', '--all-architectures', str(application)])
         if args.mode == 'distribution-preflight':
             assessment = run(['/usr/sbin/spctl', '-a', '-vvv', '-t', 'exec', str(application)])

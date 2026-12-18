@@ -307,7 +307,7 @@ public final class HelperAdministrationEngine: @unchecked Sendable {
             return await perform(.remove, request: request, prepareForInstaller: prepareForInstaller)
         case .updateHelper:
             return await perform(.update, request: request, prepareForInstaller: prepareForInstaller)
-        case .ping, .sample, .diagnosticCapture, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode:
+        case .ping, .sample, .appEnergySample, .diagnosticCapture, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode:
             return .refused
         }
     }

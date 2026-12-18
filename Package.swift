@@ -32,6 +32,7 @@ let package = Package(
                 "Maintenance",
                 "MaintenanceShared",
                 "Watt.xcodeproj",
+                "Widget",
                 "scripts"
             ],
             sources: ["App", "DesignSystem", "Features", "Models", "Services"],

@@ -149,6 +149,15 @@ struct SettingsPlatinumView: View {
                   ? "On: averages the last 5 seconds, so the number doesn’t jump."
                   : "Off: shows each reading without averaging.", isOn: $preferences.smoothReadings)
                 .accessibilityIdentifier("settings.smoothReadings")
+            check("App energy impact", detail: "Ranks apps while the panel is open using the optional helper. Component readings pause during sampling. App activity stays on this Mac.", isOn: $preferences.appEnergyImpactEnabled)
+                .accessibilityIdentifier("settings.appEnergyImpact")
+            if powerStore.currentReading.batteryState != .noBattery,
+               powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
+                Text("Battery Health").font(.headline)
+                BatteryHealthView(current: powerStore.currentBatteryHealth,
+                                  samples: powerStore.batteryHealthHistory?.samples ?? [],
+                                  failed: powerStore.batteryHealthHistory?.failed ?? false)
+            }
         }
     }
 

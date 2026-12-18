@@ -522,3 +522,105 @@ final class PowerHistoryRecorder: ObservableObject {
         if again && unflushed > 0 { kickSave(force: true) }
     }
 }
+
+// Battery health changes slowly. Record one observation per UTC day and keep
+// a separate year-long history so high-frequency power history stays small.
+struct BatteryHealthPoint: Codable, Equatable, Identifiable, Sendable {
+    let timestamp: Date
+    let values: BatteryHealth
+    var id: Date { timestamp }
+}
+
+@MainActor
+final class BatteryHealthHistory {
+    static let maximumAge: TimeInterval = 365 * 86_400
+    static let maximumSamples = 365
+    private let fileURL: URL
+    private(set) var samples: [BatteryHealthPoint] = []
+    private(set) var failed = false
+    private var readable = true
+    private var lastPruneDay: Double?
+    private var lastSaveAttempt: Date?
+    private static let saveRetryInterval: TimeInterval = 5 * 60
+
+    static func productionURL() throws -> URL {
+        try PowerHistoryFileStore.productionURL().deletingLastPathComponent()
+            .appendingPathComponent("battery-health.json")
+    }
+
+    init(fileURL: URL, now: Date) {
+        self.fileURL = fileURL
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            guard let size = attributes[.size] as? NSNumber, size.intValue <= 256 * 1024 else {
+                throw ServiceFailure.invalidData
+            }
+            let decoded = try JSONDecoder().decode([BatteryHealthPoint].self, from: Data(contentsOf: fileURL))
+            samples = Self.retained(decoded, now: now)
+            if samples != decoded { save(now: now) }
+        } catch {
+            readable = false
+            failed = true
+        }
+    }
+
+    func record(reading: PowerReading, now: Date) {
+        guard now.timeIntervalSince1970.isFinite else { return }
+        let day = Self.day(now)
+        var changed = false
+        if day != lastPruneDay {
+            lastPruneDay = day
+            let retained = Self.retained(samples, now: now)
+            changed = retained != samples
+            samples = retained
+        }
+        if reading.source == .system, reading.freshness == .fresh,
+           reading.batteryState != .noBattery, let values = reading.batteryHealth,
+           values.isValid, reading.timestamp <= now,
+           now.timeIntervalSince(reading.timestamp) <= Self.maximumAge,
+           reading.timestamp.timeIntervalSince1970.isFinite,
+           samples.last.map({ Self.day($0.timestamp) < Self.day(reading.timestamp) }) ?? true {
+            samples = Self.retained(samples + [BatteryHealthPoint(timestamp: reading.timestamp, values: values)], now: now)
+            changed = true
+        }
+        let retryDue = failed && (lastSaveAttempt.map {
+            now < $0 || now.timeIntervalSince($0) >= Self.saveRetryInterval
+        } ?? true)
+        if readable && (changed || retryDue) { save(now: now) }
+    }
+
+    static func retained(_ points: [BatteryHealthPoint], now: Date) -> [BatteryHealthPoint] {
+        var days: [Double: BatteryHealthPoint] = [:]
+        for point in points.sorted(by: { $0.timestamp < $1.timestamp }) {
+            let age = now.timeIntervalSince(point.timestamp)
+            guard age.isFinite, age >= 0, age <= maximumAge, point.values.isValid else { continue }
+            days[day(point.timestamp)] = point
+        }
+        return Array(days.values.sorted(by: { $0.timestamp < $1.timestamp }).suffix(maximumSamples))
+    }
+
+    private static func day(_ date: Date) -> Double {
+        (date.timeIntervalSince1970 / 86_400).rounded(.down)
+    }
+
+    // Commit the small bounded file atomically on a daily change, including
+    // a coincident retention prune. Retry failures at most every five minutes
+    // on normal samples, without adding a timer. Keep this synchronous so an
+    // accepted observation survives even if the app quits immediately.
+    private func save(now: Date) {
+        lastSaveAttempt = now
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(samples).write(to: fileURL, options: [.atomic])
+            var stored = fileURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? stored.setResourceValues(values)
+            failed = false
+        } catch {
+            failed = true
+        }
+    }
+}
