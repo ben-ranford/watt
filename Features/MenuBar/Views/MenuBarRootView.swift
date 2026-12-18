@@ -49,6 +49,7 @@ struct MenuBarRootView: View {
                         includesComponents: includesComponents,
                         appEnergyImpact: energyEnabled && !SetupPromptPresentation.canPresent(expectedSetup) ? energyImpact : nil,
                         previousComponentEstimate: powerStore.previousComponentEstimateForAppEnergy,
+                        componentSampleFailure: powerStore.componentFailure,
                         setupIncomplete: SetupPromptPresentation.canPresent(expectedSetup),
                         setupSaveFailed: preferences.persistenceFailure != nil,
                         insufficientChargerMinimumDuration: preferences.insufficientChargerDuration,

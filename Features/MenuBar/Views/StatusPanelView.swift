@@ -80,10 +80,12 @@ struct StatusPanelModel {
     private var readingsOn: Bool { componentReadingsEnabled || helperResponding }
     var componentReadingsUnavailable: String?
     var previousComponentEstimate: ComponentEstimatePair? = nil
+    var componentSampleFailure: ServiceFailure? = nil
     var components: [PowerComponent] { componentReadingsUnavailable == nil && !helperBlocksComponents && readingsOn && reading.freshness == .fresh && available(reading.capabilities.components) ? reading.components : [] }
     var previousComponents: [PowerComponent] {
         guard components.isEmpty, helperResponding, !helperBlocksComponents,
-              readingsOn, componentReadingsUnavailable == nil, !componentsNeedInstall else { return [] }
+              readingsOn, componentReadingsUnavailable == nil, !componentsNeedInstall,
+              !componentSampleFailed else { return [] }
         return previousComponentEstimate?.components ?? []
     }
     var displayedComponents: [PowerComponent] { components.isEmpty ? previousComponents : components }
@@ -98,9 +100,13 @@ struct StatusPanelModel {
         if helperBlocksComponents || componentReadingsUnavailable != nil { return true }
         return readingsOn
     }
-    /// The helper is answering, but a validated watt sample has not arrived yet.
+    private var componentSampleFailed: Bool {
+        componentSampleFailure != nil && componentSampleFailure != .busy
+    }
+    /// The helper has not delivered a sample yet, or another capture is busy.
     var componentsPowerLabel: String? {
-        guard showsComponents, helperResponding, !componentsOff, displayedComponents.isEmpty, !componentsNeedInstall else { return nil }
+        guard showsComponents, helperResponding, !componentsOff, displayedComponents.isEmpty,
+              !componentsNeedInstall, componentReadingsUnavailable == nil, !componentSampleFailed else { return nil }
         return "Measuring…"
     }
     var isDesktop: Bool { reading.batteryState == .noBattery && reading.capabilities.battery == .unsupported }
@@ -371,6 +377,7 @@ struct StatusPanelView: View {
     var includesComponents = true
     var appEnergyImpact: AppEnergyImpact? = nil
     var previousComponentEstimate: ComponentEstimatePair? = nil
+    var componentSampleFailure: ServiceFailure? = nil
     var setupIncomplete = false
     var setupSaveFailed = false
     var insufficientChargerMinimumDuration: TimeInterval = PowerReading.defaultInsufficientChargerDuration
@@ -395,7 +402,7 @@ struct StatusPanelView: View {
     @State private var surfaceVisible = false
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
     private var accessibilityPrefix: String { setupIncomplete ? "J5.2" : model.hasNoReading ? "J8.1" : model.hasInsufficientCharger ? "J6.4" : model.hasFullOnAdapter ? "J6.3" : model.hasOptimisedChargingHold ? "J6.2" : !includesComponents ? (reading.batteryState == .discharging ? "J6.5" : "J6.1") : model.isDesktop ? "J4.3" : reading.batteryState == .discharging ? "C02" : "C01" }
-    private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, previousComponentEstimate: previousComponentEstimate, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
+    private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, previousComponentEstimate: previousComponentEstimate, componentSampleFailure: componentSampleFailure, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
 
     private var modeOn: Bool { lowPowerMode?.active == .low }
     var lowPowerPresentation: StatusPanelLowPowerModePresentation {

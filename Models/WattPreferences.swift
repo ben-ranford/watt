@@ -22,7 +22,7 @@ enum WattDisplayMode: String, CaseIterable, Hashable, Codable, Sendable {
 enum ServiceFailure: String, Error, Codable, Sendable {
     case denied, timedOut, disconnected, network, interruptedUpdate, interruptedRemoval
     case cancelled, invalidData, persistence, untrustedIdentity, incompatibleVersion, unknownStatus
-    case adminRequired
+    case adminRequired, busy
 }
 enum ServiceOutcome<Value: Sendable>: Sendable {
     case success(Value)

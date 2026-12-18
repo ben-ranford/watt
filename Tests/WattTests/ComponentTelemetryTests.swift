@@ -151,11 +151,11 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertEqual(pair.acquisitionID, transport.capture?.acquisitionID)
         try pair.validate()
     }
-    func testProductionTelemetryKeepsAMissingCaptureUnavailable() async {
+    func testProductionTelemetryKeepsABusySamplePendingWithoutAWattReading() async {
         let transport = Transport()
         let outcome = await ProductionHelperTelemetry(transport: transport).sampleComponents()
         XCTAssertEqual(transport.events, ["connect", "sample"])
-        guard case .failure(.unknownStatus) = outcome else { return XCTFail("A sample with no capture must stay unavailable") }
+        guard case .failure(.busy) = outcome else { return XCTFail("A busy sample must stay pending without fabricating watts") }
     }
     func testProductionTelemetryRejectsGarbageAfterAuthentication() async {
         let transport = Transport()
@@ -377,6 +377,52 @@ final class AppEnergyImpactTests: XCTestCase {
         await store.refreshComponents()
         XCTAssertEqual(store.freshComponentEstimate, refreshed)
         XCTAssertNil(store.previousComponentEstimateForAppEnergy)
+    }
+
+    func testFailedComponentSampleAfterEnergyIsUnavailableUntilRecovery() async {
+        let clock = FakeWattClock()
+        let source = SuspendedEnergySource()
+        let original = ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
+                                             cpuWatts: 2, gpuWatts: 1, provenance: "Test source with established units")
+        source.componentOutcome = .success(original)
+        let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
+        await store.refreshComponents()
+        clock.advance(by: PowerReadingStore.componentsStatusMaximumAge)
+        let request = Task { await store.sampleAppEnergy() }
+        while source.pending == nil { await Task.yield() }
+        XCTAssertEqual(store.previousComponentEstimateForAppEnergy, original)
+        request.cancel()
+        source.pending?.resume(returning: .busy)
+        _ = await request.value
+
+        func panel() -> StatusPanelModel {
+            StatusPanelModel(reading: PowerReading.sampleCharging.presenting(store.freshComponentEstimate),
+                             helperResponding: true, previousComponentEstimate: store.previousComponentEstimateForAppEnergy,
+                             componentSampleFailure: store.componentFailure)
+        }
+        source.componentOutcome = .failure(.invalidData)
+        await store.refreshComponents()
+        XCTAssertEqual(store.componentFailure, .invalidData)
+        XCTAssertNil(store.previousComponentEstimateForAppEnergy)
+        XCTAssertTrue(panel().displayedComponents.isEmpty)
+        XCTAssertNil(panel().componentsPowerLabel)
+        XCTAssertTrue(panel().accessibilityRows.contains {
+            $0.label == "Components" && $0.value == "—" && $0.subtitle == "Unavailable"
+        })
+        // Both native and Platinum panels consume this same model.
+        clock.advance(by: PowerReadingStore.retryInterval)
+        source.componentOutcome = .failure(.busy)
+        await store.refreshComponents()
+        XCTAssertEqual(panel().componentsPowerLabel, "Measuring…")
+
+        clock.advance(by: PowerReadingStore.retryInterval)
+        let refreshed = ComponentEstimatePair(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
+                                              cpuWatts: 3, gpuWatts: 2, provenance: "Test source with established units")
+        source.componentOutcome = .success(refreshed)
+        await store.refreshComponents()
+        XCTAssertNil(store.componentFailure)
+        XCTAssertEqual(panel().displayedComponents, refreshed.components)
+        XCTAssertNil(panel().previousComponentsLabel)
     }
 
     func testCancelledSamplingDropsResultAndReleasesComponentAdmission() async {
