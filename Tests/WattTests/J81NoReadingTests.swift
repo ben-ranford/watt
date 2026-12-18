@@ -375,7 +375,7 @@ final class J81NoReadingTests: XCTestCase {
         XCTAssertTrue(storeSource.contains("func setComponentSamplingPolicy"))
         let app = try source("App/WattFallbackStatusItem.swift")
         let installStart = try XCTUnwrap(app.range(of: "func install()"))
-        let uninstall = try XCTUnwrap(app.range(of: "func uninstall()", range: installStart.upperBound..<app.endIndex))
+        let uninstall = try XCTUnwrap(app.range(of: "func uninstall(", range: installStart.upperBound..<app.endIndex))
         let install = app[installStart.lowerBound..<uninstall.lowerBound]
         let policy = try XCTUnwrap(install.range(of: "setComponentSamplingPolicy"))
         let sampling = try XCTUnwrap(install.range(of: "startSampling()"))

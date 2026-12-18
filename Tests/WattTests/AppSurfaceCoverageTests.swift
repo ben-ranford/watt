@@ -28,6 +28,7 @@ final class AppSurfaceCoverageTests: XCTestCase {
         defer { fallback.uninstall() }
         let button = assertStatusTitle("64%", preferences: preferences, store: store)
         XCTAssertNotNil(button?.image)
+        XCTAssertEqual(button?.accessibilityIdentifier(), StatusItemAutosave.name)
 
         router.present(.statusPanel)
         XCTAssertTrue(router.statusPanelPresented)
@@ -46,6 +47,24 @@ final class AppSurfaceCoverageTests: XCTestCase {
         assertWindow(titled: "Watt? Update", widerThan: 100)
         router.showInstalledReleaseNotes()
         assertWindow(titled: "What’s New", widerThan: 100)
+    }
+
+    func testUpdateHandoffKeepsTheNamedStatusItemUntilProcessExit() throws {
+        _ = NSApplication.shared
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding.completed = true
+        let store = PowerReadingStore(currentReading: .sampleCharging,
+                                       clock: FakeWattClock(now: PowerReading.sampleCharging.timestamp))
+        let router = AppRouter()
+        let fallback = WattFallbackStatusItem(router: router, powerStore: store, preferences: preferences)
+        fallback.install()
+        defer { fallback.uninstall() }
+        let announcement = MenuBarStatusLabel(reading: store.statusReading, preferences: preferences).accessibilityAnnouncement
+        let button = try XCTUnwrap(statusButton(withTooltip: announcement))
+        XCTAssertEqual(button.accessibilityIdentifier(), StatusItemAutosave.name)
+        fallback.uninstall(preservingStatusItem: true)
+        XCTAssertTrue(statusButton(withTooltip: announcement) === button)
+        XCTAssertNil(WattIntentSession.statusPanelPresenter)
     }
 
     func testStatusAnchorInstallsTheProductionPathAndOpensSettings() {

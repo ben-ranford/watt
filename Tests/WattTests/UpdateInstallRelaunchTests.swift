@@ -324,11 +324,14 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         let schedule = try XCTUnwrap(app.range(of: "scheduleFallbackStatusItem("))
         XCTAssertLessThan(appKitGate.lowerBound, schedule.lowerBound)
         let installStart = try XCTUnwrap(fallback.range(of: "func install()"))
-        let uninstall = try XCTUnwrap(fallback.range(of: "func uninstall()", range: installStart.upperBound..<fallback.endIndex))
+        let uninstall = try XCTUnwrap(fallback.range(of: "func uninstall(", range: installStart.upperBound..<fallback.endIndex))
         let install = fallback[installStart.lowerBound..<uninstall.lowerBound]
         let prepare = try XCTUnwrap(install.range(of: "StatusItemVisibilityDecision.make(from: .standard())"))
         let create = try XCTUnwrap(install.range(of: "statusItem(withLength:"))
         XCTAssertLessThan(prepare.lowerBound, create.lowerBound)
+        XCTAssertTrue(install.contains("statusItem(withLength: 0)"))
+        XCTAssertTrue(install.contains("button.setAccessibilityIdentifier(StatusItemAutosave.name)"))
+        XCTAssertTrue(app.contains("fallbackStatusItem?.uninstall(preservingStatusItem: Self.handoffRequiresQuit)"))
         let updateStart = try XCTUnwrap(fallback.range(of: "private func updateButton()"))
         let updateEnd = try XCTUnwrap(fallback.range(of: "private func startSampling()", range: updateStart.upperBound..<fallback.endIndex))
         let update = fallback[updateStart.lowerBound..<updateEnd.lowerBound]
@@ -409,6 +412,19 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         let shown = MemoryStatusItemPreferences()
         shown.set(1, for: StatusItemAutosave.controlCenterKey(StatusItemAutosave.name))
         XCTAssertEqual(StatusItemVisibilityDecision.make(from: shown.preferences()), .shown)
+    }
+
+    func testRestoredVisibilityDoesNotWriteTheSameValueAgain() {
+        let item = RecordingMenuBarItem(identity: 10)
+        item.isVisible = true
+        item.trace.removeAll()
+        StatusItemPresentation.apply(.shown, to: item)
+        XCTAssertEqual(item.trace, ["name"])
+
+        item.isVisible = false
+        item.trace.removeAll()
+        StatusItemPresentation.apply(.init(autosaveName: StatusItemAutosave.name, makeVisible: false), to: item)
+        XCTAssertEqual(item.trace, ["name"])
     }
 
     func testClaimedStatusItemUsesTheStableNameAndIsVisible() {

@@ -505,7 +505,9 @@ extension NSStatusItem: StatusItemPresenting {
 enum StatusItemPresentation {
     static func apply(_ decision: StatusItemVisibilityDecision, to item: some StatusItemPresenting) {
         item.setAutosaveName(decision.autosaveName)
-        item.isVisible = decision.makeVisible
+        if item.isVisible != decision.makeVisible {
+            item.isVisible = decision.makeVisible
+        }
     }
 }
 
