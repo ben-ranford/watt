@@ -213,9 +213,17 @@ the measurement. This is distinct from the older `top`/`powermetrics` results.
   Network bytes are not measured by these counters. A delayed transfer is not
   work eliminated; compare the whole horizon separately from the quiet window.
 
-The deterministic sampler deadline, process-wait and panel fit regression
-tests remain separate evidence. They exercise the affected paths directly,
-including cases where the hosted runner cannot display a menu-bar panel.
+The deterministic sampler deadline, process-wait, opt-in cancellation and panel
+fit regression tests remain separate evidence. With full scheduler coalescing
+in the test clock, the 30-second predecessor wait uses 110 pauses versus
+the former 600-pause limit (#146), and the 60-second maintenance wait uses 219
+pauses plus an exit proof versus the former nominal 1,200 pauses (#149).
+Real child-process tests cover exit and timeout. These counts demonstrate
+scheduling behavior and do not measure those processes' CPU or energy.
+The opt-in tests exercise first/late helper answers and cancellation on removal;
+scheduler tests exercise the 125-second initial check and the 900-second
+minimum/6-hour maximum failed-check backoff at jitter endpoints. They are
+separate from measured host costs.
 
 ### Panel sizing experiment
 
