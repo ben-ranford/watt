@@ -20,53 +20,55 @@ private struct ScreenshotError: Error, CustomStringConvertible {
 @MainActor
 final class SiteScreenshotTests: XCTestCase {
     private let scale: CGFloat = 2
-    private let menuBarSize = CGSize(width: 112, height: 28)
-    private func panelSize(reading: PowerReading, scheme: ColorScheme) -> CGSize {
-        let panel = StatusPanelView(reading: reading, chargerDescription: "96 W USB-C charger", onSettings: {}, onQuit: {})
+    private let menuBarSize = CGSize(width: 148, height: 28)
+
+    private func panel(reading: PowerReading, platinum: Bool, scheme: ColorScheme) -> some View {
+        let tokens = platinum ? PlatinumTokens.resolve(accent: .blue, colorScheme: scheme, increaseContrast: false) : nil
+        return StatusPanelView(reading: reading, helperResponding: true, onSettings: {}, onQuit: {})
+            .environment(\.wattTheme, platinum ? .platinum : .standard)
+            .environment(\.platinumTokens, tokens)
+            .environment(\.wattPalette, tokens.map(WattPalette.platinum) ?? .standard)
+    }
+
+    private func panelSize(reading: PowerReading, platinum: Bool, scheme: ColorScheme) -> CGSize {
+        let content = panel(reading: reading, platinum: platinum, scheme: scheme)
             .environment(\.wattMotionSuppressed, true)
             .environment(\.colorScheme, scheme)
             .environment(\.locale, Locale(identifier: "en_US"))
-        let host = NSHostingView(rootView: panel)
+        let host = NSHostingView(rootView: content)
         host.layoutSubtreeIfNeeded()
         let fitted = host.fittingSize
         return CGSize(width: WattSpacing.panelWidth, height: max(1, fitted.height.rounded(.up)))
+    }
+
+    private func screenshotPreferences(platinum: Bool) -> PreferencesStore {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.displayMode = .draw
+        preferences.batteryPercentageStyle = .withReading
+        preferences.menuBarIcon = .battery
+        preferences.theme = platinum ? .platinum : .standard
+        return preferences
     }
     private let settingsSize = CGSize(width: WattSpacing.settingsWidth, height: WattSpacing.settingsContentHeight)
     private let whatsNewSize = CGSize(width: 520, height: 360)
 
     func testRendersCommittedSiteScreenshots() throws {
         let reading = siteReading()
-        let schemes: [(String, ColorScheme, NSAppearance.Name)] = [
-            ("light", .light, .aqua),
-            ("dark", .dark, .darkAqua),
-        ]
         let export = exportDirectory()
         try FileManager.default.createDirectory(at: export, withIntermediateDirectories: true)
+        let surfaces = ["menu-bar", "panel", "settings"]
+        let appearances = ["light", "dark"]
+        let sourceNames = surfaces.flatMap { surface in
+            appearances.flatMap { ["\(surface)-\($0)", "\(surface)-platinum-\($0)"] }
+        }
+        let splitNames = surfaces.flatMap { surface in appearances.map { "\(surface)-split-\($0)" } }
+        let committedNames = sourceNames.filter { !$0.contains("-platinum-") } + splitNames
         var rendered: [String: Data] = [:]
-        for (name, scheme, appearance) in schemes {
-            let preferences = PreferencesStore(storage: InMemoryStorage())
-            preferences.displayMode = .draw
-            let menu = MenuBarStatusLabel(reading: reading, preferences: preferences)
-            rendered["menu-bar-\(name)"] = try snapshot(menu, size: menuBarSize, scheme: scheme, appearance: appearance)
-
-            let panel = StatusPanelView(
-                reading: reading,
-                chargerDescription: "96 W USB-C charger",
-                onSettings: {},
-                onQuit: {}
-            )
-            rendered["panel-\(name)"] = try snapshot(panel, size: panelSize(reading: reading, scheme: scheme), scheme: scheme, appearance: appearance)
-
-            let settingsPreferences = PreferencesStore(storage: InMemoryStorage())
-            let router = AppRouter(updateService: FakeUpdateService())
-            router.settingsHelperSetup.unavailableReason = .installationRequired
-            router.settingsHelperSetup.installHelper = { () async -> ServiceFailure? in nil }
-            let settings = SettingsRootView()
-                .environmentObject(settingsPreferences)
-                .environmentObject(router)
-                .environmentObject(PowerReadingStore.preview)
-            rendered["settings-\(name)"] = try snapshot(settings, size: settingsSize, scheme: scheme, appearance: appearance)
-            rendered["whats-new-\(name)"] = try snapshot(whatsNewSample(), size: whatsNewSize, scheme: scheme, appearance: appearance)
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+        for name in sourceNames + ["whats-new-light", "whats-new-dark"] {
+            rendered[name] = try snapshot(named: name, reading: reading)
         }
 
         for (name, data) in rendered.sorted(by: { $0.key < $1.key }) {
@@ -74,6 +76,17 @@ final class SiteScreenshotTests: XCTestCase {
             try data.write(to: url)
             let again = try snapshot(named: name, reading: reading)
             XCTAssertEqual(again, data, "\(name) did not render twice to the same PNG")
+        }
+        for surface in surfaces {
+            for appearance in appearances {
+                let standard = try XCTUnwrap(rendered["\(surface)-\(appearance)"])
+                let platinum = try XCTUnwrap(rendered["\(surface)-platinum-\(appearance)"])
+                let name = "\(surface)-split-\(appearance)"
+                let split = try splitScreenshot(standard: standard, platinum: platinum,
+                                                maximumHeight: surface == "settings" ? 680 : nil)
+                try split.write(to: export.appendingPathComponent(name + ".png"))
+                rendered[name] = split
+            }
         }
         for name in ["whats-new-light", "whats-new-dark"] {
             let url = export.appendingPathComponent(name + ".png")
@@ -83,11 +96,6 @@ final class SiteScreenshotTests: XCTestCase {
 
         #if !SWIFT_PACKAGE
         let committed = committedDirectory()
-        let committedNames = [
-            "menu-bar-light", "menu-bar-dark",
-            "panel-light", "panel-dark",
-            "settings-light", "settings-dark",
-        ]
         for name in committedNames {
             let url = committed.appendingPathComponent(name + ".png")
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path),
@@ -129,7 +137,9 @@ final class SiteScreenshotTests: XCTestCase {
             source: .fixture,
             chargerWatts: 65,
             systemWatts: 22.9,
-            componentEstimate: pair
+            componentEstimate: pair,
+            adapterRatedWatts: 96,
+            chargerConnector: .usbC
         )
     }
 
@@ -137,9 +147,9 @@ final class SiteScreenshotTests: XCTestCase {
     private func snapshot(named name: String, reading: PowerReading) throws -> Data {
         let scheme: ColorScheme = name.hasSuffix("dark") ? .dark : .light
         let appearance: NSAppearance.Name = scheme == .dark ? .darkAqua : .aqua
+        let platinum = name.contains("-platinum-")
         if name.hasPrefix("menu-bar") {
-            let preferences = PreferencesStore(storage: InMemoryStorage())
-            preferences.displayMode = .draw
+            let preferences = screenshotPreferences(platinum: platinum)
             return try snapshot(MenuBarStatusLabel(reading: reading, preferences: preferences),
                                 size: menuBarSize, scheme: scheme, appearance: appearance)
         }
@@ -148,19 +158,24 @@ final class SiteScreenshotTests: XCTestCase {
         }
         if name.hasPrefix("panel") {
             return try snapshot(
-                StatusPanelView(reading: reading, chargerDescription: "96 W USB-C charger", onSettings: {}, onQuit: {}),
-                size: panelSize(reading: reading, scheme: scheme), scheme: scheme, appearance: appearance
+                panel(reading: reading, platinum: platinum, scheme: scheme),
+                size: panelSize(reading: reading, platinum: platinum, scheme: scheme),
+                scheme: scheme, appearance: appearance
             )
         }
-        let preferences = PreferencesStore(storage: InMemoryStorage())
+        let preferences = screenshotPreferences(platinum: platinum)
         let router = AppRouter(updateService: FakeUpdateService())
         router.settingsHelperSetup.unavailableReason = .installationRequired
         router.settingsHelperSetup.installHelper = { () async -> ServiceFailure? in nil }
+        let tokens = platinum ? PlatinumTokens.resolve(accent: .blue, colorScheme: scheme, increaseContrast: false) : nil
         return try snapshot(
             SettingsRootView()
                 .environmentObject(preferences)
                 .environmentObject(router)
-                .environmentObject(PowerReadingStore.preview),
+                .environmentObject(PowerReadingStore.preview)
+                .environment(\.wattTheme, platinum ? .platinum : .standard)
+                .environment(\.platinumTokens, tokens)
+                .environment(\.wattPalette, tokens.map(WattPalette.platinum) ?? .standard),
             size: settingsSize, scheme: scheme, appearance: appearance
         )
     }
@@ -228,6 +243,35 @@ final class SiteScreenshotTests: XCTestCase {
         let png = canonicalPNG(encoded)
         XCTAssertEqual(pngSize(png), CGSize(width: pixelsWide, height: pixelsHigh))
         return png
+    }
+
+    /// Each real screenshot occupies exactly one half of the image. The panels
+    /// have different intrinsic heights; use transparency below the shorter one
+    /// rather than scaling controls or cutting through any reading. For Settings,
+    /// show the matching menu bar section instead of the rest of its scroll view.
+    private func splitScreenshot(standard: Data, platinum: Data, maximumHeight: Int?) throws -> Data {
+        guard let left = NSBitmapImageRep(data: standard)?.cgImage,
+              let right = NSBitmapImageRep(data: platinum)?.cgImage,
+              left.width == right.width else {
+            throw ScreenshotError("Theme screenshots must have equal widths")
+        }
+        let width = left.width * 2
+        let height = min(maximumHeight ?? Int.max, max(left.height, right.height))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw ScreenshotError("Could not allocate theme comparison")
+        }
+        context.interpolationQuality = .none
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(left, in: CGRect(x: 0, y: height - left.height, width: left.width, height: left.height))
+        context.draw(right, in: CGRect(x: left.width, y: height - right.height, width: right.width, height: right.height))
+        guard let image = context.makeImage(),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw ScreenshotError("Could not encode theme comparison")
+        }
+        XCTAssertEqual(pngSize(png), CGSize(width: width, height: height))
+        return canonicalPNG(png)
     }
 
     /// Exact bytes are required when the render is stable. macOS 27.2 draws the

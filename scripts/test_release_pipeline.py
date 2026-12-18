@@ -1782,15 +1782,15 @@ class PagesSiteTests(unittest.TestCase):
         self.assertEqual((ROOT / 'docs/icon.png').read_bytes(), icon.read_bytes())
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
         for name in (
-            'menu-bar-light.png', 'menu-bar-dark.png',
-            'panel-light.png', 'panel-dark.png',
-            'settings-light.png', 'settings-dark.png',
+            'menu-bar-split-light.png', 'menu-bar-split-dark.png',
+            'panel-split-light.png', 'panel-split-dark.png',
+            'settings-split-light.png', 'settings-split-dark.png',
         ):
             self.assertIn(f'docs/screenshots/{name}', readme)
             self.assertTrue((ROOT / 'docs/screenshots' / name).is_file(), name)
         self.assertIn('docs/icon.png', readme)
         self.assertTrue((ROOT / 'docs/icon.png').is_file())
-        self.assertLess(readme.find('>Watt?</h1>'), readme.find('docs/screenshots/panel-light.png'))
+        self.assertLess(readme.find('>Watt?</h1>'), readme.find('docs/screenshots/panel-split-light.png'))
         self.assertIn(pitch, readme)
         self.assertIn('## Support', readme)
         self.assertIn('https://github.com/sponsors/ben-ranford', readme)
