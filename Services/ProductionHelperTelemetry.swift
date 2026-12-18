@@ -59,7 +59,12 @@ final class ProductionHelperTelemetry: AppEnergyTelemetryService {
             try Task.checkCancellation()
             guard reply.build == ping.build, reply.daemonInstance == ping.daemonInstance else { return .unavailable }
             if reply.status == .busy { return .busy }
-            return AppEnergyDecoder.decode(reply, before: before, after: AppEnergyDecoder.runningApplications())
+            let after = AppEnergyDecoder.runningApplications()
+            let result = await Task.detached(priority: .utility) {
+                AppEnergyDecoder.decode(reply, before: before, after: after)
+            }.value
+            try Task.checkCancellation()
+            return result
         } catch { return .unavailable }
     }
 
@@ -78,21 +83,21 @@ final class ProductionHelperTelemetry: AppEnergyTelemetryService {
 
 
 /// Relative platform-weighted energy impact from powermetrics, never an estimate of watts.
-struct AppEnergyRow: Identifiable, Equatable {
+struct AppEnergyRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let score: Double
 }
 
-enum AppEnergyImpact: Equatable {
+enum AppEnergyImpact: Equatable, Sendable {
     case measuring, busy, helperUpdateRequired, helperUnavailable, unavailable
     case ranked([AppEnergyRow], coverage: Coverage)
 
-    enum Coverage: Equatable { case appCoalitions, mainProcesses }
+    enum Coverage: Equatable, Sendable { case appCoalitions, mainProcesses }
 }
 
 enum AppEnergyDecoder {
-    struct Application: Equatable {
+    struct Application: Equatable, Sendable {
         let bundleID: String
         let name: String
         let pid: pid_t
@@ -116,21 +121,22 @@ enum AppEnergyDecoder {
     static func decode(_ reply: HelperReply, before: [Application], after: [Application]) -> AppEnergyImpact {
         guard reply.command == .appEnergySample, reply.status == .sourceUnvalidated,
               let capture = reply.capture, capture.status == .completed,
-              capture.terminationConfirmed, capture.exitStatus == 0, capture.stderr.isEmpty,
+              capture.terminationConfirmed, capture.exitStatus == 0,
+              let failedPathPIDs = ignorablePathLookupDiagnostics(capture.stderr),
               capture.startedAt.timeIntervalSince1970.isFinite,
               capture.duration.isFinite, capture.duration >= 4.5, capture.duration < HelperLimits.appEnergyRuntimeSeconds,
-              capture.stdout.count <= HelperLimits.captureBytes,
-              let root = plist(capture.stdout),
+              capture.stdout.count + capture.stderr.count <= HelperLimits.appEnergyCaptureBytes,
+              let root = plist(capture.stdout), isDeltaSample(root),
               let elapsed = number(root["elapsed_ns"]), elapsed >= 4_500_000_000, elapsed <= 9_000_000_000,
               elapsed / 1_000_000_000 <= capture.duration + 0.1 else { return .unavailable }
 
         let stable = before.filter { app in
-            app.launchedAt <= capture.startedAt && after.contains(app) &&
+            !failedPathPIDs.contains(Int(app.pid)) && app.launchedAt <= capture.startedAt && after.contains(app) &&
                 before.filter { $0.bundleID == app.bundleID }.count == 1 &&
                 after.filter { $0.bundleID == app.bundleID }.count == 1
         }
         if let coalitions = root["coalitions"] as? [[String: Any]],
-           let scores = coalitionScores(coalitions, stable: stable), !scores.isEmpty {
+           let scores = coalitionScores(coalitions, stable: stable, failedPathPIDs: failedPathPIDs), !scores.isEmpty {
             return ordered(scores, coverage: .appCoalitions)
         }
 
@@ -149,7 +155,8 @@ enum AppEnergyDecoder {
         return .ranked(Array(ranked.prefix(5)), coverage: coverage)
     }
 
-    private static func coalitionScores(_ coalitions: [[String: Any]], stable: [Application]) -> [AppEnergyRow]? {
+    private static func coalitionScores(_ coalitions: [[String: Any]], stable: [Application],
+                                        failedPathPIDs: Set<Int>) -> [AppEnergyRow]? {
         guard let metric = scoreField(coalitions) else { return nil }
         var membership: [Int: Int] = [:]
         for coalition in coalitions {
@@ -165,6 +172,7 @@ enum AppEnergyDecoder {
                   let coalition = matching.first,
                   let tasks = coalition["tasks"] as? [[String: Any]],
                   tasks.contains(where: { processID($0["pid"]) == Int(app.pid) }),
+                  !tasks.contains(where: { processID($0["pid"]).map(failedPathPIDs.contains) == true }),
                   let score = number(coalition[metric]), score > 0 else { return nil }
             return .init(id: app.bundleID, name: app.name, score: score)
         }
@@ -181,9 +189,31 @@ enum AppEnergyDecoder {
 
     private static func scoreField(_ rows: [[String: Any]]) -> String? {
         guard !rows.isEmpty else { return nil }
-        return ["energy_impact", "energy_impact_per_s"].first { key in
+        return ["energy_impact_per_s", "energy_impact"].first { key in
             rows.allSatisfy { (number($0[key]) ?? -1) >= 0 }
         }
+    }
+
+    // Real macOS 27 sampler output includes benign path lookup diagnostics for
+    // individual short-lived or uncatalogued tasks, even with exit status 0
+    // and complete coalition and score fields. Never accept other diagnostics
+    // or attribute a warned PID (including a warned coalition member).
+    private static func ignorablePathLookupDiagnostics(_ data: Data) -> Set<Int>? {
+        guard data.count <= 4_096, let text = String(data: data, encoding: .utf8) else { return nil }
+        var failed = Set<Int>()
+        for line in text.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: " ", omittingEmptySubsequences: false)
+            guard fields.count == 3, fields[0] == "proc_pidpath", fields[2] == "failed(0)",
+                  let pid = Int(fields[1]), pid >= 0, pid <= Int(Int32.max) else { return nil }
+            failed.insert(pid)
+        }
+        return failed
+    }
+
+    private static func isDeltaSample(_ root: [String: Any]) -> Bool {
+        guard let value = root["is_delta"] else { return true }
+        guard let flag = value as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return false }
+        return flag.boolValue
     }
 
     private static func processID(_ raw: Any?) -> Int? {

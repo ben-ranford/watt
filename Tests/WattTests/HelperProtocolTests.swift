@@ -70,6 +70,26 @@ final class HelperProtocolTests: XCTestCase {
         XCTAssertEqual(try HelperWire.decodeReply(data, for: request), reply)
     }
 
+    func testAppEnergyHasIndependentBoundedCaptureAndReplyBudget() throws {
+        let energy = HelperRequest(command: .appEnergySample, generation: UUID())
+        let components = HelperRequest(command: .sample, generation: UUID())
+        let capture = HelperCapture(startedAt: Date(), duration: 5.2,
+                                    stdout: Data(repeating: 0x20, count: HelperLimits.appEnergyCaptureBytes),
+                                    stderr: .init(), exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let reply = HelperReply(request: energy, build: "test", daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
+        let encoded = try HelperWire.encode(reply)
+        XCTAssertGreaterThan(encoded.count, HelperLimits.diagnosticReplyBytes)
+        XCTAssertLessThan(encoded.count, HelperLimits.appEnergyReplyBytes)
+        XCTAssertEqual(try HelperWire.decodeReply(encoded, for: energy), reply)
+        XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: components, build: "test", daemonInstance: UUID(),
+                                                               status: .sourceUnvalidated, capture: capture)))
+        let oversized = HelperCapture(startedAt: capture.startedAt, duration: capture.duration,
+                                      stdout: capture.stdout, stderr: Data([1]), exitStatus: 0,
+                                      status: .completed, terminationConfirmed: true)
+        XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: energy, build: "test", daemonInstance: UUID(),
+                                                               status: .sourceUnvalidated, capture: oversized)))
+    }
+
     func testFixedCommandMatchesLocalHelp() {
         XCTAssertEqual(FixedPowerSampler.executable, "/usr/bin/powermetrics")
         XCTAssertEqual(FixedPowerSampler.arguments, ["-f", "plist", "-n", "1", "-i", "1000", "-s", "cpu_power,gpu_power"])

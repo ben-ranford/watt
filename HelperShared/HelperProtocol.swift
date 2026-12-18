@@ -5,6 +5,10 @@ public enum HelperLimits {
     public static let replyBytes = 64 * 1024
     public static let diagnosticReplyBytes = 2 * 1024 * 1024
     public static let captureBytes = 1024 * 1024
+    // Task/coalition XML can exceed the component limit on machines with many
+    // processes. Retain the smaller limit for every existing capture mode.
+    public static let appEnergyCaptureBytes = 8 * 1024 * 1024
+    public static let appEnergyReplyBytes = 12 * 1024 * 1024
     public static let runtimeSeconds = 4.0
     public static let appEnergyRuntimeSeconds = 9.0
     public static let minimumStartInterval = 3.0
@@ -195,7 +199,8 @@ public enum HelperWire {
     private static func limit(for command: HelperCommand) -> Int {
         // A cpu_power,gpu_power plist is larger than the short reply budget once it is JSON-encoded.
         switch command {
-        case .diagnosticCapture, .sample, .appEnergySample: return HelperLimits.diagnosticReplyBytes
+        case .diagnosticCapture, .sample: return HelperLimits.diagnosticReplyBytes
+        case .appEnergySample: return HelperLimits.appEnergyReplyBytes
         case .ping, .prepareUpdate, .lowPowerModeCapability, .setLowPowerMode,
              .prepareAdministration, .removeHelper, .updateHelper:
             return HelperLimits.replyBytes
@@ -206,8 +211,9 @@ public enum HelperWire {
         guard reply.version == HelperRequest.currentVersion else { throw HelperProtocolError.unsupportedVersion }
         guard !reply.build.isEmpty, reply.build.utf8.count <= 128 else { throw HelperProtocolError.invalidEnvelope }
         if let capture = reply.capture {
+            let byteLimit = reply.command == .appEnergySample ? HelperLimits.appEnergyCaptureBytes : HelperLimits.captureBytes
             guard reply.command == .diagnosticCapture || reply.command == .sample || reply.command == .appEnergySample,
-                  capture.stdout.count + capture.stderr.count <= HelperLimits.captureBytes,
+                  capture.stdout.count + capture.stderr.count <= byteLimit,
                   capture.duration.isFinite, capture.duration >= 0,
                   capture.startedAt.timeIntervalSince1970.isFinite else { throw HelperProtocolError.invalidEnvelope }
         }

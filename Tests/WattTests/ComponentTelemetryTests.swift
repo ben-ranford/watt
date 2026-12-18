@@ -205,13 +205,14 @@ final class AppEnergyImpactTests: XCTestCase {
 
     private func reply(coalitions: [[String: Any]], tasks: [[String: Any]]? = nil,
                        status: HelperCaptureStatus = .completed,
+                       stderr: String = "", isDelta: Bool = true,
                        format: PropertyListSerialization.PropertyListFormat = .xml,
                        transform: (Data) -> Data = { $0 + Data([0]) }) throws -> HelperReply {
-        var root: [String: Any] = ["elapsed_ns": 5_000_000_000, "coalitions": coalitions]
+        var root: [String: Any] = ["elapsed_ns": 5_000_000_000, "is_delta": isDelta, "coalitions": coalitions]
         if let tasks { root["tasks"] = tasks }
         let bytes = try PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0)
         let capture = HelperCapture(startedAt: start, duration: 5.2, stdout: transform(bytes),
-                                    stderr: .init(), exitStatus: 0, status: status, terminationConfirmed: true)
+                                    stderr: Data(stderr.utf8), exitStatus: 0, status: status, terminationConfirmed: true)
         return .init(request: .init(command: .appEnergySample, generation: UUID()), build: "1006000",
                      daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
     }
@@ -237,6 +238,34 @@ final class AppEnergyImpactTests: XCTestCase {
             return XCTFail("Expected stable app only")
         }
         XCTAssertEqual(stable.map(\.id), ["com.test.low"])
+    }
+
+    func testObservedSchemaUsesPerSecondMetricAndOnlyIgnoresUnrelatedPathDiagnostics() throws {
+        // Structure confirmed by disposable root powermetrics on macOS 27.0.1
+        // in GH Actions 50247701163, 50248039480, 50248279568. Synthetic IDs
+        // and scores avoid persisting the actual process list.
+        let apps = [running("com.test.busy", pid: 11), running("com.test.idle", pid: 22)]
+        let coalitions: [[String: Any]] = [
+            ["name": "com.test.busy", "energy_impact": 500, "energy_impact_per_s": 100,
+             "tasks": [["pid": 11, "responsible_pid": 11], ["pid": 44, "responsible_pid": 11]]],
+            ["name": "com.test.idle", "energy_impact": 0.5, "energy_impact_per_s": 0.1,
+             "tasks": [["pid": 22, "responsible_pid": 22]]]
+        ]
+        let unrelated = try reply(coalitions: coalitions, stderr: "proc_pidpath 1001 failed(0)\nproc_pidpath 1002 failed(0)\n")
+        XCTAssertEqual(AppEnergyDecoder.decode(unrelated, before: apps, after: apps),
+                       .ranked([.init(id: "com.test.busy", name: "com.test.busy", score: 100),
+                                .init(id: "com.test.idle", name: "com.test.idle", score: 0.1)], coverage: .appCoalitions))
+        let warnedMain = try reply(coalitions: coalitions, stderr: "proc_pidpath 11 failed(0)\n")
+        let warnedMember = try reply(coalitions: coalitions, stderr: "proc_pidpath 44 failed(0)\n")
+        for sample in [warnedMain, warnedMember] {
+            XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps),
+                           .ranked([.init(id: "com.test.idle", name: "com.test.idle", score: 0.1)], coverage: .appCoalitions))
+        }
+        for sample in [try reply(coalitions: coalitions, stderr: "unrelated sampler failure\n"),
+                       try reply(coalitions: coalitions, stderr: "proc_pidpath 11 failed(3)\n"),
+                       try reply(coalitions: coalitions, isDelta: false)] {
+            XCTAssertEqual(AppEnergyDecoder.decode(sample, before: apps, after: apps), .unavailable)
+        }
     }
 
     func testNameOnlyOrWrongPIDCannotAttributeCoalition() throws {

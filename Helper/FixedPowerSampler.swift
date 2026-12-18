@@ -19,7 +19,10 @@ public struct FixedPowerSampler: HelperCaptureRunning {
     public init(mode: Mode = .components) { self.mode = mode }
 
     public func capture() async -> HelperCapture {
-        await Self.captureCommand(executable: Self.executable, arguments: mode == .components ? Self.arguments : Self.appEnergyArguments, runtimeSeconds: mode == .components ? HelperLimits.runtimeSeconds : HelperLimits.appEnergyRuntimeSeconds)
+        await Self.captureCommand(executable: Self.executable,
+                                  arguments: mode == .components ? Self.arguments : Self.appEnergyArguments,
+                                  runtimeSeconds: mode == .components ? HelperLimits.runtimeSeconds : HelperLimits.appEnergyRuntimeSeconds,
+                                  captureByteLimit: mode == .components ? HelperLimits.captureBytes : HelperLimits.appEnergyCaptureBytes)
     }
 
     // Internal, fixed fixtures for adversarial process tests; no XPC surface or caller-selected command.
@@ -69,13 +72,15 @@ public struct FixedPowerSampler: HelperCaptureRunning {
     }
     #endif
 
-    private static func captureCommand(executable: String, arguments: [String], runtimeSeconds: TimeInterval = HelperLimits.runtimeSeconds) async -> HelperCapture {
+    private static func captureCommand(executable: String, arguments: [String],
+                                       runtimeSeconds: TimeInterval = HelperLimits.runtimeSeconds,
+                                       captureByteLimit: Int = HelperLimits.captureBytes) async -> HelperCapture {
         #if DEBUG
-        await BoundedHelperProcess.capture(executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds) {
+        await BoundedHelperProcess.capture(executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds, captureByteLimit: captureByteLimit) {
             HelperDebugSpawn.shared.signal()
         }
         #else
-        await BoundedHelperProcess.capture(executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds)
+        await BoundedHelperProcess.capture(executable: executable, arguments: arguments, runtimeSeconds: runtimeSeconds, captureByteLimit: captureByteLimit)
         #endif
     }
 }
