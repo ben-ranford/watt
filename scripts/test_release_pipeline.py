@@ -2702,13 +2702,20 @@ class RolloutTests(unittest.TestCase):
         with self.assertRaises(release_lib.ReleaseError):
             release_lib.manifest_payload('dev.watt.example', 1_002_003, digest, '13.0', None, {'paused': True})
 
-    def test_release_file_starts_at_one_percent_unless_critical(self) -> None:
+    def test_release_file_admits_every_bucket_immediately(self) -> None:
         spec = json.loads((ROOT / 'Resources/ReleaseRollout.json').read_text(encoding='utf-8'))
         now = 1_700_000_000
         started = rollout_manifest.initial_rollout(spec, now)
-        self.assertEqual(started['percent'], 1)
+        self.assertEqual(started['steps'], [100])
+        self.assertEqual(started['percent'], 100)
         self.assertEqual(started['basis'], now)
         self.assertFalse(started['critical'])
+        self.assertFalse(started['paused'])
+        self.assertFalse(started['halted'])
+        self.assertEqual(rollout_manifest.share(started, now - 1), 0)
+        for check_time in (now, now + 1, now + 86_400 * 30):
+            share = rollout_manifest.share(started, check_time)
+            self.assertEqual([bucket for bucket in range(100) if bucket < share], list(range(100)))
         critical = rollout_manifest.initial_rollout({**spec, 'critical': True}, now)
         self.assertTrue(critical['critical'])
         self.assertEqual(critical['percent'], 100)

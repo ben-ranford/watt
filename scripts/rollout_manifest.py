@@ -4,9 +4,8 @@ The bytes live inside the Ed25519 payload. Clients ignore a missing ``rollout``
 object, so a manifest signed before this field still verifies. The schedule
 below is the one ``UpdateRollout`` enforces. Keep the two together.
 
-Default ramp, one step per 86400 seconds from ``basis``:
-
-    1%, 2%, 5%, 10%, 20%, 50%, 100%
+New releases default to a single 100% step from ``basis``. Older signed
+phased schedules remain supported.
 
 A running rollout uses the clock. ``paused`` freezes ``percent`` and still
 lets a manual check through. ``halted`` offers the build to nobody, including
@@ -16,7 +15,7 @@ snapshot: it is the gate while paused, and it records the schedule while running
 
 from __future__ import annotations
 
-DEFAULT_STEPS = [1, 2, 5, 10, 20, 50, 100]
+DEFAULT_STEPS = [100]
 DEFAULT_INTERVAL = 86400
 MIN_INTERVAL = 3600
 MAX_INTERVAL = 366 * 86400
