@@ -73,7 +73,7 @@ ls -ld / /Library '/Library/Application Support' /Library/PrivilegedHelperTools 
 "${installer}" --preflight --source "${source_app}" > "${root}/preflight"
 approval="$(sed -n 's/^Approval: //p' "${root}/preflight")"
 [[ "${approval}" =~ ^[0-9a-f]{64}$ ]]
-sudo -n "${installer}" --bootstrap-reviewed --source "${source_app}" --approval "${approval}" | tee "${root}/install.log"
+(umask 022; sudo -n "${installer}" --bootstrap-reviewed --source "${source_app}" --approval "${approval}") | tee "${root}/install.log"
 app="$(sed -n 's/^Installed protected generation [0-9]*\. Application: //p' "${root}/install.log")"
 [[ "${app}" == '/Library/Application Support/Watt/generations/'*'/Watt.app' ]]
 test "$(identity "${app}")" = 1de471563707a1937ae8aa4a09973234e7aa74a0
