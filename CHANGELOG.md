@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/ben-ranford/watt/compare/v1.5.2...v1.6.0) (2026-12-18)
+
+
+### Features
+
+* add battery health, power widgets and relative app energy impact ([#163](https://github.com/ben-ranford/watt/issues/163)) ([fbfdd4f](https://github.com/ben-ranford/watt/commit/fbfdd4f93659551d577ff82a1bed842c06ce8c14))
+
+
+### Bug Fixes
+
+* address signed 1.6.0 device feedback ([#168](https://github.com/ben-ranford/watt/issues/168)) ([f666beb](https://github.com/ben-ranford/watt/commit/f666beb59bdd3817725093808ba66f45e58161cf))
+
 ## [1.5.2](https://github.com/ben-ranford/watt/compare/v1.5.1...v1.5.2) (2026-12-18)
 
 
