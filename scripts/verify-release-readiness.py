@@ -80,7 +80,9 @@ def main(argv: list[str] | None = None) -> None:
             group = 'GUT4TJFVQ2.io.github.ben-ranford.watt.widget'
             signed_for_widget = 'TeamIdentifier=GUT4TJFVQ2\n' in detail and trust_mode != 'certificate'
             decoded = plistlib.loads(entitlement_result.stdout.encode()) if entitlement_result.stdout.strip() else {}
-            expected_groups = [group] if name == 'Watt' and signed_for_widget else None
+            if name == 'Watt' and args.mode == 'distribution-preflight':
+                require(signed_for_widget, 'host distribution signing team mismatch')
+            expected_groups = [group] if name == 'Watt' and (signed_for_widget or args.mode == 'distribution-preflight') else None
             require(decoded.get('com.apple.security.application-groups') == expected_groups,
                     'widget group entitlement mismatch: ' + name)
             require(entitlement_result.returncode == 0, 'unable to read entitlements: ' + name)
