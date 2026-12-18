@@ -90,6 +90,20 @@ enum ChargerConnector: String, Sendable {
     case magSafe = "MagSafe"
 }
 
+/// Raw charge-capacity values from the same battery registry observation.
+struct BatteryHealth: Codable, Equatable, Sendable {
+    let cycleCount: Int?
+    let designCapacity: Int?
+    let fullChargeCapacity: Int?
+
+    var isValid: Bool {
+        (cycleCount != nil || designCapacity != nil || fullChargeCapacity != nil)
+            && cycleCount.map { $0 >= 0 } != false
+            && designCapacity.map { $0 > 0 } != false
+            && fullChargeCapacity.map { $0 > 0 } != false
+    }
+}
+
 struct PowerReading: Equatable, Sendable {
     let mode: PowerMode
     let watts: Double?
@@ -118,6 +132,7 @@ struct PowerReading: Equatable, Sendable {
     let adapterSerialRatedWatts: Int?
     /// Which system-draw source produced `systemWatts`. Nil for fixtures and other callers.
     let systemDrawOrigin: SystemDrawOrigin?
+    let batteryHealth: BatteryHealth?
 
     init(mode: PowerMode, watts: Double?, batteryPercentage: Int? = nil,
          detail: String? = nil, components: [PowerComponent] = [],
@@ -129,7 +144,8 @@ struct PowerReading: Equatable, Sendable {
          componentEstimate: ComponentEstimatePair? = nil,
          adapterRatedWatts: Int? = nil, adapterName: String? = nil,
          adapterSerial: String? = nil, chargerConnector: ChargerConnector? = nil,
-         adapterSerialRatedWatts: Int? = nil, systemDrawOrigin: SystemDrawOrigin? = nil) {
+         adapterSerialRatedWatts: Int? = nil, systemDrawOrigin: SystemDrawOrigin? = nil,
+         batteryHealth: BatteryHealth? = nil) {
         self.mode = mode
         self.watts = watts
         self.batteryPercentage = batteryPercentage
@@ -151,6 +167,7 @@ struct PowerReading: Equatable, Sendable {
         self.chargerConnector = chargerConnector
         self.adapterSerialRatedWatts = adapterSerialRatedWatts
         self.systemDrawOrigin = systemDrawOrigin
+        self.batteryHealth = batteryHealth
     }
 
     func replacingSystemDraw(_ systemWatts: Double, origin: SystemDrawOrigin) -> PowerReading {
@@ -165,7 +182,7 @@ struct PowerReading: Equatable, Sendable {
             chargerThreshold: chargerThreshold, componentEstimate: componentEstimate,
             adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
             adapterSerial: adapterSerial, chargerConnector: chargerConnector,
-            adapterSerialRatedWatts: adapterSerialRatedWatts, systemDrawOrigin: origin)
+            adapterSerialRatedWatts: adapterSerialRatedWatts, systemDrawOrigin: origin, batteryHealth: batteryHealth)
     }
 
     /// Rated wattage and name for the charger row. Nil when the hardware did not report either.
@@ -229,7 +246,8 @@ struct PowerReading: Equatable, Sendable {
               // Charging may still carry a measured negative rate: a busy Mac
               // can drain while plugged in before the state catches up.
               batteryState != .discharging || (watts.map { $0 <= 0 } ?? true),
-              batteryState != .noBattery || (watts == nil && batteryPercentage == nil),
+              batteryState != .noBattery || (watts == nil && batteryPercentage == nil && batteryHealth == nil),
+              batteryHealth?.isValid != false,
               adapterRatedWatts.map({ (1...PowerSourceCopy.maximumRatedWatts).contains($0) }) ?? true,
               adapterName.map({ PowerSourceCopy.normalizedAdapterName($0) == $0 }) ?? true,
               adapterSerialRatedWatts.map({ adapterSerial != nil && $0 == adapterRatedWatts }) ?? true
@@ -285,7 +303,7 @@ struct PowerReading: Equatable, Sendable {
             adapterSerial: carriesChargerIdentity ? adapterSerial : nil,
             chargerConnector: carriesChargerIdentity ? chargerConnector : nil,
             adapterSerialRatedWatts: carriesChargerIdentity ? adapterSerialRatedWatts : nil,
-            systemDrawOrigin: systemDrawOrigin)
+            systemDrawOrigin: systemDrawOrigin, batteryHealth: componentOnly ? nil : batteryHealth)
     }
 
     static let unavailable = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,

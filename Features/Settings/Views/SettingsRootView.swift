@@ -368,6 +368,14 @@ struct SettingsRootView: View {
                 }
                 if !helperExcerpt && !menuBarExcerpt {
                     historySection
+                    if powerStore.currentReading.batteryState != .noBattery,
+                       powerStore.currentReading.batteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
+                        Section("Battery Health") {
+                            BatteryHealthView(current: powerStore.currentReading.batteryHealth,
+                                              samples: powerStore.batteryHealthHistory?.samples ?? [],
+                                              failed: powerStore.batteryHealthHistory?.failed ?? false)
+                        }
+                    }
                 }
                 if !menuBarExcerpt {
                     SettingsHelperRows(setup: router.settingsHelperSetup,

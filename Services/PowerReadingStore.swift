@@ -181,7 +181,7 @@ struct ReadingSmoother {
             chargerThreshold: reading.chargerThreshold, componentEstimate: reading.componentEstimate,
             adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName,
             adapterSerial: reading.adapterSerial, chargerConnector: reading.chargerConnector,
-            adapterSerialRatedWatts: reading.adapterSerialRatedWatts, systemDrawOrigin: reading.systemDrawOrigin)
+            adapterSerialRatedWatts: reading.adapterSerialRatedWatts, systemDrawOrigin: reading.systemDrawOrigin, batteryHealth: reading.batteryHealth)
     }
 
     /// A nil latest value stays nil. Unsigned channels drop negatives. Signed
@@ -304,6 +304,7 @@ final class PowerReadingStore: ObservableObject {
     /// Nil unless production or a test attaches one. Recording is in memory on
     /// this call. The recorder's file write is a separate task.
     private(set) var history: PowerHistoryRecorder?
+    private(set) var batteryHealthHistory: BatteryHealthHistory?
     var observesSystemWake: Bool { clock is SystemWattClock && telemetry != nil }
     private var refreshRequest: UUID?
     /// Nil keeps the historical behaviour: component estimates sample whenever
@@ -438,6 +439,10 @@ final class PowerReadingStore: ObservableObject {
         recorder.onSamplesChanged = { [weak self] in
             self?.objectWillChange.send()
         }
+    }
+
+    func attachBatteryHealthHistory(_ recorder: BatteryHealthHistory) {
+        batteryHealthHistory = recorder
     }
 
     /// Re-reads the policy. Call it when the panel or the menu-bar display mode
@@ -641,6 +646,7 @@ final class PowerReadingStore: ObservableObject {
         scheduleOnBatteryExpiry()
         // In memory only. A batched file write must not delay the next sample.
         history?.record(reading: reading, estimate: freshComponentEstimate, at: clock.now)
+        batteryHealthHistory?.record(reading: reading, now: clock.now)
         return true
     }
     func freshness(maximumAge: TimeInterval) -> ReadingFreshness {

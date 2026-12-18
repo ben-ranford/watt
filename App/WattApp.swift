@@ -499,6 +499,9 @@ struct WattApp: App {
                 clock: SystemWattClock(),
                 observesTermination: true))
         }
+        if let healthURL = try? BatteryHealthHistory.productionURL() {
+            appPowerStore.attachBatteryHealthHistory(BatteryHealthHistory(fileURL: healthURL, now: Date()))
+        }
         productionHelper?.transport.onInvalidated = { [weak appPowerStore, weak service = productionHelper?.service] in
             service?.connectionLost()
             appPowerStore?.invalidateComponents()
