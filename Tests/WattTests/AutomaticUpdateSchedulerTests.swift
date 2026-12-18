@@ -24,7 +24,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
 
     func testProductionTimingUsesADailyIntervalWithBoundedJitterAndBackoff() {
         let production = AutomaticUpdateTiming.production
-        XCTAssertEqual(production.launchDelay, 30)
+        XCTAssertEqual(production.launchDelay, 125)
         XCTAssertEqual(production.interval, 24 * 60 * 60)
         XCTAssertEqual(production.jitterFraction, 0.10)
         XCTAssertEqual(production.initialBackoff, 15 * 60)
@@ -34,6 +34,87 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertEqual(AutomaticUpdateTiming.scaled(1_000, fraction: 0.10, unit: 1, minimum: 0), 1_100, accuracy: 0.001)
         XCTAssertEqual(AutomaticUpdateTiming.scaled(1_000, fraction: 0.10, unit: 0.5, minimum: 0), 1_000, accuracy: 0.001)
         XCTAssertEqual(AutomaticUpdateTiming.scaled(5, fraction: 1, unit: 0, minimum: 30), 30, accuracy: 0.001)
+    }
+
+    func testProductionLaunchLeavesTheFirstTwoMinutesQuietThenChecksDaily() async {
+        let service = ScriptedUpdateService([.success(nil)])
+        let harness = Harness(service: service, timing: .production)
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 60)
+        await settle()
+        XCTAssertEqual(service.checks, 0)
+        harness.scheduler.advance(by: 60)
+        await settle()
+        XCTAssertEqual(service.checks, 0)
+        harness.scheduler.advance(by: 5)
+        await settle()
+        XCTAssertEqual(service.checks, 1)
+        XCTAssertEqual(harness.scheduler.nextDelay, 24 * 60 * 60)
+        XCTAssertTrue(harness.routes.isEmpty)
+    }
+
+    func testProductionRetryJitterKeepsFailuresWithinPublishedBounds() async {
+        for jitter in [0.0, 0.5, 1.0] {
+            let service = ScriptedUpdateService(Array(repeating: .failure(.network), count: 8))
+            let harness = Harness(service: service, timing: .production, jitter: FixedJitter(values: [jitter]))
+            harness.coordinator.start()
+            harness.scheduler.advance(by: AutomaticUpdateTiming.production.launchDelay)
+            await settle()
+
+            var previous = 0.0
+            for attempt in 1...8 {
+                XCTAssertEqual(service.checks, attempt)
+                guard let delay = harness.scheduler.nextDelay else {
+                    XCTFail("A failed check must schedule a retry")
+                    return
+                }
+                XCTAssertGreaterThanOrEqual(delay, 900)
+                XCTAssertLessThanOrEqual(delay, 21_600)
+                XCTAssertGreaterThanOrEqual(delay, previous)
+                previous = delay
+                if attempt < 8 {
+                    harness.scheduler.advance(by: delay)
+                    await settle()
+                }
+            }
+        }
+    }
+
+    func testProductionBusyRetryKeepsTheMinimumDelayWithLowJitter() async {
+        let service = ScriptedUpdateService([.failure(.cancelled), .failure(.network)])
+        let harness = Harness(service: service, timing: .production, jitter: FixedJitter(values: [0]))
+        harness.coordinator.start()
+        harness.scheduler.advance(by: AutomaticUpdateTiming.production.launchDelay)
+        await settle()
+        XCTAssertEqual(service.checks, 1)
+        XCTAssertEqual(harness.scheduler.nextDelay, 900)
+        harness.scheduler.advance(by: 900)
+        await settle()
+        XCTAssertEqual(service.checks, 2)
+        XCTAssertEqual(harness.scheduler.nextDelay, 900)
+    }
+
+    func testDisablingAutomaticChecksCancelsTheDeferredProductionLaunch() async {
+        let service = ScriptedUpdateService([.success(nil)])
+        let harness = Harness(service: service, timing: .production)
+        harness.coordinator.start()
+        harness.scheduler.advance(by: 60)
+        harness.preferences.checkForUpdatesAutomatically = false
+        XCTAssertNil(harness.scheduler.nextDelay)
+        harness.scheduler.advance(by: 65)
+        await settle()
+        XCTAssertEqual(service.checks, 0)
+    }
+
+    func testManualCheckStillRunsDuringTheDeferredProductionLaunch() async {
+        let service = ScriptedUpdateService([.success(nil)])
+        let harness = Harness(service: service, timing: .production)
+        harness.coordinator.start()
+        XCTAssertTrue(harness.router.checkForUpdatesFromMenu(presentationID: harness.router.beginMenuSetupPresentation()))
+        await settle()
+        XCTAssertEqual(service.checks, 1)
+        XCTAssertTrue(harness.router.upToDatePresented)
+        XCTAssertEqual(harness.scheduler.nextDelay, AutomaticUpdateTiming.production.launchDelay)
     }
 
     func testLaunchCheckRunsWhenEnabledAndStaysSilentWhenUpToDate() async {

@@ -203,7 +203,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
             predecessorPID: 4242,
             maxPauses: 5,
             isRunning: { processes.isRunning($0) },
-            pause: {
+            pause: { _, _ in
                 XCTAssertFalse(owner.retainsItem)
                 probe.pauses += 1
                 if probe.pauses == 2 { processes.running.remove(4242) }
@@ -237,7 +237,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
                 XCTAssertEqual(pid, 4242)
                 return processes.isRunning(pid)
             },
-            pause: {
+            pause: { _, _ in
                 XCTAssertFalse(owner.retainsItem)
                 clock.ticks += 1
             },
@@ -259,6 +259,54 @@ final class UpdateInstallRelaunchTests: XCTestCase {
         XCTAssertEqual(owner.item?.identity, 9)
     }
 
+    func testProductionPredecessorPollingUsesLeewayAndAbsoluteCap() async {
+        let start = ContinuousClock.now
+        var time = start
+        var polls = 0
+        var pauses = 0
+        var installs = 0
+        await StatusItemLaunchSequence.run(
+            launchFinished: true, predecessorPID: 4242,
+            maxPauses: StatusItemLaunchTiming.predecessorPollAttempts,
+            isRunning: { _ in polls += 1; return true },
+            now: { time },
+            pause: { wake, tolerance in
+                if pauses == 0 {
+                    XCTAssertEqual(time.duration(to: wake), .milliseconds(250))
+                    XCTAssertEqual(tolerance, .milliseconds(25))
+                }
+                XCTAssertLessThanOrEqual(wake.advanced(by: tolerance),
+                                         start.advanced(by: .seconds(30)))
+                pauses += 1
+                // Simulate a coalesced scheduler using the full leeway.
+                time = wake.advanced(by: tolerance)
+            },
+            install: { installs += 1 })
+        XCTAssertEqual(StatusItemLaunchTiming.predecessorPollAttempts, 120)
+        XCTAssertEqual(start.duration(to: time), .seconds(30))
+        XCTAssertEqual(pauses, 110)
+        XCTAssertEqual(polls, pauses)
+        XCTAssertEqual(installs, 1)
+        print("Predecessor wait: \(pauses) bounded pauses with full leeway, 30-second elapsed cap")
+    }
+
+    func testCancellationDuringPredecessorWaitDoesNotInstall() async {
+        let probe = LaunchProbe()
+        let waiting = Task { @MainActor in
+            await StatusItemLaunchSequence.run(
+                launchFinished: true, predecessorPID: 4242, maxPauses: 120,
+                isRunning: { _ in true },
+                pause: { _, _ in
+                    probe.pauses += 1
+                    withUnsafeCurrentTask { $0?.cancel() }
+                },
+                install: { probe.installs += 1 })
+        }
+        await waiting.value
+        XCTAssertEqual(probe.pauses, 1)
+        XCTAssertEqual(probe.installs, 0)
+    }
+
     func testOrdinaryLaunchCreatesTheStatusItemWithoutWaiting() async {
         let probe = LaunchProbe()
         await StatusItemLaunchSequence.run(
@@ -269,7 +317,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
                 probe.probed = true
                 return true
             },
-            pause: { probe.pauses += 1 },
+            pause: { _, _ in probe.pauses += 1 },
             install: { probe.installs += 1 })
         XCTAssertEqual(probe.installs, 1)
         XCTAssertEqual(probe.pauses, 0)
@@ -290,7 +338,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
             predecessorPID: 5150,
             maxPauses: 4,
             isRunning: { processes.isRunning($0) },
-            pause: { processes.running.remove(5150) },
+            pause: { _, _ in processes.running.remove(5150) },
             install: {
                 let item = RecordingMenuBarItem(identity: 3)
                 item.isVisible = false

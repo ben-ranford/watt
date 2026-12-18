@@ -1081,7 +1081,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         predecessorPID: Int32?,
         maxPauses: Int,
         isRunning: @escaping @MainActor (Int32) -> Bool,
-        pause: @escaping @MainActor () async -> Void,
+        pause: @escaping @MainActor (ContinuousClock.Instant, Duration) async -> Void,
         install: @escaping @MainActor () -> Void
     ) async {
         await StatusItemLaunchSequence.run(
@@ -1155,8 +1155,8 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
                     predecessorPID: predecessor,
                     maxPauses: StatusItemLaunchTiming.predecessorPollAttempts,
                     isRunning: ProcessLifetime.isRunning,
-                    pause: {
-                        try? await Task.sleep(nanoseconds: StatusItemLaunchTiming.predecessorPollNanoseconds)
+                    pause: { wake, tolerance in
+                        try? await ContinuousClock().sleep(until: wake, tolerance: tolerance)
                     },
                     install: { [weak self] in
                         guard let self, !self.isTerminating else { return }

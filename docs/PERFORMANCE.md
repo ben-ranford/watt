@@ -142,11 +142,7 @@ Taken on the macOS CI runner (`runs-on: xcode-27`), not on the machine from the 
 
 The 18 Nov CPU and `IDLEW` figures are a different host and a different counter. The comparison for this change is the two CI runs below. Before is `1a6121b` (current main, with the sampler only). After is `c8965d8`, which bounds the detached relaunch waiter. That waiter is a separate shell, not the Watt process, so the menu bar sample is a check that the idle path did not get worse.
 
-Reproduce on a Mac with a Release `Watt.app`:
-
-```sh
-bash scripts/measure_idle.sh Watt.app
-```
+The original benchmark used `scripts/measure_idle.sh` on a disposable macOS CI runner. That script now uses the guarded matched benchmark documented below; its new counters are not directly comparable to these historical numbers.
 
 | | Panel closed, updates off, before | Panel closed, updates off, after | Panel open, before | Panel open, after |
 | --- | --- | --- | --- | --- |
@@ -163,3 +159,91 @@ With automatic checks left on, the same settle measured closed-panel CPU of 0.85
 | Launch (`/usr/bin/time -l`, process stopped after about 6s) | 6.13s real, 0.49s user, 0.16s sys; max RSS 92.2 MB; peak footprint 21.9 MB | 6.09s real, 0.48s user, 0.16s sys; max RSS 91.5 MB; peak footprint 21.7 MB |
 
 The first window was titled Setup and was closed before the idle sample. The open-panel row is a 346×345 window opened from the status item. The one-second samples are noisy. Nothing in the Watt rows moved enough to call the menu bar sample a regression or an improvement. The change under test is the detached waiter: it now sleeps 0.25s and stops after 30s, then still opens the new copy.
+
+## Matched Release benchmark
+
+The `performance` label on a same-repository pull request enables the isolated
+macOS CI benchmark. It builds the most recent release tag reachable from the
+base commit and the tested PR merge tree with the same ad-hoc Release settings
+and verified public update configuration. Both builds run on the same runner
+in baseline–candidate–candidate–baseline order. The artifact
+`matched-performance` contains source SHAs, build logs, raw samples and reports.
+Add the `performance-closed` label alongside `performance` for a rerun of just
+the quiet-window and launch-transfer rows. This mode retains the four alternating
+runs and explicitly skips the open rows, which require separate matched evidence
+from the same app sources. Full benchmarking is the default.
+No signing secrets are needed for these measurements. Both apps are placed
+under a private, unique directory in the runner's Applications folder, as
+required by the production updater; the build directories are not supported
+install locations. The job verifies the staged signatures, matching executable
+and Info.plist, checked update configuration and file digests.
+
+The script accepts a built app and an output directory, and refuses to run
+unless the disposable hosted runner explicitly opts in. It writes fixture
+preferences only on that runner, starts one owned process, and samples its exact
+PID and executable path. Do not run this on a personal Mac.
+
+Cumulative process CPU time, interrupt/package idle wakeups, resident memory
+and physical footprint come from `proc_pid_rusage`. Its CPU counters are
+Mach absolute ticks, converted to nanoseconds with the host's
+`mach_timebase_info`; the raw ticks and numerator/denominator are preserved. Each summary requires
+complete samples at one-second intervals. CPU percentages are computed from
+CPU time divided by elapsed time, and wake rates from counter deltas. The
+launch row also records cumulative counters from process start, first
+observation lag, and sampled peak RSS as a lower bound on lifetime peak. Report
+variation across the two runs per build rather than a fixed percentage target.
+A missing process, reused PID, missing samples, memory or reset counters fails
+the measurement. This is distinct from the older `top`/`powermetrics` results.
+
+- With checks off, collect the same 195-second launch horizon as the enabled
+  lane so that an erroneous deferred check would be observable. Summarize the
+  quiet interval 60–120 seconds after launching the real app. Require
+  no visible content window throughout. An ordinary launch with completed
+  onboarding presents Settings; the sampler starts immediately and the script
+  dismisses only a standard Settings window of the exact Watt PID after five
+  seconds, preserving before/after accessibility evidence. Unknown windows are
+  left alone, and the quiet row still requires zero visible content windows.
+  On systems that no longer expose an
+  app-owned status-item window, report it as a launch-relative quiet process
+  sample; the exact status-item appearance time cannot be established.
+- Attempt to open the real status panel with checks off and again after the enabled-check launch horizon on the disposable runner. Require
+  Watt's production presenter log and a visible content window throughout the
+  60-second sample. If accessibility or window evidence is missing, the report
+  marks that scenario incomplete and the benchmark job fails. Do not compare an unavailable open row to
+  a verified panel-open row.
+- With automatic checks enabled, collect the entire 195-second launch horizon
+  and a separate 60–120-second quiet sample. The full horizon covers both the
+  former and new launch delays plus a 60-second manifest deadline under
+  ordinary startup. Use process-scoped unified logs from the recorded launch time. The
+  evidence must include the keeper, automatic check start, network request
+  start and finish, and check outcome (including failed check outcomes). The disabled
+  run must independently confirm the keeper log and lack of any observed
+  automatic check throughout its observed horizon. Missing evidence makes
+  the benchmark job fail as incomplete; preserve raw measurements for
+  diagnosis and do not present them as verified transfer evidence.
+  Network bytes are not measured by these counters. A delayed transfer is not
+  work eliminated; compare the whole horizon separately from the quiet window.
+
+The deterministic sampler deadline, process-wait, opt-in cancellation and panel
+fit regression tests remain separate evidence. With full scheduler coalescing
+in the test clock, the 30-second predecessor wait uses 110 pauses versus
+the former 600-pause limit (#146), and the 60-second maintenance wait uses 219
+pauses plus an exit proof versus the former nominal 1,200 pauses (#149).
+Real child-process tests cover exit and timeout. These counts demonstrate
+scheduling behavior and do not measure those processes' CPU or energy.
+The opt-in tests exercise first/late helper answers and cancellation on removal;
+scheduler tests exercise the 125-second initial check and the 900-second
+minimum/6-hour maximum failed-check backoff at jitter endpoints. They are
+separate from measured host costs.
+
+### Panel sizing experiment
+
+Separate local AppKit repeat-fit experiment on macOS 27.3 for #147, 100
+consecutive fits of an unchanged hosted panel per measurement (four
+alternating repetitions). Default: approximately 1391–1529 ms allocating the
+fresh sizing host versus 0.053–0.071 ms using the live controller. Platinum:
+582–604 ms versus 0.053–0.104 ms. The live repeat-fit path can reuse already
+measured layout, and does not allocate another hosting view. These figures
+measure the cached repeat-fit case, not initial or changed-content layout and
+not whole-app CPU. The regression tests separately exercise changed-content
+growth/shrink and compare dimensions.

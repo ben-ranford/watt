@@ -3,7 +3,7 @@ import XCTest
 import Security
 @testable import Watt
 #if SWIFT_PACKAGE
-import WattMaintenanceShared
+@testable import WattMaintenanceShared
 #endif
 
 @MainActor
@@ -23,8 +23,66 @@ final class MaintenanceProcessTests: XCTestCase {
         let forged = MaintenanceProcessIdentity(pid: observed.pid, uid: observed.uid,
             startedAtMicroseconds: observed.startedAtMicroseconds + 1, codeDirectoryHash: observed.codeDirectoryHash)
         XCTAssertFalse(try MaintenanceProcessWitness.matches(forged))
-        child.terminate(); child.waitUntilExit()
+        // Exit during the actual wait, rather than only testing an already-dead child.
+        let terminate = Task { @MainActor in
+            try await Task.sleep(for: .milliseconds(50))
+            if child.isRunning { child.terminate() }
+        }
+        defer { terminate.cancel() }
+        let exitedWithinLimit = try await witness.waitForExit(timeout: 2)
+        XCTAssertTrue(exitedWithinLimit)
+        child.waitUntilExit()
         XCTAssertTrue(try witness.hasExited())
+        let alreadyExited = try await witness.waitForExit(timeout: 2)
+        XCTAssertTrue(alreadyExited)
+    }
+
+    nonisolated func testProductionMaintenancePollingUsesLeewayAndAbsoluteCap() async throws {
+        let start = ContinuousClock.now
+        var time = start
+        var polls = 0
+        var pauses = 0
+        let exited = try await MaintenanceProcessWitness.waitForExit(
+            timeout: 60,
+            hasExited: { polls += 1; return false },
+            now: { time },
+            pause: { wake, tolerance in
+                if pauses == 0 {
+                    XCTAssertEqual(time.duration(to: wake), .milliseconds(250))
+                    XCTAssertEqual(tolerance, .milliseconds(25))
+                }
+                XCTAssertLessThanOrEqual(wake.advanced(by: tolerance),
+                                         start.advanced(by: .seconds(60)))
+                pauses += 1
+                time = wake.advanced(by: tolerance)
+            })
+        XCTAssertFalse(exited)
+        XCTAssertEqual(start.duration(to: time), .seconds(60))
+        XCTAssertEqual(pauses, 219)
+        XCTAssertEqual(polls, pauses + 1) // Includes final exit proof.
+        print("Maintenance wait: \(pauses) bounded pauses with full leeway, 60-second elapsed cap")
+    }
+
+    nonisolated func testMaintenanceWaitAlreadyExitedAndCancellation() async throws {
+        let start = ContinuousClock.now
+        var polls = 0
+        let alreadyExited = try await MaintenanceProcessWitness.waitForExit(
+            timeout: 60, hasExited: { polls += 1; return true }, now: { start },
+            pause: { _, _ in XCTFail("An already-exited process should not sleep") })
+        XCTAssertTrue(alreadyExited)
+        XCTAssertEqual(polls, 1)
+
+        let waiting = Task {
+            try await MaintenanceProcessWitness.waitForExit(
+                timeout: 60, hasExited: { false }, now: { start },
+                pause: { _, _ in withUnsafeCurrentTask { $0?.cancel() } })
+        }
+        do {
+            _ = try await waiting.value
+            XCTFail("Cancelled maintenance wait should throw")
+        } catch is CancellationError {
+            // No exit proof can be manufactured by cancellation.
+        }
     }
 
     func testClosedReaderThrowsWithoutSIGPIPE() throws {

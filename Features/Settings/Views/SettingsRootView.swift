@@ -1021,11 +1021,14 @@ final class SettingsHelperSetup: ObservableObject {
     private var componentsOptInArmed = false
     /// Remove Helper sets this so a late answer from the helper that just left cannot opt in again.
     private var componentsOptInBlocked = false
-    private var componentsOptInProbe: Task<Void, Never>?
+    private(set) var componentsOptInProbe: Task<Void, Never>?
 
     /// An install can return before the helper is answering. Remember that Components
     /// should turn on at the first answer, including one that arrives later.
-    func armComponentsOptIn(_ preferences: PreferencesStore, retry: Bool = true) {
+    func armComponentsOptIn(_ preferences: PreferencesStore, retry: Bool = true,
+                            pause: @escaping @MainActor () async throws -> Void = {
+                                try await Task.sleep(for: .seconds(2))
+                            }) {
         activePreferences = preferences
         componentsOptInBlocked = false
         componentsOptInArmed = true
@@ -1038,8 +1041,8 @@ final class SettingsHelperSetup: ObservableObject {
         componentsOptInProbe = Task { [weak self] in
             for _ in 0..<10 {
                 if Task.isCancelled { return }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                guard let self, self.componentsOptInArmed else { return }
+                do { try await pause() } catch { return }
+                guard !Task.isCancelled, let self, self.componentsOptInArmed else { return }
                 if self.helperResponding {
                     self.persistComponentsOptIn()
                     return

@@ -230,9 +230,19 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
     }
 
     func testOpenDropdownResizesWhenComponentsToggles() {
+        for theme in WattTheme.allCases {
+            assertOpenDropdownResizesWhenComponentsToggles(theme: theme)
+        }
+    }
+
+    private func assertOpenDropdownResizesWhenComponentsToggles(theme: WattTheme) {
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.onboarding.completed = true
         preferences.componentReadings = true
+        preferences.theme = theme
         let store = PowerReadingStore.preview
         let router = AppRouter()
         router.settingsHelperSetup.service = FakeHelperService()
@@ -294,6 +304,101 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         XCTAssertEqual(popover.contentSize.height,
                        StatusPanelMetrics.contentSize(fitting: popoverOff, visibleHeight: popoverVisible).height,
                        accuracy: 1)
+
+        // An already-open popover must grow again, and measuring unchanged
+        // content must keep the same host and content size.
+        preferences.componentReadings = true
+        flushLayout()
+        controller.view.layoutSubtreeIfNeeded()
+        StatusPanelMetrics.fit(controller.view)
+        let grown = StatusPanelMetrics.fittedContentSize(of: controller) ?? controller.view.fittingSize
+        XCTAssertGreaterThan(grown.height, popoverOff.height, theme.rawValue)
+        XCTAssertEqual(grown.height, popoverOn.height, accuracy: 1, theme.rawValue)
+        let live = controller.view
+        let stableSize = popover.contentSize
+        for _ in 0..<5 {
+            StatusPanelMetrics.fit(live)
+            XCTAssertTrue(controller.view === live)
+            XCTAssertEqual(popover.contentSize, stableSize)
+        }
+    }
+
+    func testPlatinumPanelWindowResizesWithItsLiveController() {
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.theme = .platinum
+        preferences.onboarding.completed = true
+        preferences.componentReadings = false
+        let store = PowerReadingStore.preview
+        let router = AppRouter()
+        router.settingsHelperSetup.service = FakeHelperService()
+        let controller = NSHostingController(rootView: menu(preferences: preferences, store: store, router: router))
+        let panel = PlatinumStatusPanelWindow.orderFront(content: controller, anchoredTo: nil)
+        defer { panel.dismiss(); panel.close() }
+        flushLayout()
+        StatusPanelMetrics.fit(controller.view)
+        let compactSize = panel.frame.size
+
+        preferences.componentReadings = true
+        flushLayout()
+        StatusPanelMetrics.fit(controller.view)
+        XCTAssertGreaterThan(panel.frame.height, compactSize.height)
+
+        preferences.componentReadings = false
+        flushLayout()
+        StatusPanelMetrics.fit(controller.view)
+        XCTAssertEqual(panel.frame.height, compactSize.height, accuracy: 1)
+    }
+
+    func testLiveControllerMeasurementMatchesStandalonePanelContent() throws {
+        let readings: [PowerReading] = [
+            .sampleCharging, .sampleOnBattery, .sampleFullOnAdapter,
+            .sampleChargingHold, .sampleInsufficientCharger, .sampleDesktopSystemDraw,
+            .unavailable
+        ]
+        let states = readings.map {
+            StatusPanelView(reading: $0, onSettings: {}, onQuit: {})
+        } + [
+            StatusPanelView(reading: .sampleCharging, includesComponents: false, onSettings: {}, onQuit: {}),
+            StatusPanelView(reading: .sampleCharging, setupIncomplete: true, onSettings: {}, onQuit: {}),
+            StatusPanelView(reading: .sampleCharging, setupIncomplete: true, setupSaveFailed: true,
+                            onSettings: {}, onQuit: {}),
+            StatusPanelView(reading: .sampleCharging, lowPowerMode: .init(active: .low, control: .ready),
+                            onSettings: {}, onQuit: {}),
+            StatusPanelView(reading: .sampleCharging, lowPowerMode: .init(active: .low, control: .helperUpdateRequired,
+                                                                      showsSetup: true, requestedEnabled: false),
+                            onSettings: {}, onQuit: {})
+        ]
+        for theme in WattTheme.allCases {
+            for (index, state) in states.enumerated() {
+                let tokens = theme == .platinum ? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false) : nil
+                let panel = state
+                    .environment(\.wattTheme, theme)
+                    .environment(\.platinumTokens, tokens)
+                let standalone = NSHostingView(rootView: panel)
+                standalone.frame = NSRect(x: 0, y: 0, width: WattSpacing.panelWidth, height: 1)
+                standalone.layoutSubtreeIfNeeded()
+                let controller = NSHostingController(rootView: panel)
+                let size = try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: controller))
+                XCTAssertEqual(size.width, standalone.fittingSize.width, accuracy: 1, theme.rawValue)
+                XCTAssertEqual(size.height, standalone.fittingSize.height, accuracy: 1, "\(theme.rawValue) state \(index)")
+            }
+        }
+    }
+
+    func testPanelMeasurementReusesItsHostingController() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Views/MenuBarRootView.swift"),
+                                encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "extension NSHostingController: StatusPanelContentMeasuring"))
+        let end = try XCTUnwrap(source.range(of: "private final class StatusPanelPopoverBox",
+                                            range: start.upperBound..<source.endIndex))
+        let measurement = source[start.lowerBound..<end.lowerBound]
+        XCTAssertTrue(measurement.contains("sizeThatFits(in:"))
+        XCTAssertFalse(measurement.contains("NSHostingView(rootView:"))
     }
 
     private func menu(preferences: PreferencesStore, store: PowerReadingStore, router: AppRouter) -> some View {

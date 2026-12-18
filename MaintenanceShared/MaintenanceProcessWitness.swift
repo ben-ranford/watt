@@ -188,15 +188,35 @@ public enum MaintenanceProcessWitness {
         fileprivate init(identity: MaintenanceProcessIdentity) { self.identity = identity }
         public func hasExited() throws -> Bool { try MaintenanceProcessWitness.hasExited(identity) }
         public func waitForExit(timeout: TimeInterval) async throws -> Bool {
-            guard timeout > 0, timeout <= 60 else { throw MaintenanceProtocolError.invalidRequest }
-            let deadline = ContinuousClock.now.advanced(by: .milliseconds(Int64(timeout * 1000)))
-            while ContinuousClock.now < deadline {
-                try Task.checkCancellation()
-                if try hasExited() { return true }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            return try hasExited()
+            try await MaintenanceProcessWitness.waitForExit(
+                timeout: timeout, hasExited: { try hasExited() },
+                now: { .now },
+                pause: { wake, tolerance in
+                    try await ContinuousClock().sleep(until: wake, tolerance: tolerance)
+                })
         }
+    }
+
+    static let exitPollInterval: Duration = .milliseconds(250)
+    static let exitPollTolerance: Duration = .milliseconds(25)
+
+    static func waitForExit(
+        timeout: TimeInterval,
+        hasExited: () throws -> Bool,
+        now: () -> ContinuousClock.Instant,
+        pause: (ContinuousClock.Instant, Duration) async throws -> Void
+    ) async throws -> Bool {
+        guard timeout > 0, timeout <= 60 else { throw MaintenanceProtocolError.invalidRequest }
+        let deadline = now().advanced(by: .milliseconds(Int64(timeout * 1000)))
+        while now() < deadline {
+            try Task.checkCancellation()
+            if try hasExited() { return true }
+            let wake = min(now().advanced(by: exitPollInterval), deadline)
+            let tolerance = min(exitPollTolerance, wake.duration(to: deadline))
+            try await pause(wake, tolerance)
+        }
+        try Task.checkCancellation()
+        return try hasExited()
     }
 
     public static func observeLive(pid: Int32) throws -> LiveObservation {

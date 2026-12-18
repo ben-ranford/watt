@@ -1,8 +1,8 @@
 import Combine
 import Foundation
 
-/// When automatic checks run. Launch is prompt and fixed; later attempts spread out
-/// so a fleet does not hit the update host at the same moment.
+/// When automatic checks run. The first check waits until the status item has
+/// settled; later attempts spread out so a fleet avoids simultaneous requests.
 struct AutomaticUpdateTiming: Equatable, Sendable {
     var launchDelay: TimeInterval
     var interval: TimeInterval
@@ -13,7 +13,10 @@ struct AutomaticUpdateTiming: Equatable, Sendable {
     var minimumDelay: TimeInterval
 
     static let production = AutomaticUpdateTiming(
-        launchDelay: 30,
+        // The production coordinator starts after the menu bar item is installed.
+        // Leave the first two minutes quiet for normal launch and user setup.
+        // Manual checks remain immediate.
+        launchDelay: 125,
         interval: 24 * 60 * 60,
         jitterFraction: 0.10,
         initialBackoff: 15 * 60,
@@ -137,7 +140,7 @@ final class AutomaticUpdateCoordinator {
         if startedCheck {
             checkInFlight = true
         } else if preferences.checkForUpdatesAutomatically {
-            arm(after: scaled(timing.busyRetry))
+            arm(after: max(timing.busyRetry, scaled(timing.busyRetry)))
         }
     }
 
@@ -147,11 +150,12 @@ final class AutomaticUpdateCoordinator {
             failures = 0
             return scaled(timing.interval)
         case .failure(.cancelled):
-            return scaled(timing.busyRetry)
+            return max(timing.busyRetry, scaled(timing.busyRetry))
         case .failure:
             failures = min(failures + 1, 10)
             let multiplier = pow(2, Double(failures - 1))
-            return scaled(min(timing.maximumBackoff, timing.initialBackoff * multiplier))
+            let base = min(timing.maximumBackoff, timing.initialBackoff * multiplier)
+            return min(timing.maximumBackoff, max(timing.initialBackoff, scaled(base)))
         }
     }
 
