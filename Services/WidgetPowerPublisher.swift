@@ -5,7 +5,8 @@ import WidgetKit
 final class WidgetPowerPublisher {
     private let url: URL
     private let preferences: PreferencesStore
-    private var lastWrite: Date?
+    private var lastAttempt: Date?
+    private var isWriting = false
     private var lastReload: Date?
 
     init(url: URL, preferences: PreferencesStore) {
@@ -16,13 +17,25 @@ final class WidgetPowerPublisher {
     func record(_ reading: PowerReading, now: Date) {
         guard reading.source == .system, reading.freshness == .fresh, reading.hasCurrentObservation,
               reading.timestamp <= now, now.timeIntervalSince(reading.timestamp) < WidgetPowerSnapshot.maximumAge,
-              lastWrite.map({ now.timeIntervalSince($0) >= 60 }) ?? true else { return }
+              !isWriting,
+              lastAttempt.map({ $0 > now || now.timeIntervalSince($0) >= 60 }) ?? true else { return }
         let snapshot = Self.snapshot(reading, mode: preferences.displayMode, precision: preferences.precision)
-        guard (try? snapshot.write(to: url)) != nil else { return }
-        lastWrite = now
-        if lastReload.map({ now.timeIntervalSince($0) >= 15 * 60 }) ?? true {
-            WidgetCenter.shared.reloadTimelines(ofKind: WidgetPowerSnapshot.kind)
-            lastReload = now
+        // At most one atomic write in flight. Sampling continues on the main
+        // actor and there is no queue of old readings to publish afterwards.
+        lastAttempt = now
+        isWriting = true
+        let url = self.url
+        Task { [weak self] in
+            let wrote = await Task.detached(priority: .utility) {
+                (try? snapshot.write(to: url)) != nil
+            }.value
+            guard let self else { return }
+            self.isWriting = false
+            guard wrote else { return }
+            if self.lastReload.map({ $0 > now || now.timeIntervalSince($0) >= 15 * 60 }) ?? true {
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetPowerSnapshot.kind)
+                self.lastReload = now
+            }
         }
     }
 
