@@ -9,6 +9,14 @@ path, err, code, busy, idle, mode = sys.argv[1:]
 raw = pathlib.Path(path).read_bytes()
 error = pathlib.Path(err).read_bytes()
 print(f"{mode}: exit={code}, bytes={len(raw)}, stderr_bytes={len(error)}, within_existing_1MiB_cap={len(raw)+len(error)<=1024*1024}")
+if error:
+    # Disposable runner diagnostic, still suppress paths, identifiers and process/user names.
+    text = error.decode("utf-8", "replace").strip()
+    lowered = text.lower()
+    if len(text) <= 160 and all(c.isalpha() or c in " ,.:;_()-\n" for c in text) and not any(word in lowered for word in ("process", "pid", "user", "path", "token", "secret")):
+        print(f"{mode}: bounded tool diagnostic: {text}")
+    else:
+        print(f"{mode}: redacted tool diagnostic keywords {[word for word in ('warning', 'gpu', 'smc', 'unsupported', 'invalid', 'average', 'virtual', 'sampling', 'failed', 'unavailable') if word in lowered]}")
 if int(code) != 0:
     for label, key in [("privilege missing", b"superuser"), ("sampler unsupported", b"unsupported"), ("option rejected", b"unrecognized"), ("unavailable", b"unavailable")]:
         if key in error.lower():
@@ -40,6 +48,7 @@ nested = [task for row in coalitions if isinstance(row, dict) and isinstance(row
 print(f"{mode}: tasks={len(tasks)} task_keys={keys(tasks)}")
 print(f"{mode}: coalitions={len(coalitions)} coalition_keys={keys(coalitions)}")
 print(f"{mode}: nested_tasks={len(nested)} nested_task_keys={keys(nested)}")
+print(f"{mode}: coalition records missing tasks={sum(not isinstance(row.get('tasks'), list) for row in coalitions if isinstance(row, dict))}, missing metric={sum(not isinstance(row.get('energy_impact_per_s'), (int, float)) for row in coalitions if isinstance(row, dict))}, nested records missing pid={sum(not isinstance(row.get('pid'), int) for row in nested if isinstance(row, dict))}")
 for kind, pid in [("busy", int(busy)), ("idle", int(idle))]:
     fixture_coalitions = [row for row in coalitions if isinstance(row, dict) and row.get("name") == f"io.github.ben-ranford.watt.probe.{kind}"]
     member = sum(1 for row in fixture_coalitions for task in row.get("tasks", []) if isinstance(task, dict) and task.get("pid") == pid)
