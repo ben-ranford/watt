@@ -1,0 +1,19 @@
+name: Disposable public update diagnostic
+on:
+  pull_request:
+    paths:
+      - .github/workflows/public-upgrade-diagnostic.yml
+      - scripts/public_upgrade_diagnostic.sh
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'codex/patch-public-upgrade-diagnostic'
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actual signed public update from 1.5.1
+        run: bash scripts/public_upgrade_diagnostic.sh
