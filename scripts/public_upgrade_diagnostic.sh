@@ -62,26 +62,31 @@ on run argv
                 set frontmost to true
                 log ("AX windows: " & (count of windows))
                 repeat with w in (get windows)
-                    log {"window", name of w}
-                    if name of w is in {"Watt? Settings", "Settings"} then
-                        repeat with e in (entire contents of w)
+                    set windowTitle to (get name of w) as text
+                    log {"window", windowTitle}
+                    if windowTitle is in {"Watt? Settings", "Settings"} then
+                        set children to get entire contents of w
+                        log {"AX descendants before scroll", count of children}
+                        repeat with e in children
                             try
                                 if role of e is "AXScrollBar" and value of attribute "AXOrientation" of e is "AXVerticalOrientation" then set value of e to 1.0
                             end try
                         end repeat
                         delay 0.5
-                        repeat with e in (entire contents of w)
+                        set children to get entire contents of w
+                        log {"AX descendants after scroll", count of children}
+                        repeat with e in children
                             set elementRole to ""
                             set elementName to ""
                             set elementID to ""
                             try
-                                set elementRole to role of e as text
+                                set elementRole to (get role of e) as text
                             end try
                             try
-                                set elementName to name of e as text
+                                set elementName to (get name of e) as text
                             end try
                             try
-                                set elementID to value of attribute "AXIdentifier" of e as text
+                                set elementID to (get value of attribute "AXIdentifier" of e) as text
                             end try
                             if elementRole is "AXButton" or elementID starts with "settings." then
                                 log {elementRole, elementName, elementID}
