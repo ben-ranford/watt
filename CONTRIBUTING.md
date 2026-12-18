@@ -167,7 +167,7 @@ The cask downloads `Watt-X.Y.Z.zip` from GitHub Releases and installs `Watt.app`
 
 ## Site screenshots
 
-`SiteScreenshotTests` renders the images in `docs/screenshots/` from the SwiftUI views with sample power readings. Light appearance, then dark: the menu bar, the panel, and Settings. The README and the landing page show those images. The watt figures in them are the sample, not a measurement of a Mac, and the public pages do not describe the test.
+`SiteScreenshotTests` renders the images in `docs/screenshots/` from the SwiftUI views with sample power readings. Light appearance, then dark: the menu bar, the panel, and Settings. The landing page shows the Default theme, and the README uses split images that pair the Default and Platinum themes in each appearance. The watt figures in them are the sample, not a measurement of a Mac, and the public pages do not describe the test.
 
 ## Platinum theme fonts
 

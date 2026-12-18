@@ -15,8 +15,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-dark.png">
-    <img src="docs/screenshots/panel-light.png" width="360" alt="The panel, with charger input, system draw, and battery power.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/panel-split-dark.png">
+    <img src="docs/screenshots/panel-split-light.png" width="640" alt="Default and Platinum power panels.">
   </picture>
 </p>
 
@@ -42,8 +42,8 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-bar-dark.png">
-    <img src="docs/screenshots/menu-bar-light.png" width="224" alt="Menu bar item showing system draw.">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-bar-split-dark.png">
+    <img src="docs/screenshots/menu-bar-split-light.png" width="480" alt="Default and Platinum menu bar readings.">
   </picture>
 </p>
 
@@ -59,8 +59,8 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
-    <img src="docs/screenshots/settings-light.png" width="480" alt="Settings window">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-split-dark.png">
+    <img src="docs/screenshots/settings-split-light.png" width="880" alt="Settings in Default and Platinum.">
   </picture>
 </p>
 
