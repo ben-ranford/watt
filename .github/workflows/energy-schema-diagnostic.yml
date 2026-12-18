@@ -1,0 +1,20 @@
+name: Disposable energy sampler diagnostic
+on:
+  pull_request:
+    paths:
+      - .github/workflows/energy-schema-diagnostic.yml
+      - scripts/energy_schema_diagnostic.sh
+      - scripts/energy_schema_report.py
+permissions:
+  contents: read
+jobs:
+  schema:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'codex/energy-schema-diagnostic'
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure fixed sampler with two controlled apps and report schema only
+        run: bash scripts/energy_schema_diagnostic.sh
