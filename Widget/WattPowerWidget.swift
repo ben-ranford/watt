@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -18,7 +19,7 @@ struct PowerProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<PowerEntry>) -> Void) {
         let now = Date()
         let current = entry(now: now)
-        let refresh = now.addingTimeInterval(15 * 60)
+        let refresh = now.addingTimeInterval(WidgetPowerSnapshot.reloadInterval)
         var entries = [current]
         if let snapshot = current.snapshot {
             entries.append(PowerEntry(date: snapshot.timestamp.addingTimeInterval(WidgetPowerSnapshot.maximumAge), snapshot: nil))
@@ -29,6 +30,19 @@ struct PowerProvider: TimelineProvider {
     private func entry(now: Date) -> PowerEntry {
         let snapshot = WidgetPowerSnapshot.productionURL().flatMap { WidgetPowerSnapshot.read(from: $0, at: now) }
         return PowerEntry(date: now, snapshot: snapshot)
+    }
+}
+
+// Completing a widget button intent causes WidgetKit to request a new timeline.
+// The provider then reads the latest host-written snapshot without sampling hardware.
+@available(macOS 14.0, *)
+struct RefreshPowerWidgetIntent: AppIntent {
+    static let title: LocalizedStringResource = "Refresh Watt? widget"
+    static let openAppWhenRun = false
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        .result()
     }
 }
 
@@ -44,9 +58,21 @@ struct PowerWidgetView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label("Watt?", systemImage: "bolt.fill")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Label("Watt?", systemImage: "bolt.fill")
+                    .font(.headline)
+                Spacer(minLength: 0)
+                if #available(macOS 14.0, *) {
+                    Button(intent: RefreshPowerWidgetIntent()) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.caption.weight(.semibold))
+                            .frame(minWidth: 22, minHeight: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Refresh power reading")
+                }
+            }
             Spacer(minLength: 4)
             if let snapshot = entry.snapshot {
                 Text(snapshot.title).font(.caption).foregroundStyle(.secondary)
@@ -62,7 +88,9 @@ struct PowerWidgetView: View {
                 if let status = snapshot.batteryStatus {
                     Text(status).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(snapshot.timestamp, style: .relative)
+                Text("Updated \(snapshot.timestamp, style: .relative) ago")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text("No reading").font(.headline)
