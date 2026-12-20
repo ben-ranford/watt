@@ -30,7 +30,7 @@ struct CarbonPanelSection: View {
         let availability = snapshot?.forecastAvailability(at: session.now)
         let sharedZone = CarbonForecastLabel.sharedZone(hours: hours, region: region)
         return VStack(alignment: .leading, spacing: 4) {
-            Text(forecastTitle(availability: availability, hasHours: !hours.isEmpty))
+            Text(Self.title(region: region, availability: availability, hasHours: !hours.isEmpty, lowerCarbon: session.isLowerCarbonWindow))
                 .fontWeight(.semibold)
                 .foregroundStyle(session.isLowerCarbonWindow ? lowCarbonText : WattColors.primaryLabel)
             Text(region.displayName).foregroundStyle(.secondary)
@@ -41,6 +41,9 @@ struct CarbonPanelSection: View {
                         Spacer()
                         Text("\(current.interval.gramsPerKWh.formatted(.number.precision(.fractionLength(0)))) \(region.intensityUnit)")
                     }
+                } else if let latest = snapshot?.latestHistoricalActual(at: session.now) {
+                    Text("Last estimated actual · \(CarbonHistoricalLabel.value(latest, region: region))")
+                    Text(CarbonHistoricalLabel.period(latest, region: region)).foregroundStyle(.secondary)
                 }
                 if hours.isEmpty {
                     let stale = snapshot?.forecastFetchedAt != nil && availability == .stale
@@ -60,12 +63,19 @@ struct CarbonPanelSection: View {
                 }
                 if let fetched = snapshot?.forecastFetchedAt {
                     Text("\(region.providerName) · Updated \(date(fetched, region: region, format: "d MMM HH:mm z"))").foregroundStyle(.secondary)
+                } else {
+                    Text(region.providerName).foregroundStyle(.secondary)
                 }
             } else {
-                if let end = snapshot?.latestActualEnd {
-                    Text("Daily history available through \(date(end.addingTimeInterval(-1), region: region, format: "d MMM yyyy")) (AEST)")
-                } else { Text(session.fetching ? "Checking grid data…" : "Historical data unavailable") }
-                Text("\(region.providerName) · \(region.intensityUnit)").foregroundStyle(.secondary)
+                if let latest = snapshot?.latestHistoricalActual(at: session.now) {
+                    Text(CarbonHistoricalLabel.value(latest, region: region))
+                        .wattThemedFont(.headline, role: .applicationEmphasized)
+                    Text(CarbonHistoricalLabel.period(latest, region: region) + " · Daily historical")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(session.fetching ? "Checking grid data…" : "Historical data unavailable")
+                }
+                Text("AEMO · Published weekly").foregroundStyle(.secondary)
             }
         }
         .wattThemedFont(.caption, role: .small)
@@ -79,10 +89,11 @@ struct CarbonPanelSection: View {
         formatter.dateFormat = format
         return formatter.string(from: date)
     }
-    private func forecastTitle(availability: CarbonForecastAvailability?, hasHours: Bool) -> String {
+    static func title(region: CarbonRegion, availability: CarbonForecastAvailability?, hasHours: Bool, lowerCarbon: Bool) -> String {
+        if !region.supportsForecast { return "Latest published intensity" }
         if availability == .flat { return "No lower-carbon hours identified" }
         if !hasHours { return "Forecast unavailable" }
-        return session.isLowerCarbonWindow ? "Lower-carbon window now" : "Next lower-carbon hours"
+        return lowerCarbon ? "Lower-carbon window now" : "Next lower-carbon hours"
     }
 }
 
@@ -115,5 +126,29 @@ enum CarbonForecastLabel {
         formatter.timeZone = region.timeZone
         formatter.dateFormat = pattern
         return formatter.string(from: date)
+    }
+}
+
+/// Historical factors are explicitly dated in their settlement timezone.
+enum CarbonHistoricalLabel {
+    static func value(_ interval: CarbonIntensityInterval, region: CarbonRegion) -> String {
+        interval.gramsPerKWh.formatted(.number.precision(.fractionLength(0...1))) + " " + region.intensityUnit
+    }
+
+    static func period(_ interval: CarbonIntensityInterval, region: CarbonRegion) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = region.timeZone
+        if !region.supportsForecast {
+            formatter.dateFormat = "d MMM yyyy"
+            return formatter.string(from: interval.start) + " (AEST)"
+        }
+        formatter.dateFormat = "yyyy"
+        let year = formatter.string(from: interval.start)
+        let hour = CarbonForecastHour(start: interval.start, end: interval.end, gramsPerKWh: interval.gramsPerKWh)
+        let period = CarbonForecastLabel.interval(hour, region: region, sharedZone: CarbonForecastLabel.sharedZone(hours: [hour], region: region))
+        // Keep the interval's zone explicit when both boundaries share it.
+        let zone = CarbonForecastLabel.sharedZone(hours: [hour], region: region).map { " " + $0 } ?? ""
+        return period + zone + " · " + year
     }
 }

@@ -35,7 +35,7 @@ private final class CarbonTestLocation: CarbonLocationDetecting {
 
 @MainActor
 final class CarbonSessionTests: XCTestCase {
-    func testConsentAndOfferAreIndependentOfLocationAndHistory() async {
+    func testConsentEnablesHistoryByDefaultAndOfferAndLocationDoNot() async {
         let storage = InMemoryStorage()
         let preferences = PreferencesStore(storage: storage)
         let provider = CarbonTestProvider()
@@ -55,7 +55,7 @@ final class CarbonSessionTests: XCTestCase {
         let initialCount = await provider.count
         XCTAssertEqual(initialCount, 0)
         XCTAssertTrue(session.enable(region: .nsw))
-        XCTAssertFalse(session.historyEnabled)
+        XCTAssertTrue(session.historyEnabled)
         session.refreshIfDue()
         for _ in 0..<100 where session.fetching { await Task.yield() }
         let consentCount = await provider.count
@@ -68,6 +68,7 @@ final class CarbonSessionTests: XCTestCase {
         XCTAssertEqual(disabledCount, 1)
         let reloaded = PreferencesStore(storage: storage)
         XCTAssertFalse(reloaded.carbon.enabled)
+        XCTAssertFalse(reloaded.carbon.historyEnabled)
         XCTAssertTrue(reloaded.carbon.offerHandled)
     }
 
@@ -80,6 +81,22 @@ final class CarbonSessionTests: XCTestCase {
         XCTAssertFalse(session.enable(region: .greatBritain))
         XCTAssertFalse(session.enabled)
         XCTAssertFalse(session.fetching)
+        XCTAssertFalse(session.historyEnabled)
+    }
+
+    func testRegionChangesPreserveExplicitRecordingPreference() {
+        let session = CarbonSession(preferences: PreferencesStore(), provider: CarbonTestProvider(),
+                                    history: CarbonHistoryStore(), location: CarbonTestLocation(), schedules: false)
+        XCTAssertTrue(session.enable(region: .nsw))
+        XCTAssertTrue(session.historyEnabled)
+        XCTAssertTrue(session.setHistoryEnabled(false))
+        XCTAssertTrue(session.changeRegion(.greatBritain))
+        XCTAssertFalse(session.historyEnabled)
+        XCTAssertTrue(session.enable(region: .vic))
+        XCTAssertFalse(session.historyEnabled)
+        XCTAssertTrue(session.disable())
+        XCTAssertTrue(session.enable(region: .nsw))
+        XCTAssertTrue(session.historyEnabled)
     }
 
     func testRecordingEpochRejectsEarlierAcquisitions() {

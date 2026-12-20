@@ -107,6 +107,49 @@ final class CarbonGridTests: XCTestCase {
         XCTAssertFalse(ProductionCarbonGridProvider.allowedURL(URL(string: "https://evil.example/intensity/2024-12-31T23:30Z/fw48h")!))
     }
 
+    func testColdBritainFetchPrioritizesRecentActualsThenBackfillsOnEmptyFeed() async throws {
+        // This half-hour is ordinarily assigned an older dated chunk.
+        let now = date("2025-01-01T00:45:00Z")
+        let recent = Data("""
+        {"data":[{"from":"2025-01-01T00:00Z","to":"2025-01-01T00:30Z","intensity":{"actual":55}}]}
+        """.utf8)
+        let empty = CarbonHTTPResponse(data: Data("{\"data\":[]} ".utf8), status: 200, retryAfter: nil)
+        let direct = CarbonTestTransport(responses: [empty, .init(data: recent, status: 200, retryAfter: nil)])
+        let directResult = try await ProductionCarbonGridProvider(transport: direct)
+            .fetch(region: .greatBritain, now: now, cached: nil)
+        XCTAssertEqual(directResult.latestHistoricalActual(at: now)?.gramsPerKWh, 55)
+        let directURLs = await direct.urls
+        XCTAssertEqual(directURLs.count, 2)
+        XCTAssertEqual(directURLs[1].path, "/intensity/2024-12-31T00:00Z/2025-01-02T00:00Z")
+
+        let historical = Data("""
+        {"data":[{"from":"2024-12-20T00:00Z","to":"2024-12-20T00:30Z","intensity":{"actual":209}}]}
+        """.utf8)
+        let fallback = CarbonTestTransport(responses: [empty, empty, .init(data: historical, status: 200, retryAfter: nil)])
+        let fallbackResult = try await ProductionCarbonGridProvider(transport: fallback)
+            .fetch(region: .greatBritain, now: now, cached: nil)
+        XCTAssertEqual(fallbackResult.latestHistoricalActual(at: now)?.gramsPerKWh, 209)
+        XCTAssertNil(fallbackResult.current(at: now))
+        let fallbackURLs = await fallback.urls
+        XCTAssertEqual(fallbackURLs.count, 3)
+        XCTAssertEqual(fallbackURLs[1], directURLs[1])
+        XCTAssertEqual(fallbackURLs[2].path, "/intensity/2024-12-18T00:00Z/2024-12-25T00:00Z")
+    }
+
+    func testLatestHistoricalActualUsesOnlyValidCompletedObservations() {
+        let now = date("2026-12-20T08:00:00Z")
+        let old = CarbonIntensityInterval(start: now.addingTimeInterval(-40 * 86_400),
+                                          end: now.addingTimeInterval(-39 * 86_400), gramsPerKWh: 100)
+        let latest = CarbonIntensityInterval(start: now.addingTimeInterval(-86_400), end: now, gramsPerKWh: 571.1)
+        let future = CarbonIntensityInterval(start: now, end: now.addingTimeInterval(86_400), gramsPerKWh: 1)
+        let invalid = CarbonIntensityInterval(start: now.addingTimeInterval(-1_800), end: now, gramsPerKWh: -1)
+        let snapshot = CarbonGridSnapshot(region: .nsw, actuals: [future, invalid, old, latest],
+                                          forecasts: [future], forecastFetchedAt: now, fetchedAt: now)
+        XCTAssertEqual(snapshot.latestHistoricalActual(at: now), latest)
+        XCTAssertNil(snapshot.latestHistoricalActual(at: now.addingTimeInterval(-2 * 86_400)))
+        XCTAssertNil(snapshot.current(at: now))
+    }
+
     func testCompleteFailureAndOversizeResponse() async throws {
         let now = date("2025-01-01T00:45:00Z")
         let transport = CarbonTestTransport(responses: [.init(data: Data(), status: 429, retryAfter: "900")])

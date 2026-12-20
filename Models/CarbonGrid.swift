@@ -94,6 +94,12 @@ struct CarbonGridSnapshot: Codable, Equatable, Sendable {
 
     var latestActualEnd: Date? { actuals.map(\.end).max() }
 
+    func latestHistoricalActual(at now: Date) -> CarbonIntensityInterval? {
+        let cutoff = now.addingTimeInterval(-Self.retention)
+        return actuals.filter { $0.isValid && $0.end <= now && $0.end > cutoff }
+            .max { $0.end < $1.end }
+    }
+
     static let retention: TimeInterval = 30 * 86_400
     static let forecastFreshness: TimeInterval = 3_600
 

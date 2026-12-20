@@ -36,10 +36,9 @@ struct CarbonSetupView: View {
             switch step {
             case .offer:
                 heading("Carbon-aware use", "See when your grid is forecast to have lower carbon intensity, and optionally estimate the emissions from your Mac’s charger input.")
-                GroupBox("Your choice") {
-                    Text("Set a grid region manually or find it with a one-time location request. You can change your choice in Settings.")
-                        .foregroundStyle(.secondary)
-                }
+                Text("Choose a grid manually or use your location once. You can change regions in Settings.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             case .consent:
                 heading("Allow grid lookups?", "Watt? uses public grid data to check regional carbon intensity.")
                 GroupBox("Providers") {
@@ -49,6 +48,9 @@ struct CarbonSetupView: View {
                     }
                     .foregroundStyle(.secondary)
                 }
+                Text("Watt? records estimated carbon impact from charger energy on this Mac by default. You can turn recording off in Settings.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             case .region:
                 if case let .suggested(region) = session.locationState {
                     heading("Confirm your region", "Your one-time location request suggests this grid. You can choose another region.")
@@ -93,12 +95,14 @@ struct CarbonSetupView: View {
             }
             if failure { Text("Couldn’t save your preferences. Try again.").foregroundStyle(.secondary) }
             Spacer(minLength: 12)
-            HStack {
+            HStack(spacing: 12) {
+                Spacer(minLength: 0)
                 action("Skip") { session.cancelDetection(); failure = !completion() }
                     .accessibilityIdentifier("carbon.skip")
-                Spacer()
                 switch step {
-                case .offer: action("Set Up", prominent: true) { step = .consent }
+                case .offer:
+                    action("Next", prominent: true) { step = .consent }
+                        .accessibilityIdentifier("carbon.next")
                 case .consent: action("Allow & Continue", prominent: true) { step = .region }
                 case .region:
                     action("Confirm Region", prominent: true, enabled: proposed != nil) {
@@ -138,7 +142,7 @@ struct CarbonSetupView: View {
         } else if prominent {
             Button(title, action: perform).buttonStyle(.borderedProminent).disabled(!enabled)
         } else {
-            Button(title, action: perform).disabled(!enabled)
+            Button(title, action: perform).buttonStyle(.bordered).disabled(!enabled)
         }
     }
 }

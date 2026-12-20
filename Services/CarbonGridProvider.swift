@@ -102,10 +102,18 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
     // on alternate half-hour slots; query today/yesterday on the remaining slots.
     static func historicalRange(now: Date) -> (start: Date, end: Date) {
         let slot = Int(floor(now.timeIntervalSince1970 / 1_800))
+        if slot.isMultiple(of: 2) { return recentHistoricalRange(now: now) }
+        return backfillRange(now: now)
+    }
+
+    private static func recentHistoricalRange(now: Date) -> (start: Date, end: Date) {
         let day = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970 / 86_400) * 86_400)
-        if slot.isMultiple(of: 2) {
-            return (day.addingTimeInterval(-86_400), day.addingTimeInterval(86_400))
-        }
+        return (day.addingTimeInterval(-86_400), day.addingTimeInterval(86_400))
+    }
+
+    private static func backfillRange(now: Date) -> (start: Date, end: Date) {
+        let slot = Int(floor(now.timeIntervalSince1970 / 1_800))
+        let day = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970 / 86_400) * 86_400)
         let index = ((slot / 2) % 5 + 5) % 5
         let end = day.addingTimeInterval(-Double(index * 7) * 86_400)
         let start = max(day.addingTimeInterval(-30 * 86_400), end.addingTimeInterval(-7 * 86_400))
@@ -142,10 +150,15 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
             if case CarbonProviderError.retryAfter(let seconds) = error { retryAfter = seconds }
         }
 
-        // Respect server throttling for both calls. Preserve partial success, but
+        // Respect server throttling across requests. Preserve partial success, but
         // never move the fetch time of a failed series.
-        if retryAfter == nil {
-            let range = Self.historicalRange(now: now)
+        // On a cold cache, seek today's and yesterday's actuals before rotating
+        // the backfill. If that feed is empty, attempt a single dated chunk so
+        // a current-data outage does not prevent historical display.
+        let ranges = actuals.isEmpty
+            ? [Self.recentHistoricalRange(now: now), Self.backfillRange(now: now)]
+            : [Self.historicalRange(now: now)]
+        for range in ranges where retryAfter == nil {
             let url = Self.nesoURL(from: range.start, to: Self.iso(range.end))
             do {
                 let parsed = try Self.parseNESO(try await data(from: url, now: now))
@@ -154,6 +167,7 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
                 actuals = Self.mergeActuals(actuals, observed, region: region, now: now)
                 actualFetchedAt = now
                 succeeded = true
+                break
             } catch {
                 try Task.checkCancellation()
                 failure = error

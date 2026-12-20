@@ -89,8 +89,10 @@ struct CarbonSettingsView: View {
                         Text("Estimated actuals updated \(formatted(fetched, region: region))")
                     }
                 }
-                if let latest = session.snapshot?.latestActualEnd {
-                    Text("History available through \(formatted(latest.addingTimeInterval(-1), region: region, dateOnly: !region.supportsForecast))")
+                if let latest = session.snapshot?.latestHistoricalActual(at: session.now) {
+                    Text((region.supportsForecast ? "Last estimated actual · " : "Latest published intensity · ")
+                         + CarbonHistoricalLabel.value(latest, region: region))
+                    Text(CarbonHistoricalLabel.period(latest, region: region)).foregroundStyle(.secondary)
                 } else {
                     Text(session.fetching ? "Checking historical data…" : "Historical data unavailable")
                 }
@@ -132,11 +134,11 @@ struct CarbonSettingsView: View {
         }
     }
 
-    private func formatted(_ date: Date, region: CarbonRegion, dateOnly: Bool = false) -> String {
+    private func formatted(_ date: Date, region: CarbonRegion) -> String {
         let formatter = DateFormatter()
         formatter.timeZone = region.timeZone
-        formatter.dateFormat = dateOnly ? "d MMM yyyy" : "d MMM yyyy, HH:mm z"
-        return formatter.string(from: date) + (dateOnly ? " (AEST)" : "")
+        formatter.dateFormat = "d MMM yyyy, HH:mm z"
+        return formatter.string(from: date)
     }
 }
 
@@ -215,9 +217,21 @@ struct CarbonHistoryChartView: View {
             let buckets = session.historyBuckets.filter { $0.region == region && $0.start >= start }
             let matched = buckets.filter { $0.estimatedGrams != nil }
             if matched.isEmpty {
-                Text("No carbon estimates yet").font(.headline)
-                Text(emptyHistoryMessage)
-                    .foregroundStyle(.secondary).frame(minHeight: 90)
+                if !buckets.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        let energy = buckets.map(\.wattHours).reduce(0, +)
+                        Text("\(energy.formatted(.number.precision(.fractionLength(1)))) Wh recorded")
+                            .font(.title2.bold())
+                        Text(session.historyEnabled ? "Waiting for published grid intensity" : "Recorded energy has no matching grid intensity")
+                            .font(.headline)
+                        Text("No carbon estimate yet").foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 90, alignment: .leading)
+                } else {
+                    Text("No carbon estimates yet").font(.headline)
+                    Text(emptyHistoryMessage)
+                        .foregroundStyle(.secondary).frame(minHeight: 90)
+                }
             } else {
                 let total = matched.compactMap(\.estimatedGrams).reduce(0, +)
                 let coverage = buckets.map(\.coveredSeconds).reduce(0, +)

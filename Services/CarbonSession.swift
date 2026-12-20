@@ -53,6 +53,7 @@ final class CarbonSession: ObservableObject {
     @discardableResult
     func enable(region: CarbonRegion) -> Bool {
         var next = preferences.carbon
+        if !next.enabled { next.historyEnabled = true }
         next.consent = true
         next.region = region
         next.markOfferHandled()
