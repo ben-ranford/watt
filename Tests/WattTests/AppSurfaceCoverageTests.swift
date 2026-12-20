@@ -49,6 +49,76 @@ final class AppSurfaceCoverageTests: XCTestCase {
         assertWindow(titled: "What’s New", widerThan: 100)
     }
 
+    func testNativeCarbonOfferClosesAndRestoresOwnedSettingsOnce() async throws {
+        _ = NSApplication.shared
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding = OnboardingState(checkpoint: .livePanel, completed: true)
+        preferences.theme = .platinum
+        let store = PowerReadingStore(currentReading: .unavailable, clock: FakeWattClock())
+        let location = NativeCloseTestLocation()
+        let session = CarbonSession(preferences: preferences, history: CarbonHistoryStore(),
+                                    location: location, schedules: false)
+        store.attachCarbonSession(session)
+        let router = AppRouter()
+        router.configureCarbonOffers(preferences: preferences)
+        router.pendingUpdateInterface = UpdateInterfaceSnapshot(panelOpen: false, settingsOpen: true)
+        let fallback = WattFallbackStatusItem(router: router, powerStore: store,
+                                              preferences: preferences, openedAtLogin: true)
+        fallback.install()
+        defer { fallback.uninstall() }
+
+        XCTAssertTrue(router.presentPendingCarbonOffer())
+        for _ in 0..<8 { await Task.yield() }
+        let offer = try XCTUnwrap(NSApp.windows.first { $0.title == "What’s New" && $0.isVisible })
+        offer.contentView?.layoutSubtreeIfNeeded()
+        for _ in 0..<8 { await Task.yield() }
+        XCTAssertEqual(offer.titleVisibility, .hidden, "Native Platinum host applies document theme")
+        await session.detectRegion()
+        XCTAssertEqual(session.locationState, .suggested(.nsw))
+
+        let unrelated = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        unrelated.isReleasedWhenClosed = false
+        fallback.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: unrelated))
+        XCTAssertTrue(router.whatsNewCarbonOffer)
+        XCTAssertEqual(session.locationState, .suggested(.nsw))
+
+        offer.close()
+        XCTAssertFalse(router.whatsNewCarbonOffer)
+        XCTAssertEqual(session.locationState, .idle)
+        for _ in 0..<8 { await Task.yield() }
+        let settings = try XCTUnwrap(NSApp.windows.first { $0.title == SettingsRootView.title && $0.isVisible })
+        settings.contentView?.layoutSubtreeIfNeeded()
+        for _ in 0..<8 { await Task.yield() }
+        XCTAssertEqual(settings.titleVisibility, .hidden)
+        XCTAssertFalse(router.presentPendingCarbonOffer())
+        XCTAssertFalse(offer.isVisible)
+
+        await session.detectRegion()
+        // A late notification from the retired offer cannot cancel this location flow.
+        fallback.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: offer))
+        XCTAssertEqual(session.locationState, .suggested(.nsw))
+        settings.close()
+        XCTAssertEqual(session.locationState, .idle)
+    }
+
+    func testPlatinumPainterPreservesSpecializedPopupCell() throws {
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.addItems(withTitles: ["Default", "Platinum"])
+        popup.selectItem(at: 1)
+        let original = try XCTUnwrap(popup.cell as? NSPopUpButtonCell)
+        let tokens = PlatinumTokens.resolve(accent: .blue, colorScheme: .light, increaseContrast: false)
+        PlatinumButtonPainter.apply(popup, tokens: tokens)
+        XCTAssertTrue(popup.cell === original)
+        XCTAssertEqual(popup.titleOfSelectedItem, "Platinum")
+
+        let push = NSButton(title: "OK", target: nil, action: nil)
+        PlatinumButtonPainter.apply(push, tokens: tokens)
+        XCTAssertTrue(push.cell is PlatinumButtonCell)
+    }
+
     func testUpdateHandoffKeepsTheNamedStatusItemUntilProcessExit() throws {
         _ = NSApplication.shared
         let preferences = PreferencesStore(storage: InMemoryStorage())
@@ -333,4 +403,11 @@ private final class ScriptedNotificationBridge: NotificationBridge {
     func deliver(identifier: String, title: String, body: String) async -> ServiceOutcome<Bool> {
         .success(false)
     }
+}
+
+
+@MainActor
+private final class NativeCloseTestLocation: CarbonLocationDetecting {
+    func detect() async -> CarbonRegion? { .nsw }
+    func cancel() {}
 }

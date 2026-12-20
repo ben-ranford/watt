@@ -252,8 +252,17 @@ private struct AllSetPlatinum: View {
     @EnvironmentObject private var preferences: PreferencesStore
     @EnvironmentObject private var router: AppRouter
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
+    @Environment(\.carbonSession) private var carbonSession
 
     var body: some View {
+        if let session = carbonSession, !preferences.carbon.offerHandled {
+            CarbonSetupView(session: session) { preferences.markCarbonOfferHandled() }
+        } else {
+            allSetBody
+        }
+    }
+
+    private var allSetBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             PlatinumStepHeader(title: AllSetView.title, message: AllSetView.message)
             PlatinumCheckbox(title: "Open at login", isOn: $preferences.openAtLogin)

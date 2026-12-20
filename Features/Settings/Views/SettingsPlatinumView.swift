@@ -26,6 +26,7 @@ struct SettingsPlatinumView: View {
     var confirmUninstallExcerpt = false
 
     @EnvironmentObject private var preferences: PreferencesStore
+    @Environment(\.carbonSession) private var carbonSession
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var powerStore: PowerReadingStore
     @Environment(\.platinumTokens) private var tokens
@@ -152,6 +153,13 @@ struct SettingsPlatinumView: View {
             check("App energy impact", detail: router.settingsHelperSetup.appEnergyImpactSubtitle, isOn: $preferences.appEnergyImpactEnabled,
                   enabled: router.settingsHelperSetup.canEnableAppEnergyImpact)
                 .accessibilityIdentifier("settings.appEnergyImpact")
+            if let session = carbonSession {
+                PlatinumSeparator()
+                CarbonSettingsView(session: session)
+                PlatinumSeparator()
+                Text("History").wattThemedFont(.headline, role: .applicationEmphasized)
+                CarbonHistorySwitcher(session: session, powerStore: powerStore)
+            }
             if powerStore.currentReading.batteryState != .noBattery,
                powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
                 Text("Battery Health").font(.headline)

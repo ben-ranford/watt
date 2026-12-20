@@ -194,6 +194,7 @@ struct SettingsRootView: View {
     @State private var uninstallPresentation: UUID?
     @State private var surfaceVisible = false
     @State private var historyWindow = PowerHistoryWindow.hours
+    @Environment(\.carbonSession) private var carbonSession
     @Environment(\.wattMotionSuppressed) private var motionSuppressed
     @FocusState private var focusedControl: FocusedControl?
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
@@ -375,7 +376,14 @@ struct SettingsRootView: View {
                     }
                 }
                 if !helperExcerpt && !menuBarExcerpt {
-                    historySection
+                    if let session = carbonSession {
+                        CarbonSettingsView(session: session)
+                        Section("History") {
+                            CarbonHistorySwitcher(session: session, powerStore: powerStore)
+                        }
+                    } else {
+                        historySection
+                    }
                     if powerStore.currentReading.batteryState != .noBattery,
                        powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
                         Section("Battery Health") {

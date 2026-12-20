@@ -9,6 +9,7 @@ struct MenuBarStatusLabel: View {
     var helperSwitchedOff = false
     /// Set when the helper is answering even if the saved Components preference is still off.
     var helperResponding = false
+    var lowerCarbonWindow = false
     private var componentReadingsOn: Bool { preferences.componentReadings || helperResponding }
     private var effectiveMode: WattDisplayMode { helperSwitchedOff ? .delta : preferences.displayMode }
 
@@ -73,6 +74,7 @@ struct MenuBarStatusLabel: View {
         if let spoken = batteryPresentation(lowPowerMode: lowPowerMode, symbolExists: { _ in true })?.tint.spoken {
             parts.append(spoken)
         }
+        if showsLowerCarbonBolt { parts.append("lower-carbon grid window") }
         parts.append("menu extra.")
         return parts.joined(separator: ", ")
     }
@@ -82,9 +84,10 @@ struct MenuBarStatusLabel: View {
     /// The visual reading may change every sample; state transitions are the
     /// stable announcement boundary used by the native status-item bridge.
     var accessibilityStateKey: String {
-        let base = [reading.mode.rawValue, reading.batteryState.rawValue,
+        var base = [reading.mode.rawValue, reading.batteryState.rawValue,
                     reading.freshness.rawValue, reading.capabilities.battery.rawValue,
                     reading.capabilities.charger.rawValue].joined(separator: "|")
+        if showsLowerCarbonBolt { base += "|lower-carbon" }
         // Defaults match the historical key. Extra segments appear only once a
         // battery menu-bar option is on, so VoiceOver hears Low Power Mode and
         // a low-battery color without announcing every percent tick.
@@ -173,6 +176,27 @@ struct MenuBarStatusLabel: View {
     }
 
     var showsSymbol: Bool { preferences.showSymbol || effectiveMode == .iconOnly }
+
+    var showsLowerCarbonBolt: Bool {
+        lowerCarbonWindow && preferences.carbon.enabled && preferences.menuBarIcon == .bolt
+            && showsSymbol && symbolName == "bolt.fill"
+    }
+
+    func statusSymbolImage() -> NSImage? {
+        guard let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) else { return nil }
+        guard showsLowerCarbonBolt else { return image }
+        guard let colored = image.withSymbolConfiguration(.init(paletteColors: [.systemGreen])) else { return image }
+        colored.isTemplate = false
+        return colored
+    }
+
+    @ViewBuilder private var statusSymbol: some View {
+        if showsLowerCarbonBolt, let image = statusSymbolImage() {
+            Image(nsImage: image).renderingMode(.original)
+        } else {
+            Image(systemName: symbolName)
+        }
+    }
 
     /// Two-digit reserve for the reading that is actually on screen. One- and
     /// two-digit values share it. A three-digit integer is wider than it.
@@ -338,8 +362,11 @@ struct MenuBarStatusLabel: View {
         Group {
             if effectiveMode == .iconOnly && percentageSlot == nil && batteryPresentation == nil && preferences.theme != .platinum {
                 // A single template SF Symbol lets MenuBarExtra own all native metrics.
-                Image(systemName: symbolName)
-                    .renderingMode(.template)
+                if showsLowerCarbonBolt, let image = statusSymbolImage() {
+                    Image(nsImage: image).renderingMode(.original)
+                } else {
+                    Image(systemName: symbolName).renderingMode(.template)
+                }
             } else if effectiveMode == .iconOnly && percentageSlot == nil && preferences.theme != .platinum, let presentation = batteryPresentation {
                 MenuBarBatteryIcon(presentation: presentation)
             } else if preferences.theme == .platinum {
@@ -350,7 +377,7 @@ struct MenuBarStatusLabel: View {
                         if let presentation = batteryPresentation {
                             MenuBarBatteryIcon(presentation: presentation)
                         } else {
-                            Image(systemName: symbolName)
+                            statusSymbol
                         }
                     }
                     if showsWattText, let text {
@@ -396,7 +423,8 @@ struct MenuBarStatusLabel: View {
             charging: reading.batteryState == .charging,
             tint: PlatinumMenuBarLabel.tint(for: batteryPresentation?.tint, tokens: menuBarTokens),
             reserveCandidates: reserveCandidates,
-            percentage: percentageSlot)
+            percentage: percentageSlot,
+            symbolTint: showsLowerCarbonBolt ? Color(nsColor: .systemGreen) : nil)
     }
 }
 

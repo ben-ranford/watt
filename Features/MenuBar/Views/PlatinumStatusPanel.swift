@@ -15,13 +15,14 @@ struct PlatinumStatusPanel: View {
     var onSettings: () -> Void
     var onQuit: () -> Void
     @Environment(\.platinumTokens) private var tokens
+    @Environment(\.carbonSession) private var carbonSession
 
     static func platinumStyle(tokens: PlatinumTokens) -> PlatinumSurfaceStyle {
         PlatinumSurface.statusPanel.style(tokens: tokens)
     }
 
     private var panelHeight: CGFloat? {
-        appEnergyImpact != nil || lowPowerMode.isOn || lowPowerMode.recovery != nil ? nil : model.panelHeight
+        carbonSession?.enabled == true || appEnergyImpact != nil || lowPowerMode.isOn || lowPowerMode.recovery != nil ? nil : model.panelHeight
     }
 
     var body: some View {
@@ -73,6 +74,10 @@ struct PlatinumStatusPanel: View {
                 PlatinumSeparator()
                 AppEnergyImpactView(impact: appEnergyImpact)
                     .foregroundStyle(tokens.color(tokens.textPrimary))
+            }
+            if let session = carbonSession, session.enabled {
+                PlatinumSeparator()
+                CarbonPanelSection(session: session)
             }
             PlatinumSeparator()
             HStack {
@@ -327,6 +332,7 @@ struct PlatinumMenuBarLabel: View {
     var tint: Color
     var reserveCandidates: [String]
     var percentage: MenuBarPercentageSlot?
+    var symbolTint: Color? = nil
 
     var body: some View {
         HStack(spacing: WattSpacing.xs) {
@@ -339,7 +345,7 @@ struct PlatinumMenuBarLabel: View {
                         BoltShape().frame(width: 12, height: 12)
                     }
                 }
-                .foregroundStyle(tint)
+                .foregroundStyle(symbolTint ?? tint)
             }
             if let text {
                 ZStack {

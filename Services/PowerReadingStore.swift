@@ -322,6 +322,7 @@ final class PowerReadingStore: ObservableObject {
     /// Nil unless production or a test attaches one. Recording is in memory on
     /// this call. The recorder's file write is a separate task.
     private(set) var history: PowerHistoryRecorder?
+    private(set) var carbonSession: CarbonSession?
     private(set) var batteryHealthHistory: BatteryHealthHistory?
     var observesSystemWake: Bool { clock is SystemWattClock && telemetry != nil }
     private var refreshRequest: UUID?
@@ -383,6 +384,7 @@ final class PowerReadingStore: ObservableObject {
         refreshRequest = nil
         isRefreshing = false
         smoother.reset()
+        carbonSession?.resetReading()
         return generation
     }
 
@@ -415,10 +417,11 @@ final class PowerReadingStore: ObservableObject {
             let resolved = SystemDrawResolver.applyingHelperPackage(freshComponentEstimate?.packageWatts, to: reading)
             let smoothed = smoother.apply(resolved, enabled: smoothReadingsEnabled())
             let published = (try? smoothed.validate()) != nil ? smoothed : reading
-            if !accept(published, generation: expectedGeneration) {
+            if !accept(published, generation: expectedGeneration, carbonReading: reading) {
                 smoother.discard(timestamp: reading.timestamp)
             }
         case .failure(let reason):
+            carbonSession?.resetReading()
             failure = reason
         }
     }
@@ -456,6 +459,8 @@ final class PowerReadingStore: ObservableObject {
     func attachWidget(_ publisher: WidgetPowerPublisher) {
         widgetPublisher = publisher
     }
+
+    func attachCarbonSession(_ session: CarbonSession) { carbonSession = session }
 
     func attachHistory(_ recorder: PowerHistoryRecorder) {
         guard history == nil else { return }
@@ -710,11 +715,12 @@ final class PowerReadingStore: ObservableObject {
         failure = .disconnected
     }
     @discardableResult
-    func accept(_ reading: PowerReading, generation: UUID) -> Bool {
+    func accept(_ reading: PowerReading, generation: UUID, carbonReading: PowerReading? = nil) -> Bool {
         guard generation == self.generation else { return false }
-        do { try reading.validate() } catch { failure = .invalidData; return false }
-        guard reading.timestamp <= clock.now else { failure = .invalidData; return false }
-        guard reading.timestamp >= currentReading.timestamp else { return false }
+        do { try reading.validate() } catch { carbonSession?.resetReading(); failure = .invalidData; return false }
+        guard reading.timestamp <= clock.now else { carbonSession?.resetReading(); failure = .invalidData; return false }
+        guard reading.timestamp >= currentReading.timestamp else { carbonSession?.resetReading(); return false }
+        carbonSession?.record(reading: carbonReading ?? reading, at: clock.now)
         currentReading = reading; failure = nil
         scheduleOnBatteryExpiry()
         // Power history batches file writes off the sampling actor. Battery

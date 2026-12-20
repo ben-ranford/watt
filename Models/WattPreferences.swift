@@ -122,6 +122,18 @@ enum WattPrecision: String, CaseIterable, Codable, Sendable {
     }
 }
 
+struct CarbonPreferences: Codable, Equatable, Sendable {
+    private static let offerVersion = 1
+    var region: CarbonRegion?
+    var consent = false
+    var historyEnabled = false
+    var offerHandledVersion: Int?
+    var enabled: Bool { consent && region != nil }
+    var offerHandled: Bool { (offerHandledVersion ?? 0) >= Self.offerVersion }
+
+    mutating func markOfferHandled() { offerHandledVersion = Self.offerVersion }
+}
+
 private struct StoredPreferences: Codable {
     var precision: WattPrecision? = nil
     var displayMode: WattDisplayMode = .draw
@@ -147,6 +159,7 @@ private struct StoredPreferences: Codable {
     // Optional so a preferences file written before themes still decodes.
     var theme: WattTheme? = nil
     var platinumAccent: PlatinumAccent? = nil
+    var carbon: CarbonPreferences? = nil
 }
 
 @MainActor
@@ -154,6 +167,7 @@ final class PreferencesStore: ObservableObject {
     private let storage: any PreferenceStorage
     private var loading = true
     @Published private(set) var persistenceFailure: ServiceFailure?
+    @Published private(set) var carbon = CarbonPreferences()
     @Published var displayMode: WattDisplayMode = .draw { didSet { save() } }
     @Published var precision: WattPrecision = .decimal { didSet { save() } }
     @Published var showSymbol = true { didSet { save() } }
@@ -295,6 +309,7 @@ final class PreferencesStore: ObservableObject {
             fullyChargedPercentage = Self.accepted(p.fullyChargedPercentage, fallback: Self.defaultFullyChargedPercentage, isValid: Self.isValidFullyChargedPercentage)
             openAtLogin = p.openAtLogin; checkForUpdatesAutomatically = p.checkForUpdatesAutomatically
             selectedComponents = p.selectedComponents; onboarding = p.onboarding
+            carbon = p.carbon ?? CarbonPreferences()
         } catch { persistenceFailure = .persistence }
     }
     @discardableResult
@@ -319,6 +334,23 @@ final class PreferencesStore: ObservableObject {
         return true
     }
 
+    @discardableResult
+    func updateCarbon(_ next: CarbonPreferences) -> Bool {
+        guard !loading else { return false }
+        var candidate = snapshot
+        candidate.carbon = next
+        guard persist(candidate) else { return false }
+        carbon = next
+        return true
+    }
+
+    @discardableResult
+    func markCarbonOfferHandled() -> Bool {
+        var next = carbon
+        next.markOfferHandled()
+        return updateCarbon(next)
+    }
+
     private var snapshot: StoredPreferences {
         StoredPreferences(precision: precision, displayMode: displayMode, showSymbol: showSymbol, updateInterval: updateInterval,
                                   smoothReadings: smoothReadings, componentReadings: componentReadings, appEnergyImpactEnabled: appEnergyImpactEnabled,
@@ -328,7 +360,7 @@ final class PreferencesStore: ObservableObject {
                                   openAtLogin: openAtLogin, checkForUpdatesAutomatically: checkForUpdatesAutomatically,
                                   selectedComponents: selectedComponents, onboarding: onboarding,
                                   batteryPercentageStyle: batteryPercentageStyle, menuBarIcon: menuBarIcon,
-                                  theme: theme, platinumAccent: platinumAccent)
+                                  theme: theme, platinumAccent: platinumAccent, carbon: carbon)
     }
 
     private func persist(_ p: StoredPreferences) -> Bool {

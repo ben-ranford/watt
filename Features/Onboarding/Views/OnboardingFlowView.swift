@@ -683,6 +683,7 @@ struct AllSetView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
     @Environment(\.wattTheme) private var theme
+    @Environment(\.carbonSession) private var carbonSession
 
     static let title = "That’s it"
     static let message = "Watt? is in your menu bar. Click it to see more, or right-click to change the number."
@@ -722,6 +723,16 @@ struct AllSetView: View {
     }
 
     var body: some View {
+        if let session = carbonSession, !preferences.carbon.offerHandled {
+            CarbonSetupView(session: session) {
+                preferences.markCarbonOfferHandled()
+            }
+        } else {
+            allSetBody
+        }
+    }
+
+    private var allSetBody: some View {
         VStack(spacing: WattSpacing.md) {
             Image("WattAppIcon")
                 .resizable()

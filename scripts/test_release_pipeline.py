@@ -1191,14 +1191,26 @@ class HomebrewCaskTests(unittest.TestCase):
         host = plistlib.loads((directory / 'WattWidgetHost.entitlements').read_bytes())
         widget = plistlib.loads((directory / 'WattWidget.entitlements').read_bytes())
         local = plistlib.loads((directory / 'WattWidgetLocal.entitlements').read_bytes())
-        self.assertEqual(host, {'com.apple.security.application-groups': [group]})
+        self.assertEqual(host, {
+            'com.apple.security.application-groups': [group],
+            'com.apple.security.personal-information.location': True,
+        })
         self.assertEqual(widget, {
             'com.apple.security.app-sandbox': True,
             'com.apple.security.application-groups': [group],
         })
         self.assertEqual(local, {'com.apple.security.app-sandbox': True})
-        self.assertNotIn('com.apple.security.application-groups',
-                         plistlib.loads((directory / 'HardenedRuntime.entitlements').read_bytes()))
+        self.assertEqual(plistlib.loads((directory / 'HardenedRuntime.entitlements').read_bytes()), {})
+        self.assertEqual(plistlib.loads((directory / 'WattApp.entitlements').read_bytes()), {
+            'com.apple.security.personal-information.location': True,
+        })
+        self.assertEqual(plistlib.loads((directory / 'WattDebug.entitlements').read_bytes()), {
+            'com.apple.security.get-task-allow': True,
+            'com.apple.security.personal-information.location': True,
+        })
+        info = plistlib.loads((ROOT / 'Resources/App/Info.plist').read_bytes())
+        self.assertTrue(info['NSLocationUsageDescription'])
+        self.assertEqual(info['NSLocationUsageDescription'], info['NSLocationWhenInUseUsageDescription'])
         signer = (ROOT / 'scripts/developer-id.sh').read_text()
         self.assertIn('Contents/PlugIns/WattPowerWidget.appex', signer)
         self.assertIn('WattWidgetHost.entitlements', signer)

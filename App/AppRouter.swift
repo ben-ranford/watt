@@ -593,7 +593,7 @@ final class AppRouter: ObservableObject {
 
     /// Opens the panel or Settings that were up when the update began.
     func applyPendingUpdateInterface() {
-        guard let snapshot = pendingUpdateInterface else { return }
+        guard !whatsNewCarbonOffer, let snapshot = pendingUpdateInterface else { return }
         pendingUpdateInterface = nil
         // Settings closes the dropdown. Open it first, then the panel, so a
         // panel that was up is still up when both were open.
@@ -709,6 +709,59 @@ final class AppRouter: ObservableObject {
     }
     @Published private(set) var whatsNewPresentation: WhatsNewPresentation?
     private let whatsNew: WhatsNewStore
+    private weak var carbonOfferPreferences: PreferencesStore?
+    @Published private(set) var whatsNewCarbonOffer = false
+    private var carbonOfferPresented = false
+    private var carbonRestoreGeneration = UUID()
+
+    func configureCarbonOffers(preferences: PreferencesStore) {
+        carbonOfferPreferences = preferences
+    }
+
+    /// Only deliberate menu-bar and application reopen calls may use this path after login.
+    @discardableResult
+    func presentPendingCarbonOffer() -> Bool {
+        if whatsNewCarbonOffer { return true }
+        guard let preferences = carbonOfferPreferences, preferences.onboarding.completed,
+              !preferences.carbon.offerHandled, !carbonOfferPresented else { return false }
+        cancelDeferredCarbonRestore()
+        carbonOfferPresented = true
+        whatsNewCarbonOffer = true
+        whatsNewPresentation = WhatsNewPresentation(version: currentAppVersion, notes: installedReleaseNotes())
+        whatsNewStrikeArmed = true
+        present(.whatsNew)
+        return true
+    }
+
+    @discardableResult
+    func finishCarbonOffer() -> Bool {
+        guard let preferences = carbonOfferPreferences else { return true }
+        guard preferences.carbon.offerHandled || preferences.markCarbonOfferHandled() else { return false }
+        return true
+    }
+
+    /// Native close notifications can arrive before SwiftUI removes its retained host.
+    /// Consume the offer once and restore the captured surfaces on the next main-actor turn.
+    @discardableResult
+    func carbonOfferWindowDidClose(restoreDeferredInterface: Bool = true) -> Task<Void, Never>? {
+        guard whatsNewCarbonOffer else { return nil }
+        whatsNewCarbonOffer = false
+        whatsNewStrikeArmed = false
+        // Retry on a later deliberate action if the presentation could not be saved.
+        carbonOfferPresented = carbonOfferPreferences?.carbon.offerHandled == true
+        guard let snapshot = pendingUpdateInterface else { return nil }
+        pendingUpdateInterface = nil
+        guard restoreDeferredInterface else { return nil }
+        let generation = UUID()
+        carbonRestoreGeneration = generation
+        return Task { @MainActor [weak self] in
+            guard let self, self.carbonRestoreGeneration == generation, !self.whatsNewCarbonOffer else { return }
+            if snapshot.settingsOpen { self.showSettings() }
+            if snapshot.panelOpen { self.showStatusPanel() }
+        }
+    }
+
+    func cancelDeferredCarbonRestore() { carbonRestoreGeneration = UUID() }
     /// The Finish Setup bolt. What's New plays that same strike once, on Done.
     var finishSetupStrike: any FinishSetupStrikePlaying
     /// True for the automatic post-update What's New window, until Done starts the bolt.
@@ -864,6 +917,7 @@ final class AppRouter: ObservableObject {
         launched = true
         guard !openedAtLogin else { return }
         let state = preferences.onboarding
+        if state.completed, !CoachMarkView.canPresent(state), presentPendingCarbonOffer() { return }
         if CoachMarkView.canPresent(state) { showCoachMark() }
         else if state.completed && WattIntentSession.shouldPresentLaunchUI { showSettings() }
         else if OnboardingWindowRouting.route(for: state) == nil { beginOnboarding() }
@@ -909,10 +963,15 @@ final class AppRouter: ObservableObject {
     func whatsNewDidAppear() {
         guard let version = whatsNewPresentation?.version else { return }
         try? whatsNew.write(WhatsNewCenter.appearedRecord(current: version))
+        if whatsNewCarbonOffer {
+            // A displayed configuration invitation is handled even if closed with the window control.
+            _ = carbonOfferPreferences?.markCarbonOfferHandled()
+        }
     }
 
     /// About and any later manual control. This does not depend on the automatic once-flag.
     func showInstalledReleaseNotes() {
+        cancelDeferredCarbonRestore()
         let version = currentAppVersion
         whatsNewPresentation = WhatsNewPresentation(version: version, notes: installedReleaseNotes())
         present(.whatsNew)
@@ -929,6 +988,7 @@ final class AppRouter: ObservableObject {
     }
 
     func reopen(preferences: PreferencesStore) {
+        if presentPendingCarbonOffer() { return }
         if !preferences.onboarding.completed,
            [.welcomeClosed, .runningDefaults].contains(preferences.onboarding.checkpoint) {
             resumeDeferredSetup(preferences: preferences)
@@ -997,10 +1057,10 @@ final class AppRouter: ObservableObject {
         return resumeDeferredSetup(preferences: preferences, expected: expected)
     }
 
-    func beginOnboarding() { menuSetupPresentationID = nil; present(.onboarding) }
-    func showCoachMark() { menuSetupPresentationID = nil; present(.coachMark) }
-    func showStatusPanel() { menuSetupPresentationID = nil; present(.statusPanel) }
-    func showSettings() { menuSetupPresentationID = nil; present(.settings) }
+    func beginOnboarding() { cancelDeferredCarbonRestore(); menuSetupPresentationID = nil; present(.onboarding) }
+    func showCoachMark() { cancelDeferredCarbonRestore(); menuSetupPresentationID = nil; present(.coachMark) }
+    func showStatusPanel() { cancelDeferredCarbonRestore(); menuSetupPresentationID = nil; present(.statusPanel) }
+    func showSettings() { cancelDeferredCarbonRestore(); menuSetupPresentationID = nil; present(.settings) }
     /// No production endpoint/trust composition is configured by default. Fail closed.
     /// A folder the updater cannot replace keeps the check disabled.
     var canCheckForUpdates: Bool {

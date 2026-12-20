@@ -567,9 +567,14 @@ struct WattApp: App {
                MenuBarItemLaunch.plan(isHarnessLaunch: Self.isHarnessLaunch) == .appKit {
                 // Only the keeper configures login registration and starts the menu bar.
                 WattIntentSession.onBecameKeeper = { [weak applicationDelegate] in
-                    applicationDelegate?.scheduleFallbackStatusItem(router: appRouter,
-                                                                     powerStore: appPowerStore,
-                                                                     preferences: appPreferences) {
+                    guard let applicationDelegate else { return }
+                    if appPowerStore.carbonSession == nil {
+                        appPowerStore.attachCarbonSession(CarbonSession(preferences: appPreferences))
+                        appRouter.configureCarbonOffers(preferences: appPreferences)
+                    }
+                    applicationDelegate.scheduleFallbackStatusItem(router: appRouter,
+                                                                   powerStore: appPowerStore,
+                                                                   preferences: appPreferences) {
                         guard !protectedFolder, bundleURL.pathExtension == "app",
                               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                         let driver = NativeLoginRegistrationDriver(service: .mainApp)
@@ -752,7 +757,8 @@ private struct HarnessMenuBarScene: Scene {
     private var statusLabel: MenuBarStatusLabel {
         MenuBarStatusLabel(reading: powerStore.statusReading, preferences: preferences,
                            helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
-                           helperResponding: router.settingsHelperSetup.helperResponding)
+                           helperResponding: router.settingsHelperSetup.helperResponding,
+                           lowerCarbonWindow: powerStore.carbonSession?.isLowerCarbonWindow == true)
     }
 
     var body: some Scene {
@@ -761,6 +767,7 @@ private struct HarnessMenuBarScene: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
         } label: {
             statusLabel
                 // The task identity is the preference value so changing the
@@ -858,6 +865,7 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
                 .wattThemeEnvironment(preferences, documentTitle: SettingsRootView.title)
         }
         .windowResizability(.contentSize)
@@ -869,6 +877,7 @@ private struct WattWindowScenes: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
                 .wattThemeEnvironment(preferences, documentTitle: "")
                 .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
         }
@@ -903,6 +912,7 @@ private struct WattWindowScenes: Scene {
             WhatsNewScene()
                 .environmentObject(router)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
                 .wattThemeEnvironment(preferences, documentTitle: "What’s New")
         }
         .windowResizability(.contentSize)
@@ -972,6 +982,7 @@ private struct WattWindowScenes15: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
                 .wattThemeEnvironment(preferences, documentTitle: "")
                 .frame(minWidth: WattSpacing.onboardingWidth, idealWidth: WattSpacing.onboardingWidth)
         }
@@ -1006,6 +1017,7 @@ private struct WattWindowScenes15: Scene {
             WhatsNewScene()
                 .environmentObject(router)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
                 .wattThemeEnvironment(preferences, documentTitle: "What’s New")
         }
         .windowResizability(.contentSize)
@@ -1021,6 +1033,7 @@ private struct WattWindowScenes15: Scene {
                 .environmentObject(router)
                 .environmentObject(powerStore)
                 .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession)
                 .wattThemeEnvironment(preferences, documentTitle: SettingsRootView.title)
         }
         .windowResizability(.contentSize)

@@ -56,6 +56,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Light and dark mode, launch at login, adjustable refresh rate
 - Settings, General, Theme: Default is the current Mac look. Platinum is a classic Mac look that follows light and dark mode, with a Blue or Graphite accent
 - Power history for the last 6 hours and 7 days, plus battery health and cycle trends for up to a year
+- Optional carbon-aware use: lower-carbon hours and a green bolt in Great Britain, and estimated charger emissions history in Great Britain and Australia’s five NEM regions
 - Small desktop and Notification Centre widgets with recent power and battery readings (automatic refresh managed by macOS, manual refresh on macOS 14+)
 - Optional relative app energy impact in the panel, using the helper while the panel is open
 
@@ -86,7 +87,7 @@ The panel shows when Low Power Mode is active, even without the helper. The menu
 
 ### Does it send my readings anywhere?
 
-No. Readings, app impact and widget snapshots stay on your Mac, and there's no analytics. Power history is kept for 7 days and daily battery health samples for up to a year. The only network request is the update check, which you can turn off in Settings.
+No. Readings, app impact and widget snapshots stay on your Mac, and there's no analytics. Power history is kept for 7 days and daily battery health samples for up to a year. Update checks can be turned off in Settings. If you opt in to carbon-aware use, Watt? fetches public grid data from [NESO](https://carbonintensity.org.uk/) (CC BY 4.0, national operational CO₂) or [AEMO](https://www.aemo.com.au/energy-systems/electricity/national-electricity-market-nem/market-operations/settlements-and-payments/settlements/carbon-dioxide-equivalent-intensity-index) (sent-out generation, direct and fugitive CO₂e). Australia’s NEM data is published weekly and supports historical estimates. Requests use the grid and fixed calendar dates, and your power readings stay on your Mac. You can choose a grid manually or request one-time location detection, which saves only the confirmed grid. Optional carbon history covers up to 30 days, and you can disable lookups or clear that history in Settings.
 
 ## Support
 
