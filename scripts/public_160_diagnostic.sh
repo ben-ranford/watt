@@ -190,12 +190,21 @@ fi
 python3 - "${root}/old-updates.log" "${started_seconds}" <<'PY'
 import datetime, pathlib, sys
 lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
-checks = [line for line in lines if "update check start automatic" in line]
-assert len(checks) == 1, checks
-when = datetime.datetime.fromisoformat(checks[0][:23]).timestamp()
-elapsed = when - int(sys.argv[2])
+# The router and update service can each log the same automatic admission.
+# Accept their closely spaced start markers inside one state transition and
+# one outcome, while still rejecting separate checks or extra starts.
+checks = [index for index, line in enumerate(lines) if "update check start automatic" in line]
+assert 1 <= len(checks) <= 2, checks
+starts = [datetime.datetime.fromisoformat(lines[index][:23]).timestamp() for index in checks]
+assert max(starts) - min(starts) <= 2, starts
+admissions = [index for index, line in enumerate(lines) if "update state " in line and " -> checking" in line]
+outcomes = [index for index, line in enumerate(lines) if "update check outcome " in line]
+assert len(admissions) == len(outcomes) == 1, (admissions, outcomes)
+assert admissions[0] < checks[0] <= checks[-1] < outcomes[0], (admissions, checks, outcomes)
+assert "update check outcome offer" in lines[outcomes[0]]
+elapsed = min(starts) - int(sys.argv[2])
 assert 120 <= elapsed <= 240, elapsed
-print(f"Actual scheduled automatic check at {elapsed:.1f}s after launch request.")
+print(f"Actual scheduled automatic check at {elapsed:.1f}s after launch request ({len(checks)} start markers for one admission).")
 PY
 test "$(version "${app}")" = 1006000
 test -n "${new_pid}"
