@@ -138,19 +138,9 @@ The key pushes `Casks/watt.rb` to that repository's `main` branch over SSH (`git
 6. If you skip `release-as`, the next `fix:` on `main` proposes `1.0.1` and the next `feat:` proposes `1.1.0`.
 7. After the macOS job publishes the release, read `distribution-preflight.txt`. With the signing key set, preflight passes for `io.github.ben-ranford.watt` and the Pages job publishes both update files. The installed app then fetches the stable URLs above.
 
-## Staged rollout
+## Update availability
 
-`Resources/ReleaseRollout.json` is the schedule signed into a new manifest. The default is not critical, with one step per day:
-
-| Elapsed | Cohort |
-| --- | --- |
-| 0–24 hours | 1% |
-| 1 day | 2% |
-| 2 days | 5% |
-| 3 days | 10% |
-| 4 days | 20% |
-| 5 days | 50% |
-| 6 days and after | 100% |
+`Resources/ReleaseRollout.json` is the schedule signed into a new manifest. New releases start at 100% eligibility as soon as the manifest is signed and published. All eligible Macs can receive the release on their next update check, subject to their update settings and system requirements. The signed rollout controls remain available for emergency pauses or halts.
 
 `basis` is the unix time of signing. The whole object sits inside the signed payload (`basis`, `interval`, `steps`, `paused`, `percent`, `critical`, `halted`), so a changed schedule or a changed pause fails verification. Each install stores one random bucket from 0 through 99 in its update journal (`updater.rollout-bucket.v1`). The bucket never leaves the Mac. An automatic check offers the build when the bucket is below the current cohort. A check before `basis` offers it to nobody.
 
@@ -158,7 +148,7 @@ The key pushes `Casks/watt.rb` to that repository's `main` branch over SSH (`git
 
 When **Check for updates automatically** is on, Watt? checks about two minutes after the menu bar item starts and then about once a day, on the same scheduler as that launch check. A failed check waits at least 15 minutes, then increases the delay with exponential backoff and jitter up to six hours, and a success returns to the daily cadence. Turning the setting off cancels the pending check. A background check that finds nothing does not show the up-to-date alert. A build outside the signed cohort is not offered. With **Install future updates automatically** on, a build the cohort allows is downloaded and staged without opening the software update window. Installation waits while setup, What's New, or that window is open. The menu and Settings do not hold it, because the relaunch restores them. The install then uses the same relaunch as a manual install. The signature and the archive hash are checked again before that install.
 
-`critical: true` skips the schedule for every check, including automatic ones. Set that in `Resources/ReleaseRollout.json` before the release is tagged, and set it back to `false` before the next release so the next one is staged again. `workflow_dispatch` can also mark an already published release critical.
+`critical: true` skips the schedule for every check, including automatic ones. The default `critical: false` with `steps: [100]` already makes every install eligible from signing time. `workflow_dispatch` can also mark an already published release critical.
 
 `paused: true` freezes `percent`. The clock does not advance the cohort. A manual check can still opt in. `halted: true` prevents the in-app updater from offering the build, including during a manual check.
 

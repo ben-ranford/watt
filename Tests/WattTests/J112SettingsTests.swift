@@ -122,6 +122,23 @@ final class J112SettingsTests: XCTestCase {
         }
     }
 
+    func testAppEnergyImpactDisabledAffordanceUsesBothThemes() throws {
+        let native = try source("Features/Settings/Views/SettingsRootView.swift")
+        XCTAssertTrue(native.contains("canEnableAppEnergyImpact ? WattColors.primaryLabel : WattColors.disabledLabel"))
+        XCTAssertTrue(native.contains(".disabled(!router.settingsHelperSetup.canEnableAppEnergyImpact)"))
+        let platinum = try source("Features/Settings/Views/SettingsPlatinumView.swift")
+        XCTAssertTrue(platinum.contains("enabled: router.settingsHelperSetup.canEnableAppEnergyImpact"))
+        XCTAssertTrue(platinum.contains("PlatinumSettingRow(title: title, detail: detail, enabled: enabled)"))
+        XCTAssertTrue(platinum.contains("PlatinumCheckbox(title: \"\", isOn: isOn, enabled: enabled)"))
+        let controls = try source("DesignSystem/Theme/PlatinumControls.swift")
+        let row = try XCTUnwrap(controls.range(of: "struct PlatinumSettingRow"))
+        let next = try XCTUnwrap(controls.range(of: "struct PlatinumTabBar", range: row.upperBound..<controls.endIndex))
+        let rowBody = controls[row.lowerBound..<next.lowerBound]
+        XCTAssertTrue(rowBody.contains("enabled ? tokens.textPrimary : tokens.textDisabled"))
+        XCTAssertTrue(rowBody.contains("tokens.color(tokens.textSecondary)"), "The explanation stays readable")
+        XCTAssertTrue(rowBody.contains(".disabled(!enabled)"))
+    }
+
     func testDestructiveConfirmationIsNativeAndNeverDefault() throws {
         XCTAssertEqual(SettingsRootView.uninstallMessage,
                        "Removes the helper, your settings and the login item, then moves Watt? to the Trash. Nothing is left behind.")

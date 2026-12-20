@@ -268,6 +268,7 @@ struct PlatinumProgressBar: View {
 struct PlatinumSettingRow<Control: View>: View {
     var title: String
     var detail: String? = nil
+    var enabled = true
     @ViewBuilder var control: () -> Control
     @Environment(\.platinumTokens) private var tokens
 
@@ -277,7 +278,7 @@ struct PlatinumSettingRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(PlatinumFontRegistration.font(.system))
-                    .foregroundStyle(tokens.color(tokens.textPrimary))
+                    .foregroundStyle(tokens.color(enabled ? tokens.textPrimary : tokens.textDisabled))
                 if let detail {
                     Text(detail)
                         .font(PlatinumFontRegistration.font(.small))
@@ -289,6 +290,7 @@ struct PlatinumSettingRow<Control: View>: View {
             control()
         }
         .padding(.vertical, 4)
+        .disabled(!enabled)
     }
 }
 

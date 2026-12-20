@@ -752,26 +752,32 @@ enum HelperOffPresentation {
 struct AppEnergyImpactView: View {
     let impact: AppEnergyImpact
 
+    private var measurementDescription: String {
+        let description = "Approximate, platform-weighted relative impact from powermetrics during the last sample."
+        switch impact {
+        case .ranked(_, .appCoalitions):
+            return description + " Includes identifiable app coalitions."
+        case .ranked(_, .mainProcesses):
+            return description + " Main app processes only. Helper activity is excluded."
+        default:
+            return description
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("App energy impact")
                 .font(WattTypography.bodyEmphasized)
                 .accessibilityAddTraits(.isHeader)
-            Text("Approximate, platform-weighted relative impact from powermetrics during the last sample.")
-                .font(WattTypography.subheadline)
-                .foregroundStyle(.secondary)
+                .accessibilityHint(measurementDescription)
+                .help(measurementDescription)
             switch impact {
             case .measuring: Text("Measuring…")
             case .busy: Text("Waiting for the helper…")
             case .helperUpdateRequired: Text("Update the helper to see app energy impact.")
             case .helperUnavailable: Text("Install the optional helper in Settings to see app energy impact.")
             case .unavailable: Text("App energy impact is unavailable.")
-            case .ranked(let rows, let coverage):
-                Text(coverage == .appCoalitions
-                     ? "Includes identifiable app coalitions."
-                     : "Main app processes only. Helper activity is excluded.")
-                    .font(WattTypography.subheadline)
-                    .foregroundStyle(.secondary)
+            case .ranked(let rows, _):
                 ForEach(rows) { row in
                     HStack(alignment: .firstTextBaseline) {
                         Text(row.name).lineLimit(1)
