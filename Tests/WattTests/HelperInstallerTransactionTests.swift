@@ -94,6 +94,74 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
         XCTAssertEqual(try Data(contentsOf: unrelated), Data("preserve".utf8))
     }
+    func testReenrollAfterRemovalPreservesGenerationReleaseTrustAndLegacyUninstall() throws {
+        let directory = try fixture()
+        defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
+        let source = try app(directory, build: 2)
+        let approval = try approve(source, in: directory)
+        try install(source: source, approval: approval, rotate: false)
+        let original = try record()
+        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        try provisionReleaseKey(installation: original.installationID, identity: HelperIdentity.appIdentifier, publicKey: key)
+        let trust = installerEnvironment.root.appendingPathComponent("release-trust.json")
+        let trustBytes = try Data(contentsOf: trust)
+        try removeHelper(installation: original.installationID, generation: original.generation)
+        let generations = installerEnvironment.root.appendingPathComponent("generations")
+        let originalPath = generations.appendingPathComponent("\(original.installationID.uuidString)-\(original.generation)")
+        // Simulate a validated generation left by the older bootstrap behavior.
+        let historicalID = UUID()
+        let historical = try ProtectedHelperRecord(installationID: historicalID, generation: 1, build: original.build,
+            appHashes: original.appHashes, helperHashes: original.helperHashes, maintenanceHashes: original.maintenanceHashes)
+        let historicalPath = generations.appendingPathComponent("\(historicalID.uuidString)-1")
+        try FileManager.default.copyItem(at: originalPath, to: historicalPath)
+        try JSONEncoder().encode(historical).write(to: historicalPath.appendingPathComponent("record.json"))
+        let old = try app(directory, build: 1)
+        XCTAssertThrowsError(try install(source: old, approval: approve(old, in: directory), rotate: false)) {
+            XCTAssertEqual($0 as? InstallerError, .olderBuild)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: generations.path)),
+                       Set([originalPath.lastPathComponent, historicalPath.lastPathComponent]))
+        try install(source: source, approval: approval, rotate: false)
+        let reenrolled = try record()
+        XCTAssertEqual(reenrolled.installationID, original.installationID)
+        XCTAssertEqual(reenrolled.generation, original.generation + 1)
+        XCTAssertEqual(try Data(contentsOf: trust), trustBytes)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: historicalPath.path))
+        try removeHelper(installation: reenrolled.installationID, generation: reenrolled.generation)
+        try removeHelper(installation: reenrolled.installationID, generation: reenrolled.generation, uninstall: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.root.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
+    }
+
+    func testReenrollmentRejectsAmbiguousBindingAndTamperedRetainedInventory() throws {
+        let directory = try fixture()
+        defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
+        let source = try app(directory, build: 2)
+        let approval = try approve(source, in: directory)
+        try install(source: source, approval: approval, rotate: false)
+        let original = try record()
+        try removeHelper(installation: original.installationID, generation: original.generation)
+        let lock = installerEnvironment.root.appendingPathComponent("installer.lock")
+        let lockBytes = try Data(contentsOf: lock)
+        let foreign = try ProtectedHelperRecord(installationID: UUID(), generation: 1, build: original.build,
+            appHashes: original.appHashes, helperHashes: original.helperHashes, maintenanceHashes: original.maintenanceHashes)
+        try JSONEncoder().encode(foreign).write(to: lock)
+        XCTAssertThrowsError(try install(source: source, approval: approval, rotate: false))
+        try lockBytes.write(to: lock)
+        let generation = installerEnvironment.root.appendingPathComponent("generations/\(original.installationID.uuidString)-\(original.generation)")
+        let binary = generation.appendingPathComponent("Watt.app/Contents/MacOS/WattHelper")
+        let mode = try FileManager.default.attributesOfItem(atPath: binary.path)[.posixPermissions] as! NSNumber
+        XCTAssertEqual(chmod(binary.path, mode_t(mode.intValue | 0o022)), 0)
+        XCTAssertThrowsError(try install(source: source, approval: approval, rotate: false))
+        XCTAssertEqual(chmod(binary.path, mode_t(mode.intValue)), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.plistURL.path))
+        XCTAssertEqual(try Data(contentsOf: lock), lockBytes)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: generation.path))
+    }
+
     func testRemovalRecreatesAndKeepsMissingInstallationLock() throws {
         let directory = try fixture()
         defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }

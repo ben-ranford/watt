@@ -240,6 +240,7 @@ struct ProductionHelperComposition {
     let removalReceipt: () -> OperationReceipt
     let updateReceipt: () -> OperationReceipt
     let hasPendingUpdate: () -> Bool
+    let usesAdministratorInstaller: Bool
 
     static func configured(bundle: Bundle = .main) throws -> Self {
         if LaunchPathPolicy.isPrivacyProtected(bundle.bundleURL) { throw ServiceFailure.untrustedIdentity }
@@ -266,7 +267,8 @@ struct ProductionHelperComposition {
             let service = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer)
             return Self(service: service, transport: transport, lowPowerModeHelper: modeHelper(trust: trust, service: service),
                         removalReceipt: { OperationReceipt(createdAt: Date()) },
-                        updateReceipt: { OperationReceipt(createdAt: Date()) }, hasPendingUpdate: { false })
+                        updateReceipt: { OperationReceipt(createdAt: Date()) }, hasPendingUpdate: { false },
+                        usesAdministratorInstaller: true)
         }
         guard case .certificate(let policy) = trust else { throw ServiceFailure.untrustedIdentity }
         let helper = bundle.bundleURL.appendingPathComponent("Contents/MacOS/" + HelperIdentity.executableName)
@@ -308,7 +310,8 @@ struct ProductionHelperComposition {
         let service = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: peer)
         return Self(service: service, transport: transport, lowPowerModeHelper: modeHelper(trust: trust, service: service),
                     removalReceipt: { driver.removalReceipt() }, updateReceipt: { driver.updateReceipt() },
-                    hasPendingUpdate: { driver.journal?.action == .update && driver.journal?.phase != .complete })
+                    hasPendingUpdate: { driver.journal?.action == .update && driver.journal?.phase != .complete },
+                    usesAdministratorInstaller: false)
     }
 
     private static func modeHelper(trust: HelperTrustPolicy, service: HelperLifecycleAdapter) -> LowPowerModeHelper {

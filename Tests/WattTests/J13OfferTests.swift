@@ -11,10 +11,10 @@ final class J13OfferTests: XCTestCase {
     #if DEBUG || SWIFT_PACKAGE
     func testExactCopyAndFixture() throws {
         XCTAssertEqual(OfferComponentReadingsView.title, "CPU and GPU readings")
-        XCTAssertEqual(OfferComponentReadingsView.message, "The helper is optional. It adds CPU and GPU readings.")
+        XCTAssertEqual(OfferComponentReadingsView.message, "The helper is optional. It adds CPU and GPU readings and relative app energy impact.")
         XCTAssertEqual(OfferComponentReadingsView.unavailableTitle, "CPU and GPU readings aren’t available")
         XCTAssertEqual(OfferComponentReadingsView.installMessage,
-                       "The helper lets Watt? show how much power your CPU, GPU and Neural Engine use. macOS only shares those readings with tools that have administrator access, so it asks for your password once. It also keeps Watt? in a protected folder, so only genuine Watt? updates can replace it. Everything else works without it.")
+                       "The helper lets Watt? show how much power your CPU, GPU and Neural Engine use and rank apps by relative energy impact. macOS only shares those readings with tools that have administrator access, so it asks for your password once. It also keeps Watt? in a protected folder, so only genuine Watt? updates can replace it. Everything else works without it.")
         XCTAssertEqual(OfferComponentReadingsView.unavailableMessage(for: .missingBundle),
                        "This copy of Watt? doesn’t include the helper. Everything else still works.")
         XCTAssertEqual(OfferComponentReadingsView.unavailableMessage(for: .signingRequired),

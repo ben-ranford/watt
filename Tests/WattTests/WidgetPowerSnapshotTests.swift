@@ -4,6 +4,22 @@ import XCTest
 
 @MainActor
 final class WidgetPowerSnapshotTests: XCTestCase {
+    func testBoundedSnapshotAndReloadCadences() {
+        let now = Date()
+        let publish = WidgetPowerPublisher.publishInterval
+        let reload = WidgetPowerSnapshot.reloadInterval
+        XCTAssertEqual(publish, 30)
+        XCTAssertEqual(reload, 5 * 60)
+        XCTAssertLessThan(reload, WidgetPowerSnapshot.maximumAge)
+        for interval in [publish, reload] {
+            XCTAssertTrue(WidgetPowerPublisher.intervalDue(since: nil, at: now, interval: interval))
+            XCTAssertFalse(WidgetPowerPublisher.intervalDue(since: now, at: now, interval: interval))
+            XCTAssertFalse(WidgetPowerPublisher.intervalDue(since: now, at: now.addingTimeInterval(interval - 1), interval: interval))
+            XCTAssertTrue(WidgetPowerPublisher.intervalDue(since: now, at: now.addingTimeInterval(interval), interval: interval))
+            XCTAssertTrue(WidgetPowerPublisher.intervalDue(since: now, at: now.addingTimeInterval(-1), interval: interval))
+        }
+    }
+
     func testSnapshotRoundTripAndExpiry() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -156,6 +156,14 @@ final class ProductionRemovalComposition: UninstallCoordinator {
     }
     enum Route: Equatable { case protectedGeneration, certificate, ordinary }
     private(set) var route: Route = .ordinary
+    struct ReceiptIdentity: Equatable {
+        let installationID: UUID
+        let generation: UInt64
+        let route: Route
+    }
+    var receiptIdentity: ReceiptIdentity {
+        ReceiptIdentity(installationID: installationID, generation: generation, route: route)
+    }
 
     static func administratorArguments(installationID: UUID, generation: UInt64, request: URL) -> [String] {
         ["--uninstall", "--installation", installationID.uuidString, "--generation", String(generation), "--request", request.path]

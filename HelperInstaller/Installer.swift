@@ -325,6 +325,95 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
     try installLocked(source: source, approval: approval, rotate: rotate, resumeInterruptedInstall: true, allowSameBuild: allowSameBuild)
 }
 
+/// Validate only the installer's fixed, root-established generation directories.
+/// Older releases could bootstrap a different installation ID after helper-only
+/// removal, so each historical lineage must be internally complete and valid.
+@MainActor private func validatedGenerationRecords() throws -> [ProtectedHelperRecord] {
+    let directory = root.appendingPathComponent("generations", isDirectory: true)
+    let names = try fm.contentsOfDirectory(atPath: directory.path)
+    guard names.count <= 1000 else { throw InstallerError.refused }
+    var records: [ProtectedHelperRecord] = []
+    for name in names {
+        let location = directory.appendingPathComponent(name, isDirectory: true)
+        let record = try readRecord(at: location.appendingPathComponent("record.json"))
+        let app = applicationURL(record)
+        guard app.deletingLastPathComponent().path == location.path,
+              Set(try fm.contentsOfDirectory(atPath: location.path)) == Set(["Watt.app", "record.json"]) else {
+            throw InstallerError.refused
+        }
+        try validateRetainedBundle(app)
+        let actual = try inventory(app, tree: "")
+        guard actual.build == record.build, Set(actual.appHashes) == Set(record.appHashes),
+              Set(actual.helperHashes) == Set(record.helperHashes),
+              Set(actual.maintenanceHashes) == Set(record.maintenanceHashes) else { throw InstallerError.refused }
+        records.append(record)
+    }
+    for lineage in Dictionary(grouping: records, by: \.installationID).values {
+        let ordered = lineage.sorted { $0.generation < $1.generation }
+        guard ordered.enumerated().allSatisfy({ UInt64($0.offset + 1) == $0.element.generation }),
+              zip(ordered, ordered.dropFirst()).allSatisfy({ $0.build <= $1.build }) else { throw InstallerError.refused }
+    }
+    return records
+}
+
+/// Reuse the stage limits for the existing root-owned immutable bundle without
+/// copying it. Reject writable, symlinked or multiply-linked contents.
+@MainActor private func validateRetainedBundle(_ app: URL) throws {
+    func check(_ url: URL, rootDirectory: Bool = false) throws -> Int64 {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_uid == installerEnvironment.owner,
+              info.st_mode & 0o022 == 0 else { throw InstallerError.unsafeFile }
+        if info.st_mode & S_IFMT == S_IFDIR { return 0 }
+        guard !rootDirectory, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+              info.st_size >= 0, info.st_size <= 256 * 1024 * 1024 else { throw InstallerError.unsafeFile }
+        return Int64(info.st_size)
+    }
+    _ = try check(app, rootDirectory: true)
+    var enumerationFailed = false
+    guard let entries = fm.enumerator(at: app, includingPropertiesForKeys: nil, errorHandler: { _, _ in
+        enumerationFailed = true
+        return false
+    }) else { throw InstallerError.unsafeFile }
+    var count = 0, total: Int64 = 0
+    for entry in entries {
+        guard let url = entry as? URL else { throw InstallerError.unsafeFile }
+        count += 1
+        total += try check(url)
+        guard count <= 10000, total <= 256 * 1024 * 1024 else { throw InstallerError.unsafeFile }
+    }
+    guard !enumerationFailed else { throw InstallerError.unsafeFile }
+}
+
+/// The lock file records the last activated trust record, including after a
+/// verified helper-only removal. It binds reenrollment to that lineage even
+/// when older versions left other validated lineages behind.
+@MainActor private func retainedInstallation(records validatedRecords: [ProtectedHelperRecord]? = nil) throws -> (active: ProtectedHelperRecord, highestBuild: UInt64)? {
+    let allowed = Set(["generations", "installer.lock", "release-trust.json", "maintenance-receipts.json"])
+    guard Set(try fm.contentsOfDirectory(atPath: root.path)).isSubset(of: allowed) else { throw InstallerError.refused }
+    let records = try validatedRecords ?? validatedGenerationRecords()
+    let lockURL = root.appendingPathComponent("installer.lock")
+    let descriptor = try protectedFile(lockURL)
+    defer { close(descriptor) }
+    var info = stat()
+    guard fstat(descriptor, &info) == 0, info.st_mode & 0o077 == 0 else { throw InstallerError.unsafeFile }
+    if records.isEmpty {
+        guard info.st_size == 0, Set(try fm.contentsOfDirectory(atPath: root.path)).isSubset(of: ["generations", "installer.lock"]) else {
+            throw InstallerError.refused
+        }
+        return nil
+    }
+    let binding = try JSONDecoder().decode(ProtectedHelperRecord.self, from: protectedData(lockURL))
+    try binding.validate()
+    guard records.contains(binding), records.filter({ $0.installationID == binding.installationID })
+        .max(by: { $0.generation < $1.generation }) == binding,
+          let highestBuild = records.map(\.build).max() else { throw InstallerError.refused }
+    if itemExists(root.appendingPathComponent("release-trust.json").path) {
+        _ = try readReleaseTrust(installation: binding.installationID)
+    }
+    _ = try usedReceipts()
+    return (binding, highestBuild)
+}
+
 @MainActor private func installLocked(source: URL, approval: String, rotate: Bool, binding: ProtectedMaintenanceBinding? = nil,
                                       resumeInterruptedInstall: Bool = false, allowSameBuild: Bool = false) throws {
     // An interrupted reviewed install is finished first, exactly as --recover does,
@@ -345,9 +434,11 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
     }
     let generations = root.appendingPathComponent("generations", isDirectory: true)
     try ensureDirectory(generations)
-    let installation = previous?.installationID ?? UUID()
-    guard previous?.generation != UInt64.max else { throw InstallerError.refused }
-    let generation = (previous?.generation ?? 0) + 1
+    let retained = previous == nil ? try retainedInstallation() : nil
+    let last = previous ?? retained?.active
+    let installation = last?.installationID ?? UUID()
+    guard last?.generation != UInt64.max else { throw InstallerError.refused }
+    let generation = (last?.generation ?? 0) + 1
     let generationRoot = generations.appendingPathComponent("\(installation.uuidString)-\(generation)")
     guard !itemExists(generationRoot.path) else { throw InstallerError.refused }
     try ensureDirectory(generationRoot)
@@ -370,11 +461,13 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
     }
     // inventory() has already required a valid signature. A lower build is refused
     // even for an explicit reinstall. The same build is accepted only then.
-    if let installed = previous?.build {
+    if let installed = previous?.build ?? retained?.highestBuild {
         if !HelperReplacementPolicy.explicitReinstallAccepted(candidate: candidate.build, installed: installed) {
             throw InstallerError.olderBuild
         }
-        if !allowSameBuild && !HelperReplacementPolicy.automaticUpgradeAccepted(candidate: candidate.build, installed: installed) {
+        // A reviewed bootstrap after verified removal may reenroll the same build.
+        // An active install still requires the explicit same-build replacement flag.
+        if previous != nil && !allowSameBuild && !HelperReplacementPolicy.automaticUpgradeAccepted(candidate: candidate.build, installed: installed) {
             throw InstallerError.refused
         }
     }
@@ -569,19 +662,15 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
             journal.maintenanceBinding = binding
         }
         if uninstall {
-            let directory = root.appendingPathComponent("generations")
-            let names = try fm.contentsOfDirectory(atPath: directory.path)
-            guard !names.isEmpty, names.count <= 1000 else { throw InstallerError.refused }
-            for name in names {
-                guard name.hasPrefix(installation.uuidString + "-"), !name.contains("/") else { throw InstallerError.refused }
-                let prior = try readRecord(at: directory.appendingPathComponent(name).appendingPathComponent("record.json"), expectedInstallationID: installation)
-                guard prior.generation <= generation, applicationURL(prior).deletingLastPathComponent().lastPathComponent == name else { throw InstallerError.refused }
-                _ = try ExactCodeIdentity.verify(at: applicationURL(prior), requirement: ExactCodeIdentity.requirement(hashes: prior.appHashes, identifier: HelperIdentity.appIdentifier))
-                let members = try fm.contentsOfDirectory(atPath: applicationURL(prior).deletingLastPathComponent().path)
-                guard Set(members) == Set(["Watt.app", "record.json"]) else { throw InstallerError.refused }
-                journal.generations.append(prior)
+            // Explicit uninstall may remove legacy lineages only after validating
+            // every exact root-owned, signed Watt generation against its record.
+            journal.generations = try validatedGenerationRecords()
+            guard journal.generations.contains(record),
+                  journal.generations.filter({ $0.installationID == installation }).max(by: { $0.generation < $1.generation }) == record
+            else { throw InstallerError.refused }
+            if !itemExists(publicURL.path) {
+                guard try retainedInstallation(records: journal.generations)?.active == record else { throw InstallerError.refused }
             }
-            guard journal.generations.contains(record) else { throw InstallerError.refused }
             // Reject foreign resources before authorizing any destructive stage.
             let owned = Set(["generations", "installer.lock", "helper-trust.json", "release-trust.json", "maintenance-receipts.json"])
             guard Set(try fm.contentsOfDirectory(atPath: root.path)).isSubset(of: owned) else { throw InstallerError.refused }
@@ -627,7 +716,13 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
     try launchctl(["bootout", "system/" + HelperIdentity.helperIdentifier], allowAbsent: true)
     guard journal.next.installationID == journal.installationID, journal.next.generation == journal.generation else { throw InstallerError.refused }
     if journal.action == "uninstall" {
-        guard !journal.generations.isEmpty, journal.generations.allSatisfy({ $0.installationID == journal.installationID && $0.generation <= journal.generation }) else { throw InstallerError.refused }
+        // Only the validated immutable records placed in the protected uninstall
+        // journal authorize these destinations, including legacy UUID lineages.
+        guard !journal.generations.isEmpty, journal.generations.count <= 1000,
+              journal.generations.contains(journal.next),
+              journal.generations.filter({ $0.installationID == journal.installationID }).max(by: { $0.generation < $1.generation }) == journal.next,
+              Set(journal.generations.map { applicationURL($0).path }).count == journal.generations.count,
+              journal.generations.allSatisfy({ (try? $0.validate()) != nil }) else { throw InstallerError.refused }
     }
     try requireStopped(applicationPaths: journal.generations.map { applicationURL($0).appendingPathComponent("Contents/MacOS/Watt").path })
     for url in [helperURL, plistURL, publicURL] {

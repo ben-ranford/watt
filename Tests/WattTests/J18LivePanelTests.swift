@@ -227,6 +227,26 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         }
     }
 
+    func testFailedComponentSampleReplacesPreviousRowsInBothThemes() {
+        let pair = ComponentEstimatePair(acquisitionID: UUID(), startedAt: Date(), duration: 1,
+                                         cpuWatts: 2, gpuWatts: 1, provenance: "Test")
+        for theme in WattTheme.allCases {
+            func fitted(_ failure: ServiceFailure?) -> CGSize {
+                let view = StatusPanelView(reading: PowerReading.sampleCharging.presenting(nil),
+                                           helperResponding: true, previousComponentEstimate: pair,
+                                           componentSampleFailure: failure, onSettings: {}, onQuit: {})
+                    .environment(\.wattTheme, theme)
+                let host = NSHostingController(rootView: view)
+                return host.sizeThatFits(in: CGSize(width: WattSpacing.panelWidth, height: 8_000))
+            }
+            let previous = fitted(nil)
+            let unavailable = fitted(.invalidData)
+            XCTAssertEqual(unavailable.width, previous.width, accuracy: 1)
+            XCTAssertLessThan(unavailable.height, previous.height,
+                              "The failure row replaces the old two watt rows and stale label in \(theme)")
+        }
+    }
+
     func testMoreComponentRowsGrowTheDropdownInsteadOfScrolling() {
         let four = panelHost(reading: reading(count: 4))
         let eight = panelHost(reading: reading(count: 8))

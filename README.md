@@ -56,7 +56,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Light and dark mode, launch at login, adjustable refresh rate
 - Settings, General, Theme: Default is the current Mac look. Platinum is a classic Mac look that follows light and dark mode, with a Blue or Graphite accent
 - Power history for the last 6 hours and 7 days, plus battery health and cycle trends for up to a year
-- Small desktop and Notification Centre widgets for the latest power and battery reading
+- Small desktop and Notification Centre widgets with recent power and battery readings (automatic refresh managed by macOS, manual refresh on macOS 14+)
 - Optional relative app energy impact in the panel, using the helper while the panel is open
 
 <p align="center">

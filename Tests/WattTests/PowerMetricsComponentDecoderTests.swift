@@ -390,7 +390,7 @@ final class PowerMetricsComponentDecoderTests: XCTestCase {
     }
 
     func testBusyAndDiagnosticRepliesAreNotEstimates() {
-        guard case .failure(.unknownStatus) = PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(nil, status: .busy)) else {
+        guard case .failure(.busy) = PowerMetricsComponentDecoder.estimate(from: PowerMetricsFixture.reply(nil, status: .busy)) else {
             return XCTFail("A declined sample stays unavailable")
         }
         let request = HelperRequest(command: .diagnosticCapture, generation: UUID())
