@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/ben-ranford/watt/compare/v1.6.0...v1.7.0) (2026-12-21)
+
+
+### Features
+
+* add opt-in regional carbon guidance ([#171](https://github.com/ben-ranford/watt/issues/171)) ([9de3064](https://github.com/ben-ranford/watt/commit/9de30644809e8277f1c0df91b53245ab5e570c5f))
+
 ## [1.6.0](https://github.com/ben-ranford/watt/compare/v1.5.2...v1.6.0) (2026-12-18)
 
 
