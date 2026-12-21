@@ -202,6 +202,7 @@ struct PlatinumWhatsNewView: View {
     var version: String
     var notes: String?
     var strikeAnchor: FinishSetupStrikeAnchor
+    var needsConfiguration = false
     var onClose: () -> Void
     @Environment(\.platinumTokens) private var tokens
 
@@ -219,9 +220,13 @@ struct PlatinumWhatsNewView: View {
                 .accessibilityLabel(UpdateAvailableContent.changesHeading)
             ReleaseNotesBlock(notes: notes)
                 .accessibilityIdentifier("whatsNew.notes")
+            if needsConfiguration {
+                Text("Carbon-aware use").font(PlatinumFontRegistration.font(.applicationEmphasized))
+                Text("A new optional feature is ready to configure.").foregroundStyle(tokens.color(tokens.textSecondary))
+            }
             HStack {
                 Spacer()
-                PlatinumPushButton(title: WhatsNewView.closeTitle, prominent: true, action: onClose)
+                PlatinumPushButton(title: needsConfiguration ? "Next" : WhatsNewView.closeTitle, prominent: true, action: onClose)
                     .accessibilityIdentifier("whatsNew.done")
                     .finishSetupStrikeAnchor(strikeAnchor)
             }

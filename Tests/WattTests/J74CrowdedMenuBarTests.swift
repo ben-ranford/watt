@@ -217,8 +217,14 @@ final class J74CrowdedMenuBarTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent("Features/MenuBar/Components/MenuBarStatusLabel.swift"), encoding: .utf8)
         let body = try XCTUnwrap(source.components(separatedBy: "var body: some View {").last)
-        let icon = try XCTUnwrap(body.components(separatedBy: "} else {").first)
-        for token in ["Image(systemName: symbolName)", ".renderingMode(.template)"] { XCTAssertTrue(icon.contains(token)) }
+        let icon = try XCTUnwrap(body.components(separatedBy: "} else if effectiveMode == .iconOnly").first)
+        for token in ["if showsLowerCarbonBolt, let image = statusSymbolImage()",
+                      "Image(nsImage: image).renderingMode(.original)",
+                      "Image(systemName: symbolName).renderingMode(.template)"] {
+            XCTAssertTrue(icon.contains(token))
+        }
+        XCTAssertTrue(source.contains("lowerCarbonWindow && preferences.carbon.enabled && preferences.menuBarIcon == .bolt"))
+        XCTAssertTrue(source.contains("showsSymbol && symbolName == \"bolt.fill\""))
         for token in ["Text(", ".font(", "HStack", ".frame(", ".padding(", ".tint("] { XCTAssertFalse(icon.contains(token)) }
         for token in [".accessibilityElement(children: .ignore)", ".accessibilityLabel(accessibilityAnnouncement)", ".accessibilityHint(Self.accessibilityHint)"] {
             XCTAssertTrue(body.contains(token))

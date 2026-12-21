@@ -25,8 +25,11 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     private var coachMark: NSPopover?
     private let coachMarkAttempt = CoachMarkShowAttempt()
     private var fallbackWindow: NSWindow?
+    private var fallbackWindowDestination: AppDestination?
+    private var allowsDeferredWindowRestore = true
     private var contextMenuMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
+    private var sleepObserver: NSObjectProtocol?
     private var powerStateObserver: NSObjectProtocol?
     private var observedPowerSource: PowerModeSource?
     private var observations = Set<AnyCancellable>()
@@ -92,8 +95,17 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
             Task { @MainActor [weak self] in
                 guard let self, self.powerStore.observesSystemWake else { return }
                 self.powerStore.handleWake()
+                self.powerStore.carbonSession?.handleWake()
                 self.router.lowPowerMode?.systemDidChange()
                 await self.powerStore.refresh()
+            }
+        }
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.powerStore.carbonSession?.resetReading()
+                self?.powerStore.carbonSession?.flush()
             }
         }
         powerStateObserver = NotificationCenter.default.addObserver(
@@ -138,45 +150,57 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
                 // SwiftUI Settings scene, leaving the panel apparently dead.
                 // Present the same native SettingsRootView directly instead.
                 self.closePanel()
-                self.showFallbackWindow(title: SettingsRootView.title,
+                self.showFallbackWindow(destination: .settings, title: SettingsRootView.title,
                                         size: NSSize(width: WattSpacing.settingsWidth,
                                                      height: WattSpacing.settingsContentHeight),
                                         content: SettingsRootView()
                                             .environmentObject(self.router)
                                             .environmentObject(self.powerStore)
-                                            .environmentObject(self.preferences))
+                                            .environmentObject(self.preferences)
+                                            .environment(\.carbonSession, self.powerStore.carbonSession)
+                                            .environment(\.nativeCarbonCloseManaged, true)
+                                            .wattThemeEnvironment(self.preferences, documentTitle: SettingsRootView.title))
             case .onboarding:
                 guard let self else { return }
-                self.showFallbackWindow(title: "Watt? Setup", fitContent: true, suppressRestoration: true,
+                self.showFallbackWindow(destination: .onboarding, title: "Watt? Setup", fitContent: true, suppressRestoration: true,
                                         content: OnboardingFlowView()
                     .environmentObject(self.router)
                     .environmentObject(self.powerStore)
-                    .environmentObject(self.preferences))
+                    .environmentObject(self.preferences)
+                    .environment(\.carbonSession, self.powerStore.carbonSession)
+                    .environment(\.nativeCarbonCloseManaged, true)
+                    .wattThemeEnvironment(self.preferences, documentTitle: ""))
             case .softwareUpdate:
                 guard let self else { return }
                 let window = SoftwareUpdateWindowMetrics.makeWindow(
                     content: UpdateRootView(softwareUpdate: true).environmentObject(self.router))
-                window.center()
-                window.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
-                self.fallbackWindow?.close()
-                self.fallbackWindow = window
+                self.presentFallbackWindow(window, destination: .softwareUpdate)
             case .update:
                 guard let self else { return }
-                self.showFallbackWindow(title: "Watt? Update", content: UpdateRootView()
+                self.showFallbackWindow(destination: .update, title: "Watt? Update", content: UpdateRootView()
                     .environmentObject(self.router)
                     .environmentObject(self.powerStore)
                     .environmentObject(self.preferences))
             case .whatsNew:
                 guard let self else { return }
-                self.showFallbackWindow(title: "What’s New", fitContent: true, content: WhatsNewScene()
-                    .environmentObject(self.router))
+                if self.router.whatsNewCarbonOffer { self.closePanel() }
+                self.showFallbackWindow(destination: .whatsNew, title: "What’s New", fitContent: true, content: WhatsNewScene()
+                    .environmentObject(self.router)
+                    .environmentObject(self.preferences)
+                    .environment(\.carbonSession, self.powerStore.carbonSession)
+                    .environment(\.nativeCarbonCloseManaged, true)
+                    .wattThemeEnvironment(self.preferences, documentTitle: "What’s New"))
             }
         }
         WattIntentSession.statusPanelPresenter = { [weak self] in self?.showPanel() ?? false }
         WattIntentSession.notePresenterReady()
 
         powerStore.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.scheduleButtonUpdate() }
+            .store(in: &observations)
+        powerStore.carbonSession?.$isLowerCarbonWindow
+            .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.scheduleButtonUpdate() }
             .store(in: &observations)
@@ -254,9 +278,12 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     func uninstall(preservingStatusItem: Bool = false) {
         samplingTask?.cancel()
         samplingTask = nil
+        powerStore.carbonSession?.flush()
         observations.removeAll()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
+        if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
+        sleepObserver = nil
         if let powerStateObserver { NotificationCenter.default.removeObserver(powerStateObserver) }
         powerStateObserver = nil
         if let contextMenuMonitor { NSEvent.removeMonitor(contextMenuMonitor) }
@@ -264,8 +291,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         closePanel()
         WattIntentSession.statusPanelPresenter = nil
         closeCoachMark()
-        fallbackWindow?.close()
-        fallbackWindow = nil
+        closeFallbackWindowWithoutRestore()
         // An update handoff is a process exit. Let AppKit retire the item
         // with its process instead of explicitly deleting its registration.
         if !preservingStatusItem {
@@ -298,7 +324,14 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     @objc private func handleStatusClick() {
         if CoachMarkView.canPresent(preferences.onboarding) {
             presentCoachMark()
+        } else if router.presentPendingCarbonOffer() {
+            // The existing configuration window may be behind other apps.
+            // Bring it forward without recreating its transient consent state.
+            fallbackWindow?.deminiaturize(nil)
+            fallbackWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
         } else {
+            router.cancelDeferredCarbonRestore()
             togglePanel()
         }
     }
@@ -356,7 +389,8 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
             MenuBarRootView()
                 .environmentObject(router)
                 .environmentObject(powerStore)
-                .environmentObject(preferences))
+                .environmentObject(preferences)
+                .environment(\.carbonSession, powerStore.carbonSession))
     }
 
     private func showPopover(anchoredTo button: NSStatusBarButton, requireOnScreen: Bool = false) -> Bool {
@@ -419,10 +453,29 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard notification.object as? NSWindow === statusPanelWindow else { return }
-        statusPanelWindow = nil
-        router.statusPanelPresented = false
-        powerStore.refreshComponentSamplingNeed()
+        guard let window = notification.object as? NSWindow else { return }
+        if window === statusPanelWindow {
+            statusPanelWindow = nil
+            router.statusPanelPresented = false
+            powerStore.refreshComponentSamplingNeed()
+            return
+        }
+        // NSHostingView may remain alive after its window closes. Own the
+        // window lifecycle directly, and never cancel another window's setup.
+        guard window === fallbackWindow, let destination = fallbackWindowDestination else { return }
+        let restore = allowsDeferredWindowRestore
+        fallbackWindow = nil
+        fallbackWindowDestination = nil
+        window.delegate = nil
+        switch destination {
+        case .settings, .onboarding, .whatsNew:
+            powerStore.carbonSession?.cancelDetection()
+        default:
+            break
+        }
+        if destination == .whatsNew {
+            router.carbonOfferWindowDidClose(restoreDeferredInterface: restore)
+        }
     }
 
     /// The popover is reused, but its SwiftUI tree is not. Leaving the hosting
@@ -468,13 +521,14 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         let label = MenuBarStatusLabel(reading: powerStore.statusReading,
                                        preferences: preferences,
                                        helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
-                                       helperResponding: router.settingsHelperSetup.helperResponding)
+                                       helperResponding: router.settingsHelperSetup.helperResponding,
+                                       lowerCarbonWindow: powerStore.carbonSession?.isLowerCarbonWindow == true)
         if preferences.theme == .platinum {
             button.image = platinumStatusImage(label)
         } else if let image = label.batteryStatusBarImage() {
             button.image = image
         } else {
-            button.image = NSImage(systemSymbolName: label.symbolName, accessibilityDescription: nil)
+            button.image = label.statusSymbolImage()
         }
         let showsTitle = label.text != nil || label.percentagePlainTitle != nil
         button.imagePosition = label.showsSymbol ? (showsTitle ? .imageLeading : .imageOnly) : .noImage
@@ -584,6 +638,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
 
     private func platinumStatusImage(_ label: MenuBarStatusLabel) -> NSImage {
         if let battery = label.batteryStatusBarImage() { return battery }
+        let lowerCarbon = label.showsLowerCarbonBolt
         let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
             let path = NSBezierPath()
             path.move(to: NSPoint(x: 7, y: 12))
@@ -594,15 +649,15 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
             path.line(to: NSPoint(x: 6.5, y: 7))
             path.line(to: NSPoint(x: 8, y: 12))
             path.close()
-            NSColor.labelColor.setFill()
+            (lowerCarbon ? NSColor.systemGreen : NSColor.labelColor).setFill()
             path.fill()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = !lowerCarbon
         return image
     }
 
-    private func showFallbackWindow<Content: View>(title: String,
+    private func showFallbackWindow<Content: View>(destination: AppDestination, title: String,
                                                    size: NSSize = NSSize(width: 420, height: 560),
                                                    fitContent: Bool = false,
                                                    suppressRestoration: Bool = false,
@@ -624,10 +679,22 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
         if suppressRestoration { window.isRestorable = false }
         window.isReleasedWhenClosed = false
         window.contentView = host
+        presentFallbackWindow(window, destination: destination)
+    }
+
+    private func presentFallbackWindow(_ window: NSWindow, destination: AppDestination) {
+        closeFallbackWindowWithoutRestore()
+        fallbackWindow = window
+        fallbackWindowDestination = destination
+        window.delegate = self
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func closeFallbackWindowWithoutRestore() {
+        allowsDeferredWindowRestore = false
         fallbackWindow?.close()
-        fallbackWindow = window
+        allowsDeferredWindowRestore = true
     }
 }

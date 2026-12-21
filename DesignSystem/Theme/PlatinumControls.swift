@@ -168,6 +168,7 @@ struct PlatinumPopup<Selection: Hashable>: View {
     var options: [Selection]
     var label: (Selection) -> String
     var enabled = true
+    var width: CGFloat = PlatinumMetrics.popupWidth
     @Environment(\.platinumTokens) private var tokens
 
     var body: some View {
@@ -188,7 +189,7 @@ struct PlatinumPopup<Selection: Hashable>: View {
                 PlatinumMark(kind: .popup)
                     .frame(width: 18, height: 18)
             }
-            .frame(width: PlatinumMetrics.popupWidth, height: PlatinumMetrics.pushButtonHeight)
+            .frame(width: width, height: PlatinumMetrics.pushButtonHeight)
             .background(tokens.color(enabled ? tokens.controlFace : tokens.controlFaceDisabled))
             .overlay { if enabled { PlatinumBevel(tokens: tokens) } }
             .overlay(RoundedRectangle(cornerRadius: PlatinumMetrics.buttonRadius).strokeBorder(tokens.color(enabled ? tokens.controlBorder : tokens.controlBorderDisabled), lineWidth: 1))
@@ -660,9 +661,14 @@ enum PlatinumButtonPainter {
         if let existing = button.cell as? PlatinumButtonCell {
             cell = existing
         } else {
+            // A popup (and other specialised AppKit controls) needs its original
+            // cell's private/stateful behaviour; replacing it with a plain
+            // button cell can crash even while asking for the title.
+            guard !(button is NSPopUpButton), let original = button.cell as? NSButtonCell,
+                  type(of: original) == NSButtonCell.self else { return }
             let created = PlatinumButtonCell(textCell: button.title)
-            created.target = (button.cell as? NSCell)?.target
-            created.action = (button.cell as? NSCell)?.action
+            created.target = original.target
+            created.action = original.action
             created.bezelStyle = button.bezelStyle
             created.controlSize = button.controlSize
             button.cell = created

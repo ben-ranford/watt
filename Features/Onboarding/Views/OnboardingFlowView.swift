@@ -108,10 +108,16 @@ struct OnboardingCloseObserver: NSViewRepresentable {
 /// Grows or shrinks only the production setup window so each step, including
 /// the final Open at login row, fits at the default text size.
 struct OnboardingWindowSizer: NSViewRepresentable {
+    var minimumContentSize: CGSize = .zero
+
     func makeNSView(context: Context) -> Marker { Marker() }
-    func updateNSView(_ view: Marker, context: Context) { view.schedule() }
+    func updateNSView(_ view: Marker, context: Context) {
+        view.minimumContentSize = minimumContentSize
+        view.schedule()
+    }
 
     final class Marker: NSView {
+        var minimumContentSize: CGSize = .zero
         override var intrinsicContentSize: NSSize { .zero }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -121,10 +127,13 @@ struct OnboardingWindowSizer: NSViewRepresentable {
         func apply() {
             guard let window, window.identifier?.rawValue == "watt.onboarding",
                   let content = window.contentView else { return }
+            content.invalidateIntrinsicContentSize()
             content.layoutSubtreeIfNeeded()
             let fitted = content.fittingSize
-            guard fitted.width > 1, fitted.height > 1 else { return }
-            let size = NSSize(width: max(fitted.width, WattSpacing.onboardingWidth), height: fitted.height + 28)
+            let width = max(fitted.width, minimumContentSize.width, WattSpacing.onboardingWidth)
+            let height = max(fitted.height, minimumContentSize.height)
+            guard width > 1, height > 1 else { return }
+            let size = NSSize(width: width, height: height + 28)
             let current = window.contentRect(forFrameRect: window.frame).size
             guard abs(current.width - size.width) > 1 || abs(current.height - size.height) > 1 else { return }
             window.setContentSize(size)
@@ -683,6 +692,7 @@ struct AllSetView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
     @Environment(\.wattTheme) private var theme
+    @Environment(\.carbonSession) private var carbonSession
 
     static let title = "That’s it"
     static let message = "Watt? is in your menu bar. Click it to see more, or right-click to change the number."
@@ -722,6 +732,16 @@ struct AllSetView: View {
     }
 
     var body: some View {
+        if let session = carbonSession, !preferences.carbon.offerHandled {
+            CarbonSetupView(session: session) {
+                preferences.markCarbonOfferHandled()
+            }
+        } else {
+            allSetBody
+        }
+    }
+
+    private var allSetBody: some View {
         VStack(spacing: WattSpacing.md) {
             Image("WattAppIcon")
                 .resizable()

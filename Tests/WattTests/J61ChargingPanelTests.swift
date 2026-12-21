@@ -130,8 +130,8 @@ final class J61DarkChargingTests: XCTestCase {
         for token in ["Form {", ".formStyle(.grouped)", "LabeledContent", "if model.showsComponents",
                       "row(\"System draw\"", "row(\"Battery\"",
                       "Button(\"Settings…\", action: onSettings)", "Button(\"Quit Watt?\", action: onQuit)",
-                      ".scrollDisabled(model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil)",
-                      ".fixedSize(horizontal: false, vertical: model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil)",
+                      ".scrollDisabled(model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil || carbonSession?.enabled == true)",
+                      ".fixedSize(horizontal: false, vertical: model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil || carbonSession?.enabled == true)",
                       ".buttonStyle(.borderless)"] {
             XCTAssertTrue(source.contains(token), token)
         }

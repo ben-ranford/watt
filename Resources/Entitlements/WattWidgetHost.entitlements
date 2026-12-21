@@ -6,5 +6,7 @@
 	<array>
 		<string>GUT4TJFVQ2.io.github.ben-ranford.watt.widget</string>
 	</array>
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
 </dict>
 </plist>

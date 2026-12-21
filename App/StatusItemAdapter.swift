@@ -20,7 +20,8 @@ struct StatusItemAdapter: NSViewRepresentable {
         view.updateAccessibility = { [weak view] in
             view?.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
                                       helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
-                                      helperResponding: router.settingsHelperSetup.helperResponding)
+                                      helperResponding: router.settingsHelperSetup.helperResponding,
+                                      lowerCarbonWindow: powerStore.carbonSession?.isLowerCarbonWindow == true)
         }
         view.install = { [weak view] in
             guard let view, !applicationDelegate.isTerminating else { return }
@@ -252,7 +253,8 @@ struct StatusItemAdapter: NSViewRepresentable {
     func updateNSView(_ nsView: StatusAnchorView, context: Context) {
         nsView.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
                                    helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
-                                   helperResponding: router.settingsHelperSetup.helperResponding)
+                                   helperResponding: router.settingsHelperSetup.helperResponding,
+                                   lowerCarbonWindow: powerStore.carbonSession?.isLowerCarbonWindow == true)
     }
 
     static func dismantleNSView(_ nsView: StatusAnchorView, coordinator: ()) {
@@ -271,11 +273,11 @@ final class StatusAnchorView: NSView {
     private var accessibilityAnnouncementGate = MenuBarAccessibilityAnnouncementGate()
 
     func updateAccessibility(reading: PowerReading, preferences: PreferencesStore, helperSwitchedOff: Bool,
-                             helperResponding: Bool = false) {
+                             helperResponding: Bool = false, lowerCarbonWindow: Bool = false) {
         guard let button = statusButton else { return }
         let label = MenuBarStatusLabel(reading: reading, preferences: preferences,
                                        helperSwitchedOff: helperSwitchedOff,
-                                       helperResponding: helperResponding)
+                                       helperResponding: helperResponding, lowerCarbonWindow: lowerCarbonWindow)
         guard accessibilityAnnouncementGate.shouldAnnounce(stateKey: label.accessibilityStateKey, now: Date()) else { return }
         MenuBarStatusAccessibility.apply(to: button, label: label)
     }

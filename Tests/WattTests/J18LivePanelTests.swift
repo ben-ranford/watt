@@ -154,9 +154,24 @@ final class J22ComponentsOffTests: XCTestCase {
         }
         XCTAssertFalse(source.contains("Approve the helper to see CPU/GPU estimates."))
         XCTAssertFalse(source.contains("Button(\"Turn On…\", action: onSettings)"))
-        for token in ["Text(\"Off\")", "J2.2.turnOn", "ScrollView"] {
+        for token in ["Text(\"Off\")", "J2.2.turnOn"] {
             XCTAssertFalse(source.contains(token), token)
         }
+        // Ordinary panels retain the original unscrolled body. Only an enabled
+        // carbon panel may use the vertical fallback when its added rows exceed the available space.
+        XCTAssertEqual(source.components(separatedBy: "ScrollView").count, 2)
+        let carbonBody = """
+                if carbonSession?.enabled == true {
+                    ViewThatFits(in: .vertical) {
+                        panelContents.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { panelContents }
+                            .frame(width: WattSpacing.panelWidth)
+                    }
+                } else {
+                    panelContents
+                }
+        """
+        XCTAssertTrue(source.contains(carbonBody))
         for token in ["RoundedRectangle", "LinearGradient", ".shadow(", ".tint("] {
             XCTAssertFalse(source.contains(token), token)
         }

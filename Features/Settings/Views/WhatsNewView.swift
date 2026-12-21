@@ -10,6 +10,7 @@ struct WhatsNewView: View {
 
     let version: String
     let notes: String?
+    var needsConfiguration = false
     var recordAppearance: () -> Void = {}
     var strikeAnchor: FinishSetupStrikeAnchor? = nil
     var onClose: () -> Void = {}
@@ -49,9 +50,13 @@ struct WhatsNewView: View {
                 .accessibilityLabel(UpdateAvailableContent.changesHeading)
             ReleaseNotesBlock(notes: notes)
                 .accessibilityIdentifier("whatsNew.notes")
+            if needsConfiguration {
+                Text("Carbon-aware use").font(.headline)
+                Text("A new optional feature is ready to configure.").foregroundStyle(.secondary)
+            }
             HStack {
                 Spacer()
-                Button(Self.closeTitle, action: onClose)
+                Button(needsConfiguration ? "Next" : Self.closeTitle, action: onClose)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("whatsNew.done")
@@ -83,25 +88,60 @@ struct WhatsNewScene: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.wattTheme) private var theme
     @State private var strikeAnchor = FinishSetupStrikeAnchor()
+    @Environment(\.carbonSession) private var carbonSession
+    @Environment(\.nativeCarbonCloseManaged) private var nativeCarbonCloseManaged
+    @State private var configuring = false
 
     var body: some View {
+        Group {
+            if configuring, let session = carbonSession {
+                CarbonSetupView(session: session) {
+                    guard router.finishCarbonOffer() else { return false }
+                    finish()
+                    return true
+                }
+            } else {
+                notesView
+            }
+        }
+        .onChange(of: router.whatsNewCarbonOffer) { active in if !active { configuring = false } }
+        .background {
+            if !nativeCarbonCloseManaged {
+                OnboardingCloseObserver(onClose: {
+                    carbonSession?.cancelDetection()
+                    router.carbonOfferWindowDidClose()
+                    configuring = false
+                })
+            }
+        }
+    }
+
+    @ViewBuilder private var notesView: some View {
         if theme == .platinum {
             PlatinumWhatsNewView(
                 version: router.whatsNewPresentation?.version ?? router.currentAppVersion,
                 notes: router.whatsNewPresentation?.notes,
                 strikeAnchor: strikeAnchor,
-                onClose: finish
+                needsConfiguration: router.whatsNewCarbonOffer && carbonSession != nil,
+                onClose: advance
             )
             .onAppear { router.whatsNewDidAppear() }
         } else {
             WhatsNewView(
                 version: router.whatsNewPresentation?.version ?? router.currentAppVersion,
                 notes: router.whatsNewPresentation?.notes,
+                needsConfiguration: router.whatsNewCarbonOffer && carbonSession != nil,
                 recordAppearance: { router.whatsNewDidAppear() },
                 strikeAnchor: strikeAnchor,
-                onClose: finish
+                onClose: advance
             )
         }
+    }
+
+    private func advance() {
+        if router.whatsNewCarbonOffer, carbonSession != nil {
+            configuring = true
+        } else { finish() }
     }
 
     private func finish() {
