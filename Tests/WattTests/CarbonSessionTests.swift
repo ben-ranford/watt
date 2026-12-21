@@ -3,12 +3,17 @@ import XCTest
 
 private actor CarbonTestProvider: CarbonGridProvider {
     private(set) var calls: [CarbonRegion] = []
+    private(set) var sources: [CarbonDataSource] = []
     var error: CarbonProviderError?
     init(error: CarbonProviderError? = nil) { self.error = error }
     func fetch(region: CarbonRegion, now: Date, cached: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
+        try await fetch(region: region, source: region.defaultSource, now: now, cached: cached)
+    }
+    func fetch(region: CarbonRegion, source: CarbonDataSource, now: Date, cached: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
         calls.append(region)
+        sources.append(source)
         if let error { throw error }
-        return .init(region: region, actuals: [], forecasts: [], forecastFetchedAt: nil, fetchedAt: now)
+        return .init(region: region, actuals: [], forecasts: [], forecastFetchedAt: nil, fetchedAt: now, source: source)
     }
     var count: Int { calls.count }
 }
@@ -70,6 +75,105 @@ final class CarbonSessionTests: XCTestCase {
         XCTAssertFalse(reloaded.carbon.enabled)
         XCTAssertFalse(reloaded.carbon.historyEnabled)
         XCTAssertTrue(reloaded.carbon.offerHandled)
+    }
+
+    func testDisableBeforeLookupTaskStartsDoesNotContactProvider() async {
+        let provider = CarbonTestProvider()
+        let session = CarbonSession(preferences: PreferencesStore(storage: InMemoryStorage()),
+                                    provider: provider, history: CarbonHistoryStore(),
+                                    location: CarbonTestLocation(), schedules: false)
+        XCTAssertTrue(session.enable(region: .nsw, source: .openElectricity, acceptedCommunityTerms: true))
+        session.refreshIfDue()
+        XCTAssertTrue(session.fetching)
+        XCTAssertTrue(session.disable())
+        for _ in 0..<100 { await Task.yield() }
+        let count = await provider.count
+        XCTAssertEqual(count, 0)
+        XCTAssertNil(session.snapshot)
+    }
+
+    func testUpgradeAndLiveConsentAreIndependent() async {
+        let storage = InMemoryStorage()
+        let preferences = PreferencesStore(storage: storage)
+        XCTAssertTrue(preferences.updateCarbon(.init(region: .nsw, consent: true, historyEnabled: false, offerHandledVersion: 1)))
+        XCTAssertFalse(preferences.carbon.offerHandled)
+        let provider = CarbonTestProvider()
+        let session = CarbonSession(preferences: preferences, provider: provider, history: CarbonHistoryStore(),
+                                    location: CarbonTestLocation(), schedules: false)
+        XCTAssertEqual(session.source, .aemo)
+        XCTAssertTrue(preferences.markCarbonOfferHandled())
+        XCTAssertTrue(preferences.carbon.offerHandled)
+        XCTAssertEqual(session.source, .aemo)
+        XCTAssertFalse(session.changeSource(.openElectricity))
+        XCTAssertFalse(session.enable(region: .greatBritain, source: .openElectricity, acceptedCommunityTerms: true))
+        XCTAssertTrue(session.changeSource(.openElectricity, acceptedCommunityTerms: true))
+        XCTAssertFalse(session.historyEnabled)
+        XCTAssertEqual(session.source, .openElectricity)
+        session.refreshIfDue()
+        for _ in 0..<1_000 where session.fetching { await Task.yield() }
+        let sources = await provider.sources
+        XCTAssertEqual(sources, [.openElectricity])
+        XCTAssertTrue(session.changeRegion(.greatBritain))
+        XCTAssertEqual(session.source, .neso)
+        XCTAssertTrue(session.changeRegion(.vic))
+        XCTAssertEqual(session.source, .openElectricity)
+        XCTAssertFalse(session.historyEnabled)
+        XCTAssertEqual(PreferencesStore(storage: storage).carbon.source, .openElectricity)
+        XCTAssertTrue(session.changeSource(.aemo))
+        XCTAssertEqual(PreferencesStore(storage: storage).carbon.source, .aemo)
+    }
+
+    func testLiveAccessDenialPersistsAcrossRelaunchAndRegionUntilExplicitRetry() async {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("history.json")
+        let clock = FakeWattClock()
+        let preferences = PreferencesStore()
+        let provider = CarbonTestProvider(error: .accessDenied)
+        let session = CarbonSession(preferences: preferences, provider: provider,
+                                    history: CarbonHistoryStore(url: url), location: CarbonTestLocation(),
+                                    clock: clock, schedules: false)
+        XCTAssertTrue(session.enable(region: .nsw, source: .openElectricity, acceptedCommunityTerms: true))
+        session.refreshIfDue()
+        for _ in 0..<1_000 where session.fetching { await Task.yield() }
+        XCTAssertTrue(session.accessDenied)
+        XCTAssertFalse(session.isLowerCarbonWindow)
+        XCTAssertTrue(session.changeRegion(.vic))
+        clock.advance(by: 86_400)
+        session.refreshIfDue()
+        let reconstructed = CarbonSession(preferences: preferences, provider: provider,
+                                          history: CarbonHistoryStore(url: url), location: CarbonTestLocation(),
+                                          clock: clock, schedules: false)
+        XCTAssertTrue(reconstructed.accessDenied)
+        reconstructed.refreshIfDue()
+        let blockedCount = await provider.count
+        XCTAssertEqual(blockedCount, 1)
+        XCTAssertTrue(reconstructed.retryLiveSource())
+        for _ in 0..<1_000 where reconstructed.fetching { await Task.yield() }
+        let retriedCount = await provider.count
+        XCTAssertEqual(retriedCount, 2)
+        XCTAssertTrue(reconstructed.accessDenied)
+    }
+
+    func testLiveGuidanceExpiresOnWakeWithoutAnOpenPanel() {
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        let clock = FakeWattClock(now: end)
+        let history = CarbonHistoryStore()
+        let factors = (0...288).map { index -> CarbonIntensityInterval in
+            let start = end.addingTimeInterval(Double(index - 289) * 300)
+            return .init(start: start, end: start.addingTimeInterval(300),
+                         gramsPerKWh: index == 288 ? 50 : 200 + Double(index % 50))
+        }
+        history.applyGrid(.init(region: .nsw, actuals: factors, forecasts: [],
+                                forecastFetchedAt: nil, fetchedAt: end, source: .openElectricity),
+                          at: end, matchHistory: false)
+        let session = CarbonSession(preferences: PreferencesStore(), provider: CarbonTestProvider(),
+                                    history: history, location: CarbonTestLocation(), clock: clock, schedules: false)
+        XCTAssertTrue(session.enable(region: .nsw, source: .openElectricity, acceptedCommunityTerms: true))
+        XCTAssertTrue(session.isLowerCarbonWindow)
+        clock.advance(by: 1_201)
+        session.handleWake()
+        XCTAssertFalse(session.isLowerCarbonWindow)
     }
 
     func testFailedConsentDoesNotEnableLookup() {

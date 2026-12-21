@@ -28,22 +28,35 @@ struct CarbonSetupView: View {
     @State private var step: Step = .offer
     @State private var selected: CarbonRegion?
     @State private var failure = false
+    @State private var chosenRegion: CarbonRegion?
+    @State private var chosenSource: CarbonDataSource = .openElectricity
+    @State private var acceptedCommunityTerms = false
+    @State private var recordHistory = true
 
-    private enum Step { case offer, consent, region }
+    private enum Step { case offer, consent, region, source }
+
+    private var upgradingAEMO: Bool {
+        startsWithOffer && session.enabled && session.source == .aemo
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch step {
             case .offer:
-                heading("Carbon-aware use", "See when your grid is forecast to have lower carbon intensity, and optionally estimate the emissions from your Mac’s charger input.")
-                Text("Choose a grid manually or use your location once. You can change regions in Settings.")
+                heading(upgradingAEMO ? "Live carbon guidance" : "Carbon-aware use",
+                        upgradingAEMO
+                        ? "Compare current grid emissions with the past day and match charger energy to five-minute carbon readings."
+                        : "Find lower-carbon times to use your Mac and estimate the impact of your charger energy.")
+                Text(upgradingAEMO
+                     ? "Your existing AEMO history stays separate. Skip to keep your current data source."
+                     : "Choose a grid manually or use your location once. You can change sources and regions in Settings.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .consent:
                 heading("Allow grid lookups?", "Watt? uses public grid data to check regional carbon intensity.")
                 GroupBox("Providers") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("NESO (Great Britain) or AEMO (Australian NEM)")
+                        Text("NESO (Great Britain) · Open Electricity or AEMO (Australian NEM)")
                         Text("Only your confirmed grid region and fixed date ranges are used for requests. Power readings and precise location stay on your Mac.")
                     }
                     .foregroundStyle(.secondary)
@@ -73,7 +86,7 @@ struct CarbonSetupView: View {
                                     Image(systemName: selected == region ? "checkmark.circle.fill" : "circle")
                                     Text(region.displayName)
                                     Spacer()
-                                    Text(region.supportsForecast ? "Forecast + history" : "History only")
+                                    Text(region.supportsForecast ? "Forecast + history" : "Live or daily history")
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -92,6 +105,35 @@ struct CarbonSetupView: View {
                             .accessibilityIdentifier("carbon.detect")
                     }
                 }
+            case .source:
+                if let region = chosenRegion {
+                    Text("Choose a data source").wattThemedFont(.title2.bold(), role: .systemEmphasized)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(region.displayName + " · Australian NEM").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach([CarbonDataSource.openElectricity, .aemo], id: \.self) { source in
+                            VStack(alignment: .leading, spacing: 3) {
+                                sourceRadio(source)
+                                Text(source == .openElectricity
+                                     ? "Five-minute operational CO₂ observations and comparison with the previous 24 hours."
+                                     : "Daily CO₂e factors published weekly.")
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.leading, 20)
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background { RoundedRectangle(cornerRadius: theme == .platinum ? 0 : 8).fill(.secondary.opacity(0.08)) }
+                    if chosenSource == .openElectricity {
+                        Text("Only your confirmed region and fixed date ranges are sent to Open Electricity.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        CarbonCommunityConsent(accepted: $acceptedCommunityTerms)
+                    }
+                    check("Record estimated carbon impact on this Mac", value: $recordHistory)
+                    Text("Change source or turn recording off anytime in Settings.").foregroundStyle(.secondary)
+                }
             }
             if failure { Text("Couldn’t save your preferences. Try again.").foregroundStyle(.secondary) }
             Spacer(minLength: 12)
@@ -101,26 +143,77 @@ struct CarbonSetupView: View {
                     .accessibilityIdentifier("carbon.skip")
                 switch step {
                 case .offer:
-                    action("Next", prominent: true) { step = .consent }
+                    action("Next", prominent: true) {
+                        if upgradingAEMO, let region = session.region { chooseSource(for: region) }
+                        else { step = .consent }
+                    }
                         .accessibilityIdentifier("carbon.next")
                 case .consent: action("Allow & Continue", prominent: true) { step = .region }
                 case .region:
                     action("Confirm Region", prominent: true, enabled: proposed != nil) {
                         guard let region = proposed else { return }
-                        guard session.enable(region: region) else { failure = true; return }
-                        session.cancelDetection()
-                        failure = !completion()
+                        if region.supportsForecast {
+                            commit(region: region, source: .neso)
+                        } else {
+                            chooseSource(for: region)
+                        }
                     }
                     .accessibilityIdentifier("carbon.confirm")
+                case .source:
+                    action("Enable", prominent: true, enabled: chosenSource != .openElectricity || acceptedCommunityTerms) {
+                        guard let region = chosenRegion else { return }
+                        commit(region: region, source: chosenSource)
+                    }
+                    .accessibilityIdentifier("carbon.source.enable")
                 }
             }
         }
         .padding(24)
         .frame(width: WattSpacing.onboardingWidth).frame(minHeight: 350)
-        .onAppear { if !startsWithOffer { step = .consent } }
+        .onAppear {
+            recordHistory = session.enabled ? session.historyEnabled : true
+            if !startsWithOffer { step = .consent }
+        }
         .background(OnboardingCloseObserver(onClose: { session.cancelDetection() }))
+        .background(OnboardingWindowSizer())
         .onDisappear { session.cancelDetection() }
         .wattThemedFont(.body, role: .application)
+    }
+
+    private func chooseSource(for region: CarbonRegion) {
+        chosenRegion = region
+        chosenSource = session.source == .aemo && !upgradingAEMO ? .aemo : .openElectricity
+        acceptedCommunityTerms = false
+        session.cancelDetection()
+        step = .source
+    }
+
+    private func commit(region: CarbonRegion, source: CarbonDataSource) {
+        guard session.enable(region: region, source: source, acceptedCommunityTerms: acceptedCommunityTerms,
+                             recordHistory: recordHistory) else {
+            failure = true
+            return
+        }
+        session.cancelDetection()
+        failure = !completion()
+    }
+
+    @ViewBuilder private func sourceRadio(_ source: CarbonDataSource) -> some View {
+        if theme == .platinum {
+            PlatinumRadio(title: source.displayTitle, selected: chosenSource == source) { chosenSource = source }
+        } else {
+            Button { chosenSource = source } label: {
+                Label(source.displayTitle, systemImage: chosenSource == source ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(chosenSource == source ? Color.accentColor : .primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(chosenSource == source ? .isSelected : [])
+        }
+    }
+
+    @ViewBuilder private func check(_ title: String, value: Binding<Bool>) -> some View {
+        if theme == .platinum { PlatinumCheckbox(title: title, isOn: value) }
+        else { Toggle(title, isOn: value).toggleStyle(.checkbox) }
     }
 
     private var proposed: CarbonRegion? {
@@ -149,6 +242,43 @@ struct CarbonSetupView: View {
 
 extension CarbonRegion {
     var carbonCapability: String {
-        providerName + (supportsForecast ? " · Forecast and observed estimates" : " · History only · Forecast unavailable")
+        supportsForecast ? "NESO · Forecast and observed estimates" : "Live observations or daily history"
+    }
+}
+
+extension CarbonDataSource {
+    var displayTitle: String {
+        switch self {
+        case .neso: "NESO · Forecast and history"
+        case .aemo: "AEMO · Daily history"
+        case .openElectricity: "Open Electricity · Live"
+        }
+    }
+}
+
+/// This acknowledgment is intentionally separate from general grid lookup consent.
+struct CarbonCommunityConsent: View {
+    @Binding var accepted: Bool
+    @Environment(\.wattTheme) private var theme
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let title = "I acknowledge the Community data licence allows non-commercial use only."
+            if theme == .platinum { PlatinumCheckbox(title: title, isOn: $accepted) }
+            else { Toggle(title, isOn: $accepted).toggleStyle(.checkbox) }
+            CarbonCommunityLinks()
+        }
+        .accessibilityIdentifier("carbon.source.communityConsent")
+    }
+}
+
+struct CarbonCommunityLinks: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Link("Open Electricity", destination: URL(string: "https://openelectricity.org.au/")!)
+            Link("CC BY-NC 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-nc/4.0/")!)
+            Link("Community licence", destination: URL(string: "https://platform.openelectricity.org.au/license")!)
+            Link("Terms", destination: URL(string: "https://platform.openelectricity.org.au/terms")!)
+        }
+        .wattThemedFont(.caption, role: .small)
     }
 }

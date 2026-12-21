@@ -123,13 +123,26 @@ enum WattPrecision: String, CaseIterable, Codable, Sendable {
 }
 
 struct CarbonPreferences: Codable, Equatable, Sendable {
-    private static let offerVersion = 1
+    private static let offerVersion = 2
     var region: CarbonRegion?
     var consent = false
     var historyEnabled = false
     var offerHandledVersion: Int?
+    // Optional fields preserve decoding of the original AEMO/NESO preferences.
+    var australianSource: CarbonDataSource?
+    var acceptedCommunityTerms: Bool?
+    var source: CarbonDataSource? {
+        guard let region else { return nil }
+        if region == .greatBritain { return .neso }
+        return australianSource == .openElectricity && acceptedCommunityTerms == true ? .openElectricity : .aemo
+    }
     var enabled: Bool { consent && region != nil }
-    var offerHandled: Bool { (offerHandledVersion ?? 0) >= Self.offerVersion }
+    var offerHandled: Bool {
+        let version = offerHandledVersion ?? 0
+        if version >= Self.offerVersion { return true }
+        // The live-source upgrade is relevant only for existing active AEMO users.
+        return version == 1 && (!enabled || source != .aemo)
+    }
 
     mutating func markOfferHandled() { offerHandledVersion = Self.offerVersion }
 }

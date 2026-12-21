@@ -150,6 +150,143 @@ final class CarbonGridTests: XCTestCase {
         XCTAssertNil(snapshot.current(at: now))
     }
 
+    private func liveFixture(energy: String, emissions: String, region: String = "NSW1") -> Data {
+        Data("""
+        {"success":true,"data":[
+          {"network_code":"NEM","metric":"emissions","unit":"t","interval":"5m","results":[{"columns":{"region":"\(region)"},"data":[\(emissions)]}]},
+          {"network_code":"NEM","metric":"energy","unit":"MWh","interval":"5m","results":[{"columns":{"region":"\(region)"},"data":[\(energy)]}]}
+        ]}
+        """.utf8)
+    }
+
+    func testOpenElectricityJoinsCompletedIntervalsWithoutFabricatingZeros() throws {
+        let start = date("2026-12-20T00:00:00Z"), end = start.addingTimeInterval(1_200)
+        let energy = """
+        ["2026-12-20T10:00:00+10:00",500], ["2026-12-20T10:05:00+10:00",0],
+        ["2026-12-20T10:10:00+10:00",100], ["2026-12-20T10:15:00+10:00",200]
+        """
+        let emissions = """
+        ["2026-12-20T10:00:00+10:00",125], ["2026-12-20T10:05:00+10:00",0],
+        ["2026-12-20T10:10:00+10:00",null], ["2026-12-20T10:15:00+10:00",0]
+        """
+        let parsed = try ProductionCarbonGridProvider.parseOpenElectricity(liveFixture(energy: energy, emissions: emissions),
+                                                                           region: .nsw, start: start, end: end)
+        XCTAssertEqual(parsed.map(\.gramsPerKWh), [250, 0])
+        XCTAssertEqual(parsed.first?.start, start)
+        XCTAssertEqual(parsed.first?.end, start.addingTimeInterval(300))
+        XCTAssertThrowsError(try ProductionCarbonGridProvider.parseOpenElectricity(liveFixture(energy: energy, emissions: emissions, region: "VIC1"),
+                                                                                    region: .nsw, start: start, end: end))
+        let duplicate = emissions + ", [\"2026-12-20T10:10:00+10:00\",1]"
+        XCTAssertThrowsError(try ProductionCarbonGridProvider.parseOpenElectricity(liveFixture(energy: energy, emissions: duplicate),
+                                                                                    region: .nsw, start: start, end: end))
+        let future = emissions + ", [\"2026-12-20T10:20:00+10:00\",1]"
+        XCTAssertThrowsError(try ProductionCarbonGridProvider.parseOpenElectricity(liveFixture(energy: energy, emissions: future),
+                                                                                    region: .nsw, start: start, end: end))
+    }
+
+    func testObservedComparisonQuartileAndFreshness() throws {
+        let now = date("2026-12-20T00:00:00Z")
+        let latestStart = now.addingTimeInterval(-300)
+        let baseline = (0..<288).map { index in
+            let start = latestStart.addingTimeInterval(Double(index - 288) * 300)
+            return CarbonIntensityInterval(start: start, end: start.addingTimeInterval(300), gramsPerKWh: Double(index + 1))
+        }
+        func snapshot(_ value: Double, baseline: [CarbonIntensityInterval]) -> CarbonGridSnapshot {
+            .init(region: .nsw, actuals: baseline + [.init(start: latestStart, end: now, gramsPerKWh: value)],
+                  forecasts: [], forecastFetchedAt: nil, fetchedAt: now, source: .openElectricity)
+        }
+        let low = snapshot(72.75, baseline: baseline)
+        let comparison = try XCTUnwrap(low.observedGuidance(at: now))
+        XCTAssertEqual(comparison.median, 144.5)
+        XCTAssertEqual(comparison.lowerQuartile, 72.75)
+        XCTAssertTrue(comparison.isLowerCarbonWindow)
+        XCTAssertEqual(try XCTUnwrap(comparison.percentageChange), (72.75 / 144.5 - 1) * 100, accuracy: 1e-9)
+        XCTAssertFalse(snapshot(100, baseline: baseline).isLowerCarbonWindow(at: now))
+        XCTAssertFalse(low.isLowerCarbonWindow(at: now.addingTimeInterval(1_201)))
+        XCTAssertNotNil(low.observedGuidance(at: now.addingTimeInterval(1_200)))
+        XCTAssertNil(snapshot(0, baseline: Array(baseline.dropFirst(5))).observedGuidance(at: now)?.median)
+        // Remove one interval per hour and a second one in four hours: 260 observations.
+        let adequate = baseline.enumerated().filter { index, _ in
+            index % 12 != 0 && !(index < 48 && index % 12 == 1)
+        }.map(\.element)
+        XCTAssertEqual(adequate.count, 260)
+        XCTAssertNotNil(snapshot(0, baseline: adequate).observedGuidance(at: now)?.median)
+        XCTAssertNil(snapshot(0, baseline: Array(adequate.dropFirst())).observedGuidance(at: now)?.median)
+        let flat = baseline.map { CarbonIntensityInterval(start: $0.start, end: $0.end, gramsPerKWh: 100) }
+        XCTAssertFalse(snapshot(0, baseline: flat).isLowerCarbonWindow(at: now))
+        XCTAssertEqual(low.forecastAvailability(at: now), .unsupported)
+        let roundTrip = try JSONDecoder().decode(CarbonGridSnapshot.self, from: JSONEncoder().encode(low))
+        XCTAssertEqual(roundTrip, low)
+    }
+
+    func testLiveRangesAreFixedAndReconcileDaily() async throws {
+        let now = date("2026-12-20T00:22:30Z")
+        let range = ProductionCarbonGridProvider.liveRange(now: now, cached: nil)
+        XCTAssertEqual(range.end, date("2026-12-20T00:15:00Z"))
+        XCTAssertEqual(range.end.timeIntervalSince(range.start), 48 * 3_600)
+        let fixture = liveFixture(energy: "[\"2026-12-20T10:10:00+10:00\",100]", emissions: "[\"2026-12-20T10:10:00+10:00\",30]")
+        let revised = liveFixture(energy: "[\"2026-12-20T10:10:00+10:00\",100]", emissions: "[\"2026-12-20T10:10:00+10:00\",40]")
+        let transport = CarbonTestTransport(responses: [fixture, revised].map { .init(data: $0, status: 200, retryAfter: nil) })
+        let provider = ProductionCarbonGridProvider(transport: transport)
+        let first = try await provider.fetch(region: .nsw, source: .openElectricity, now: now, cached: nil)
+        XCTAssertEqual(first.reconciliationFetchedAt, now)
+        let later = now.addingTimeInterval(900)
+        let second = try await provider.fetch(region: .nsw, source: .openElectricity, now: later, cached: first)
+        XCTAssertEqual(second.actuals.map(\.gramsPerKWh), [400])
+        XCTAssertEqual(second.reconciliationFetchedAt, now)
+        let tail = ProductionCarbonGridProvider.liveRange(now: later, cached: first)
+        XCTAssertEqual(tail.end.timeIntervalSince(tail.start), 2 * 3_600)
+        XCTAssertTrue(ProductionCarbonGridProvider.liveRange(now: now.addingTimeInterval(86_400), cached: first).reconcile)
+        let urls = await transport.urls
+        XCTAssertTrue(urls.allSatisfy { ProductionCarbonGridProvider.allowedURL($0) })
+        XCTAssertFalse(ProductionCarbonGridProvider.allowedURL(URL(string: urls[0].absoluteString + "&private_reading=10")!))
+        let denied = CarbonTestTransport(responses: [.init(data: Data(), status: 403, retryAfter: nil)])
+        do {
+            _ = try await ProductionCarbonGridProvider(transport: denied).fetch(region: .nsw, source: .openElectricity, now: now, cached: nil)
+            XCTFail("Denied request accepted")
+        } catch let error as CarbonProviderError { XCTAssertEqual(error, .accessDenied) }
+    }
+
+    func testLiveRequestTraceIsIndependentOfPrivateHistoryAndRecording() async throws {
+        let now = date("2026-12-20T00:22:30Z")
+        let fixture = liveFixture(energy: "[\"2026-12-20T10:10:00+10:00\",100]",
+                                  emissions: "[\"2026-12-20T10:10:00+10:00\",30]")
+        var traces: [[URL]] = []
+        for populated in [false, true] {
+            for recording in [false, true] {
+                let history = CarbonHistoryStore()
+                if populated {
+                    let start = now.addingTimeInterval(-600)
+                    let end = start.addingTimeInterval(60)
+                    for timestamp in [start, end] {
+                        let reading = PowerReading(mode: .chargerInput, watts: nil, timestamp: timestamp,
+                                                   batteryState: .charging, capabilities: .init(charger: .available),
+                                                   source: .fixture, chargerWatts: 60)
+                        history.record(reading: reading, region: .nsw, source: .openElectricity, at: timestamp)
+                    }
+                    XCTAssertFalse(history.buckets.isEmpty)
+                }
+                let clock = FakeWattClock(now: now)
+                let transport = CarbonTestTransport(responses: Array(repeating: .init(data: fixture, status: 200, retryAfter: nil), count: 2))
+                let session = CarbonSession(preferences: PreferencesStore(storage: InMemoryStorage()),
+                                            provider: ProductionCarbonGridProvider(transport: transport),
+                                            history: history, clock: clock, schedules: false)
+                XCTAssertTrue(session.enable(region: .nsw, source: .openElectricity, acceptedCommunityTerms: true,
+                                             recordHistory: recording))
+                session.refreshIfDue()
+                for _ in 0..<10_000 where session.fetching { await Task.yield() }
+                XCTAssertNotNil(session.snapshot)
+                clock.advance(by: 900)
+                session.refreshIfDue()
+                for _ in 0..<10_000 where session.fetching { await Task.yield() }
+                let urls = await transport.urls
+                XCTAssertEqual(urls.count, 2)
+                traces.append(urls)
+            }
+        }
+        XCTAssertTrue(traces.allSatisfy { $0 == traces.first })
+    }
+
     func testCompleteFailureAndOversizeResponse() async throws {
         let now = date("2025-01-01T00:45:00Z")
         let transport = CarbonTestTransport(responses: [.init(data: Data(), status: 429, retryAfter: "900")])

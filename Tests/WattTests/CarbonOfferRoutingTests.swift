@@ -172,3 +172,142 @@ extension CarbonOfferRoutingTests {
                        "Forecast unavailable")
     }
 }
+
+extension CarbonOfferRoutingTests {
+    func testAEMOUpgradeDefersAtLoginAndSkipPreservesExistingConsent() {
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        preferences.onboarding = OnboardingState(checkpoint: .livePanel, completed: true)
+        var prior = CarbonPreferences()
+        prior.region = .nsw
+        prior.consent = true
+        prior.historyEnabled = false
+        prior.offerHandledVersion = 1
+        XCTAssertTrue(preferences.updateCarbon(prior))
+
+        let router = AppRouter()
+        var routes: [AppDestination] = []
+        router.present = { routes.append($0) }
+        router.configureCarbonOffers(preferences: preferences)
+        router.launch(preferences: preferences, openedAtLogin: true)
+        XCTAssertTrue(routes.isEmpty)
+        router.reopen(preferences: preferences)
+        XCTAssertEqual(routes, [.whatsNew])
+        router.whatsNewDidAppear()
+        XCTAssertTrue(router.finishCarbonOffer())
+        _ = router.carbonOfferWindowDidClose()
+        XCTAssertTrue(preferences.carbon.enabled)
+        XCTAssertEqual(preferences.carbon.region, .nsw)
+        XCTAssertEqual(preferences.carbon.source, .aemo)
+        XCTAssertFalse(preferences.carbon.historyEnabled)
+        XCTAssertFalse(router.presentPendingCarbonOffer())
+    }
+
+    func testCarbonHistorySummaryReportsMeasuredEnergyCoverageAndZero() {
+        let start = Date(timeIntervalSince1970: 1_800)
+        let matched = CarbonEnergyBucket(region: .nsw, start: start, end: start.addingTimeInterval(300),
+                                         wattHours: 12.4, coveredSeconds: 300, gramsPerKWh: 300,
+                                         source: .openElectricity)
+        let pending = CarbonEnergyBucket(region: .nsw, start: start.addingTimeInterval(300),
+                                         end: start.addingTimeInterval(600), wattHours: 4.2, coveredSeconds: 300,
+                                         gramsPerKWh: nil, source: .openElectricity)
+        let summary = CarbonImpactSummary(buckets: [matched, pending])
+        XCTAssertEqual(summary.grams ?? -1, 3.72, accuracy: 0.0001)
+        XCTAssertEqual(summary.matchedWh, 12.4)
+        XCTAssertEqual(summary.pendingWh, 4.2)
+        XCTAssertEqual(summary.coverage ?? -1, 12.4 / 16.6, accuracy: 0.0001)
+        XCTAssertNil(CarbonImpactSummary(buckets: [pending]).grams)
+        var zero = matched
+        zero.wattHours = 0
+        XCTAssertEqual(CarbonImpactSummary(buckets: [zero]).grams, 0)
+        XCTAssertNil(CarbonImpactSummary(buckets: [zero]).coverage)
+        XCTAssertNotEqual(CarbonHistorySeries(region: .nsw, source: .aemo),
+                          CarbonHistorySeries(region: .nsw, source: .openElectricity))
+    }
+
+    func testObservedTrendDoesNotConnectMissingIntervals() {
+        let start = Date(timeIntervalSince1970: 1_800)
+        func interval(_ offset: TimeInterval) -> CarbonIntensityInterval {
+            .init(start: start.addingTimeInterval(offset), end: start.addingTimeInterval(offset + 300), gramsPerKWh: 300)
+        }
+        let points = CarbonIntensityTrend.points([interval(900), interval(0), interval(300)])
+        XCTAssertEqual(points.map(\.segment), [1, 1, 2])
+        let guidance = CarbonObservedGuidance(interval: interval(900), median: 450, lowerQuartile: 220,
+                                               percentageChange: -33.33, isLowerCarbonWindow: false,
+                                               trend: points.map(\.interval))
+        XCTAssertEqual(CarbonObservedLabel.comparison(guidance), "33% below past 24h median")
+        XCTAssertEqual(CarbonHistoricalLabel.value(interval(0), region: .nsw, source: .openElectricity), "300 gCO₂/kWh")
+    }
+}
+
+extension CarbonOfferRoutingTests {
+    func testLivePanelAndPersonalHistoryFitBothThemes() throws {
+        _ = NSApplication.shared
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        let clock = FakeWattClock(now: end.addingTimeInterval(300))
+        let history = CarbonHistoryStore()
+        let intervals = (0...288).map { index in
+            let start = end.addingTimeInterval(Double(index - 289) * 300)
+            return CarbonIntensityInterval(start: start, end: start.addingTimeInterval(300),
+                                           gramsPerKWh: index == 288 ? 180 : Double(220 + index))
+        }
+        history.applyGrid(.init(region: .nsw, actuals: intervals, forecasts: [], forecastFetchedAt: nil,
+                                 fetchedAt: clock.now, source: .openElectricity,
+                                 reconciliationFetchedAt: clock.now), at: clock.now, matchHistory: true)
+        for offset in [-300.0, -240, 0, 60] {
+            let timestamp = end.addingTimeInterval(offset)
+            history.record(reading: .init(mode: .chargerInput, watts: nil, timestamp: timestamp,
+                                          batteryState: .charging, capabilities: .init(charger: .available),
+                                          source: .fixture, chargerWatts: 60),
+                           region: .nsw, source: .openElectricity, at: timestamp)
+        }
+        let preferences = PreferencesStore(storage: InMemoryStorage())
+        let session = CarbonSession(preferences: preferences, history: history, clock: clock, schedules: false)
+        XCTAssertTrue(session.enable(region: .nsw, source: .openElectricity, acceptedCommunityTerms: true))
+        XCTAssertTrue(session.isLowerCarbonWindow)
+
+        func inspect<V: View>(_ view: V, name: String, width: CGFloat, maximumHeight: CGFloat,
+                              theme: WattTheme, scheme: ColorScheme) throws {
+            let tokens = PlatinumTokens.resolve(mode: scheme == .dark ? .blueDark : .blueLight,
+                                                increaseContrast: false)
+            let palette = theme == .platinum ? WattPalette.platinum(tokens) : WattPalette.standard
+            let host = NSHostingView(rootView: view
+                .padding(12)
+                .frame(width: width)
+                .background(palette.windowBackground)
+                .environment(\.wattTheme, theme)
+                .environment(\.platinumTokens, tokens)
+                .environment(\.wattPalette, palette)
+                .environment(\.colorScheme, scheme))
+            host.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            let size = host.fittingSize
+            XCTAssertEqual(size.width, width, accuracy: 1, name)
+            XCTAssertGreaterThan(size.height, 100, name)
+            XCTAssertLessThanOrEqual(size.height, maximumHeight, name)
+            if let directory = ProcessInfo.processInfo.environment["WATT_CARBON_SCREENSHOT_DIR"] {
+                host.frame = NSRect(origin: .zero, size: size)
+                host.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                let path = URL(fileURLWithPath: directory, isDirectory: true)
+                try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+                try data.write(to: path.appendingPathComponent(name + ".png"), options: .atomic)
+            }
+        }
+
+        for theme in [WattTheme.standard, .platinum] {
+            for scheme in [ColorScheme.light, .dark] {
+                let name = "\(theme)-\(scheme)"
+                try inspect(CarbonPanelSection(session: session), name: "panel-\(name)", width: 320,
+                            maximumHeight: 260, theme: theme, scheme: scheme)
+                let settings = VStack(alignment: .leading, spacing: 10) {
+                    CarbonSettingsView(session: session)
+                    Text("Carbon impact").font(.headline)
+                    CarbonHistoryChartView(session: session)
+                }
+                try inspect(settings, name: "history-\(name)", width: 580, maximumHeight: 680,
+                            theme: theme, scheme: scheme)
+            }
+        }
+    }
+}

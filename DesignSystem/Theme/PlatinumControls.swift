@@ -168,6 +168,7 @@ struct PlatinumPopup<Selection: Hashable>: View {
     var options: [Selection]
     var label: (Selection) -> String
     var enabled = true
+    var width: CGFloat = PlatinumMetrics.popupWidth
     @Environment(\.platinumTokens) private var tokens
 
     var body: some View {
@@ -188,7 +189,7 @@ struct PlatinumPopup<Selection: Hashable>: View {
                 PlatinumMark(kind: .popup)
                     .frame(width: 18, height: 18)
             }
-            .frame(width: PlatinumMetrics.popupWidth, height: PlatinumMetrics.pushButtonHeight)
+            .frame(width: width, height: PlatinumMetrics.pushButtonHeight)
             .background(tokens.color(enabled ? tokens.controlFace : tokens.controlFaceDisabled))
             .overlay { if enabled { PlatinumBevel(tokens: tokens) } }
             .overlay(RoundedRectangle(cornerRadius: PlatinumMetrics.buttonRadius).strokeBorder(tokens.color(enabled ? tokens.controlBorder : tokens.controlBorderDisabled), lineWidth: 1))

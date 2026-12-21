@@ -26,6 +26,11 @@ final class CarbonSession: ObservableObject {
     var now: Date { clock.now }
     var enabled: Bool { preferences.carbon.enabled }
     var region: CarbonRegion? { preferences.carbon.region }
+    var source: CarbonDataSource? { preferences.carbon.source }
+    var accessDenied: Bool {
+        guard enabled, let region, let source else { return false }
+        return history.cooldown(for: region, source: source)?.denied == true
+    }
     var historyEnabled: Bool { enabled && preferences.carbon.historyEnabled }
     var hasHistory: Bool { !historyBuckets.isEmpty }
 
@@ -52,14 +57,61 @@ final class CarbonSession: ObservableObject {
 
     @discardableResult
     func enable(region: CarbonRegion) -> Bool {
+        let remembered = preferences.carbon
+        let selected: CarbonDataSource = region == .greatBritain ? .neso :
+            (remembered.australianSource == .openElectricity && remembered.acceptedCommunityTerms == true
+             ? .openElectricity : .aemo)
+        return enable(region: region, source: selected,
+                      acceptedCommunityTerms: remembered.acceptedCommunityTerms == true)
+    }
+
+    @discardableResult
+    func enable(region: CarbonRegion, source: CarbonDataSource, acceptedCommunityTerms: Bool = false,
+                recordHistory: Bool? = nil) -> Bool {
+        guard source.supports(region),
+              source != .openElectricity || acceptedCommunityTerms else { return false }
         var next = preferences.carbon
         if !next.enabled { next.historyEnabled = true }
+        if let recordHistory { next.historyEnabled = recordHistory }
         next.consent = true
         next.region = region
+        if region != .greatBritain {
+            next.australianSource = source
+            next.acceptedCommunityTerms = source == .openElectricity && acceptedCommunityTerms
+        }
         next.markOfferHandled()
         guard preferences.updateCarbon(next) else { return false }
         cancelDetection()
         startRegion()
+        return true
+    }
+
+    @discardableResult
+    func changeSource(_ source: CarbonDataSource, acceptedCommunityTerms: Bool = false) -> Bool {
+        guard enabled, let region, source.supports(region),
+              source != .openElectricity || acceptedCommunityTerms else { return false }
+        if self.source == source { return true }
+        // An explicit live-source selection may clear a previous access denial.
+        if source == .openElectricity && history.cooldown(for: region, source: source)?.denied == true {
+            guard history.clearCooldown(for: region, source: source, at: now) else {
+                failure = .persistence
+                return false
+            }
+        }
+        return enable(region: region, source: source, acceptedCommunityTerms: acceptedCommunityTerms)
+    }
+
+    @discardableResult
+    func retryLiveSource() -> Bool {
+        guard enabled, let region, source == .openElectricity, accessDenied, lookup == nil else { return false }
+        guard history.clearCooldown(for: region, source: .openElectricity, at: now) else {
+            failure = .persistence
+            return false
+        }
+        failure = nil
+        updatePresentation()
+        refreshIfDue(force: true)
+        scheduleTimer()
         return true
     }
 
@@ -127,7 +179,7 @@ final class CarbonSession: ObservableObject {
     }
 
     func record(reading: PowerReading, at timestamp: Date) {
-        guard historyEnabled, let region else {
+        guard historyEnabled, let region, let source else {
             if history.hasPrivateHistory && (lastRetentionCheck.map { timestamp.timeIntervalSince($0) >= 86_400 } ?? true) {
                 lastRetentionCheck = timestamp
                 history.prune(at: timestamp)
@@ -140,7 +192,7 @@ final class CarbonSession: ObservableObject {
             history.resetReading()
             return
         }
-        history.record(reading: reading, region: region, at: timestamp)
+        history.record(reading: reading, region: region, source: source, at: timestamp)
         if history.saveIfDue(at: timestamp) { publishHistory() }
     }
 
@@ -163,23 +215,25 @@ final class CarbonSession: ObservableObject {
     // Exposed for deterministic clock-driven tests; normally driven by the
     // session's single timer and the wake notification.
     private var nextLookup: Date? {
-        guard let region else { return nil }
-        let normal = history.cachedGrid(for: region).map {
-            $0.fetchedAt.addingTimeInterval(region.refreshInterval)
+        guard let region, let source, !accessDenied else { return nil }
+        let normal = history.cachedGrid(for: region, source: source).map {
+            $0.fetchedAt.addingTimeInterval(source.refreshInterval)
         }
-        return [normal, history.cooldown(for: region)?.until].compactMap { $0 }.max()
+        return [normal, history.cooldown(for: region, source: source)?.until].compactMap { $0 }.max()
     }
 
-    func refreshIfDue() {
-        guard enabled, let region, lookup == nil,
-              nextLookup.map({ now >= $0 }) ?? true else { return }
+    func refreshIfDue() { refreshIfDue(force: false) }
+
+    private func refreshIfDue(force: Bool) {
+        guard enabled, let region, let source, !accessDenied, lookup == nil,
+              force || (nextLookup.map({ now >= $0 }) ?? true) else { return }
         let token = generation
-        let cached = history.cachedGrid(for: region)
+        let cached = history.cachedGrid(for: region, source: source)
         let requestedAt = now
-        let priorFailures = history.cooldown(for: region)?.failures ?? 0
+        let priorFailures = history.cooldown(for: region, source: source)?.failures ?? 0
         // Reserve the provider slot durably before contacting the server.
         // Cancellation must not make another request immediately eligible.
-        guard history.setCooldown(for: region, until: now.addingTimeInterval(region.refreshInterval),
+        guard history.setCooldown(for: region, source: source, until: now.addingTimeInterval(source.refreshInterval),
                                   failures: priorFailures, at: now) else {
             failure = .persistence
             return
@@ -187,18 +241,21 @@ final class CarbonSession: ObservableObject {
         fetching = true
         lookup = Task { [weak self, provider] in
             do {
-                let grid = try await provider.fetch(region: region, now: requestedAt, cached: cached)
-                self?.complete(grid, token: token, region: region)
+                try Task.checkCancellation()
+                let grid = try await provider.fetch(region: region, source: source, now: requestedAt, cached: cached)
+                self?.complete(grid, token: token, region: region, source: source)
             } catch {
-                self?.failed(error, token: token, region: region)
+                self?.failed(error, token: token, region: region, source: source)
             }
         }
     }
 
     private func startRegion() {
         stopRegion()
-        guard let region, enabled else { return }
-        snapshot = history.cachedGrid(for: region)
+        guard let region, let source, enabled else { return }
+        snapshot = history.cachedGrid(for: region, source: source)
+        if let snapshot { history.applyGrid(snapshot, at: now, matchHistory: true); publishHistory() }
+        if accessDenied { failure = .network }
         updatePresentation()
         // Initial production activation fetches only after committed consent.
         if schedules { refreshIfDue(); scheduleTimer() }
@@ -217,51 +274,66 @@ final class CarbonSession: ObservableObject {
         isLowerCarbonWindow = false
     }
 
-    private func complete(_ grid: CarbonGridSnapshot, token: UUID, region: CarbonRegion) {
-        guard generation == token, self.region == region, enabled else {
-            if let retry = grid.retryAfter { extendCooldown(for: region, retry: retry) }
+    private func complete(_ grid: CarbonGridSnapshot, token: UUID, region: CarbonRegion, source: CarbonDataSource) {
+        guard generation == token, self.region == region, self.source == source, enabled else {
+            if let retry = grid.retryAfter { extendCooldown(for: region, source: source, retry: retry) }
             return
         }
-        guard grid.region == region else { failed(ServiceFailure.invalidData, token: token, region: region); return }
+        guard grid.region == region, grid.source == source else {
+            failed(ServiceFailure.invalidData, token: token, region: region, source: source)
+            return
+        }
         lookup = nil
         fetching = false
         failure = nil
         snapshot = grid
-        history.applyGrid(grid, at: now, matchHistory: historyEnabled)
+        // Reconcile previously consented energy even when new recording is paused.
+        history.applyGrid(grid, at: now, matchHistory: true)
         publishHistory()
         if let retry = grid.retryAfter {
-            extendCooldown(for: region, retry: max(retry, region.refreshInterval))
-        } else if let cooldown = history.cooldown(for: region),
-                  cooldown.until <= grid.fetchedAt.addingTimeInterval(region.refreshInterval) {
-            history.clearCooldown(for: region, at: now)
+            extendCooldown(for: region, source: source, retry: max(retry, source.refreshInterval))
+        } else if let cooldown = history.cooldown(for: region, source: source),
+                  !cooldown.denied, cooldown.until <= grid.fetchedAt.addingTimeInterval(source.refreshInterval) {
+            _ = history.clearCooldown(for: region, source: source, at: now)
         }
         updatePresentation()
         scheduleTimer()
     }
 
-    private func failed(_ error: Error, token: UUID, region: CarbonRegion) {
+    private func failed(_ error: Error, token: UUID, region: CarbonRegion, source: CarbonDataSource) {
         let retry: TimeInterval
         if case CarbonProviderError.retryAfter(let seconds) = error { retry = seconds }
         else { retry = 0 }
-        guard generation == token, self.region == region, enabled else {
-            if retry > 0 { extendCooldown(for: region, retry: retry) }
+        let denied = source == .openElectricity && (error as? CarbonProviderError) == .accessDenied
+        guard generation == token, self.region == region, self.source == source, enabled else {
+            if retry > 0 { extendCooldown(for: region, source: source, retry: retry) }
+            // A canceled request can return a provider-wide denial after a
+            // same-source region switch or disable. Honor it for later lookups.
+            if denied && self.source == source {
+                extendCooldown(for: region, source: source, retry: source.refreshInterval, denied: true)
+                if enabled { failure = .network; updatePresentation(); scheduleTimer() }
+            }
             return
         }
         lookup = nil
         fetching = false
         failure = .network
-        let count = min((history.cooldown(for: region)?.failures ?? 0) + 1, 5)
-        let delay = region.refreshInterval * pow(2.0, Double(count - 1))
-        extendCooldown(for: region, retry: max(delay, retry), failures: count)
+        let count = min((history.cooldown(for: region, source: source)?.failures ?? 0) + 1, 5)
+        let delay = source.refreshInterval * pow(2.0, Double(count - 1))
+        extendCooldown(for: region, source: source, retry: max(delay, retry), failures: count, denied: denied)
         updatePresentation()
         scheduleTimer()
     }
 
-    private func extendCooldown(for region: CarbonRegion, retry: TimeInterval, failures: Int? = nil) {
-        let prior = history.cooldown(for: region)
+    private func extendCooldown(for region: CarbonRegion, source: CarbonDataSource, retry: TimeInterval,
+                                failures: Int? = nil, denied: Bool = false) {
+        let prior = history.cooldown(for: region, source: source)
         let deadline = max(prior?.until ?? now, now.addingTimeInterval(retry))
-        _ = history.setCooldown(for: region, until: deadline,
-                                failures: failures ?? prior?.failures ?? 0, at: now)
+        if !history.setCooldown(for: region, source: source, until: deadline,
+                                failures: failures ?? prior?.failures ?? 0, at: now,
+                                denied: denied || prior?.denied == true) {
+            failure = .persistence
+        }
     }
 
     private func publishHistory() {
@@ -271,7 +343,7 @@ final class CarbonSession: ObservableObject {
     }
 
     private func updatePresentation() {
-        let green = enabled && (snapshot?.isLowerCarbonWindow(at: now) ?? false)
+        let green = enabled && !accessDenied && (snapshot?.isLowerCarbonWindow(at: now) ?? false)
         if green != isLowerCarbonWindow { isLowerCarbonWindow = green }
         objectWillChange.send()
     }
@@ -281,13 +353,17 @@ final class CarbonSession: ObservableObject {
         guard schedules, enabled else { return }
         // Wake only at hour/half-hour boundaries, freshness expiry, or refresh.
         let epoch = now.timeIntervalSince1970
-        let interval: TimeInterval = region?.supportsForecast == true ? 1_800 : 86_400
+        let interval = source?.bucketDuration ?? 86_400
         var deadline = Date(timeIntervalSince1970: (floor(epoch / interval) + 1) * interval)
         if let fetch = snapshot?.forecastFetchedAt {
             let expiry = fetch.addingTimeInterval(3_600.05)
             if expiry > now { deadline = min(deadline, expiry) }
         }
-        if let nextLookup, lookup == nil { deadline = min(deadline, nextLookup) }
+        if source == .openElectricity, let end = snapshot?.latestHistoricalActual(at: now)?.end {
+            let expiry = end.addingTimeInterval(CarbonGridSnapshot.observedFreshness + 0.05)
+            if expiry > now { deadline = min(deadline, expiry) }
+        }
+        if let nextLookup, lookup == nil, failure != .persistence { deadline = min(deadline, nextLookup) }
         let delay = max(0.05, deadline.timeIntervalSince(now))
         timer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
