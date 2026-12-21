@@ -40,7 +40,7 @@ struct CarbonSetupView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        CarbonSetupPage(minimumHeight: step == .source ? 480 : 350) {
             switch step {
             case .offer:
                 heading(upgradingAEMO ? "Live carbon guidance" : "Carbon-aware use",
@@ -107,36 +107,12 @@ struct CarbonSetupView: View {
                 }
             case .source:
                 if let region = chosenRegion {
-                    Text("Choose a data source").wattThemedFont(.title2.bold(), role: .systemEmphasized)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(region.displayName + " · Australian NEM").foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach([CarbonDataSource.openElectricity, .aemo], id: \.self) { source in
-                            VStack(alignment: .leading, spacing: 3) {
-                                sourceRadio(source)
-                                Text(source == .openElectricity
-                                     ? "Five-minute operational CO₂ observations and comparison with the previous 24 hours."
-                                     : "Daily CO₂e factors published weekly.")
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.leading, 20)
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .background { RoundedRectangle(cornerRadius: theme == .platinum ? 0 : 8).fill(.secondary.opacity(0.08)) }
-                    if chosenSource == .openElectricity {
-                        Text("Only your confirmed region and fixed date ranges are sent to Open Electricity.")
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        CarbonCommunityConsent(accepted: $acceptedCommunityTerms)
-                    }
-                    check("Record estimated carbon impact on this Mac", value: $recordHistory)
-                    Text("Change source or turn recording off anytime in Settings.").foregroundStyle(.secondary)
+                    CarbonSourceChoice(region: region, source: $chosenSource,
+                                       acceptedCommunityTerms: $acceptedCommunityTerms, recordHistory: $recordHistory)
                 }
             }
             if failure { Text("Couldn’t save your preferences. Try again.").foregroundStyle(.secondary) }
-            Spacer(minLength: 12)
+        } footer: {
             HStack(spacing: 12) {
                 Spacer(minLength: 0)
                 action("Skip") { session.cancelDetection(); failure = !completion() }
@@ -168,14 +144,11 @@ struct CarbonSetupView: View {
                 }
             }
         }
-        .padding(24)
-        .frame(width: WattSpacing.onboardingWidth).frame(minHeight: 350)
         .onAppear {
             recordHistory = session.enabled ? session.historyEnabled : true
             if !startsWithOffer { step = .consent }
         }
         .background(OnboardingCloseObserver(onClose: { session.cancelDetection() }))
-        .background(OnboardingWindowSizer())
         .onDisappear { session.cancelDetection() }
         .wattThemedFont(.body, role: .application)
     }
@@ -198,24 +171,6 @@ struct CarbonSetupView: View {
         failure = !completion()
     }
 
-    @ViewBuilder private func sourceRadio(_ source: CarbonDataSource) -> some View {
-        if theme == .platinum {
-            PlatinumRadio(title: source.displayTitle, selected: chosenSource == source) { chosenSource = source }
-        } else {
-            Button { chosenSource = source } label: {
-                Label(source.displayTitle, systemImage: chosenSource == source ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(chosenSource == source ? Color.accentColor : .primary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(chosenSource == source ? .isSelected : [])
-        }
-    }
-
-    @ViewBuilder private func check(_ title: String, value: Binding<Bool>) -> some View {
-        if theme == .platinum { PlatinumCheckbox(title: title, isOn: value) }
-        else { Toggle(title, isOn: value).toggleStyle(.checkbox) }
-    }
-
     private var proposed: CarbonRegion? {
         if case let .suggested(region) = session.locationState { return region }
         return selected
@@ -236,6 +191,87 @@ struct CarbonSetupView: View {
             Button(title, action: perform).buttonStyle(.borderedProminent).disabled(!enabled)
         } else {
             Button(title, action: perform).buttonStyle(.bordered).disabled(!enabled)
+        }
+    }
+}
+
+/// A setup page reports its unconstrained vertical size to the native window.
+struct CarbonSetupPage<Content: View, Footer: View>: View {
+    let minimumHeight: CGFloat
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var footer: () -> Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            content()
+            Spacer(minLength: 12)
+            footer()
+        }
+        .padding(24)
+        .frame(width: WattSpacing.onboardingWidth)
+        .frame(minHeight: minimumHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            GeometryReader { geometry in
+                OnboardingWindowSizer(minimumContentSize: geometry.size)
+            }
+        }
+    }
+}
+
+struct CarbonSourceChoice: View {
+    let region: CarbonRegion
+    @Binding var source: CarbonDataSource
+    @Binding var acceptedCommunityTerms: Bool
+    @Binding var recordHistory: Bool
+    @Environment(\.wattTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Choose a data source").wattThemedFont(.title2.bold(), role: .systemEmphasized)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("carbon.source.title")
+            Text(region.displayName + " · Australian NEM").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach([CarbonDataSource.openElectricity, .aemo], id: \.self) { option in
+                    VStack(alignment: .leading, spacing: 3) {
+                        sourceRadio(option)
+                        Text(option == .openElectricity
+                             ? "Five-minute operational CO₂ observations and comparison with the previous 24 hours."
+                             : "Daily CO₂e factors published weekly.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 20)
+                    }
+                }
+            }
+            .padding(10)
+            .background { RoundedRectangle(cornerRadius: theme == .platinum ? 0 : 8).fill(.secondary.opacity(0.08)) }
+            if source == .openElectricity {
+                Text("Only your confirmed region and fixed date ranges are sent to Open Electricity.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                CarbonCommunityConsent(accepted: $acceptedCommunityTerms)
+            }
+            if theme == .platinum {
+                PlatinumCheckbox(title: "Record estimated carbon impact on this Mac", isOn: $recordHistory)
+            } else {
+                Toggle("Record estimated carbon impact on this Mac", isOn: $recordHistory).toggleStyle(.checkbox)
+            }
+            Text("Change source or turn recording off anytime in Settings.").foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func sourceRadio(_ option: CarbonDataSource) -> some View {
+        if theme == .platinum {
+            PlatinumRadio(title: option.displayTitle, selected: source == option) { source = option }
+        } else {
+            Button { source = option } label: {
+                Label(option.displayTitle, systemImage: source == option ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(source == option ? Color.accentColor : .primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(source == option ? .isSelected : [])
         }
     }
 }

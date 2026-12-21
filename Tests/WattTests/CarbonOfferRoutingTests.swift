@@ -311,3 +311,101 @@ extension CarbonOfferRoutingTests {
         }
     }
 }
+
+private final class CarbonSetupLayoutState: ObservableObject {
+    @Published var sourceStep = false
+    @Published var source = CarbonDataSource.openElectricity
+    @Published var accepted = false
+    @Published var recordHistory = true
+}
+
+private struct CarbonSetupLayoutFixture: View {
+    @ObservedObject var state: CarbonSetupLayoutState
+    @Environment(\.wattTheme) private var theme
+
+    var body: some View {
+        CarbonSetupPage(minimumHeight: state.sourceStep ? 480 : 350) {
+            if state.sourceStep {
+                CarbonSourceChoice(region: .nsw, source: $state.source,
+                                   acceptedCommunityTerms: $state.accepted, recordHistory: $state.recordHistory)
+            } else {
+                Text("Live carbon guidance").wattThemedFont(.title2.bold(), role: .systemEmphasized)
+                Text("Choose a source for regional carbon guidance.")
+            }
+        } footer: {
+            HStack(spacing: 12) {
+                Spacer()
+                if theme == .platinum {
+                    PlatinumPushButton(title: "Skip") {}
+                    PlatinumPushButton(title: state.sourceStep ? "Enable" : "Next", prominent: true,
+                                       enabled: !state.sourceStep || state.source != .openElectricity || state.accepted) {}
+                } else {
+                    Button("Skip") {}.buttonStyle(.bordered)
+                    Button(state.sourceStep ? "Enable" : "Next") {}.buttonStyle(.borderedProminent)
+                        .disabled(state.sourceStep && state.source == .openElectricity && !state.accepted)
+                }
+            }
+        }
+        .wattThemedFont(.body, role: .application)
+    }
+}
+
+extension CarbonOfferRoutingTests {
+    func testNativeSetupWindowGrowsWhenSourceChoiceReplacesOffer() throws {
+        _ = NSApplication.shared
+        for theme in [WattTheme.standard, .platinum] {
+            for scheme in [ColorScheme.light, .dark] {
+                let state = CarbonSetupLayoutState()
+                let tokens = PlatinumTokens.resolve(mode: scheme == .dark ? .blueDark : .blueLight, increaseContrast: false)
+                let palette = theme == .platinum ? WattPalette.platinum(tokens) : WattPalette.standard
+                let host = NSHostingView(rootView: CarbonSetupLayoutFixture(state: state)
+                    .background(palette.windowBackground)
+                    .environment(\.wattTheme, theme)
+                    .environment(\.platinumTokens, tokens)
+                    .environment(\.wattPalette, palette)
+                    .environment(\.colorScheme, scheme))
+                host.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 378),
+                                      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+                window.identifier = NSUserInterfaceItemIdentifier("watt.onboarding")
+                window.isReleasedWhenClosed = false
+                defer { window.close() }
+                window.contentView = host
+
+                func pump() {
+                    host.layoutSubtreeIfNeeded()
+                    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.15))
+                }
+                pump()
+                let initialHeight = window.contentRect(forFrameRect: window.frame).height
+                XCTAssertLessThan(initialHeight, 480)
+
+                state.sourceStep = true
+                pump()
+                let sourceHeight = window.contentRect(forFrameRect: window.frame).height
+                XCTAssertGreaterThanOrEqual(sourceHeight, 480)
+                XCTAssertGreaterThan(sourceHeight, initialHeight)
+                XCTAssertGreaterThanOrEqual(host.bounds.height + 1, host.fittingSize.height)
+                XCTAssertEqual(host.bounds.width, 480, accuracy: 1)
+
+                if let directory = ProcessInfo.processInfo.environment["WATT_CARBON_SCREENSHOT_DIR"] {
+                    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                    host.cacheDisplay(in: host.bounds, to: bitmap)
+                    let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    let path = URL(fileURLWithPath: directory, isDirectory: true)
+                    try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+                    try data.write(to: path.appendingPathComponent("source-choice-\(theme)-\(scheme).png"), options: .atomic)
+                }
+
+                state.source = .aemo
+                pump()
+                XCTAssertGreaterThanOrEqual(host.bounds.height + 1, host.fittingSize.height)
+                state.source = .openElectricity
+                state.accepted = true
+                pump()
+                XCTAssertGreaterThanOrEqual(host.bounds.height + 1, host.fittingSize.height)
+                XCTAssertGreaterThanOrEqual(window.contentRect(forFrameRect: window.frame).height, 480)
+            }
+        }
+    }
+}
