@@ -267,7 +267,7 @@ final class PowerHistoryTests: XCTestCase {
         XCTAssertFalse(chart.contains("Timer("))
         XCTAssertFalse(chart.contains("TimelineView"))
         let settings = try source("Features/Settings/Views/SettingsRootView.swift")
-        XCTAssertTrue(settings.contains("settings.history.range"))
+        XCTAssertTrue(settings.contains("PowerHistoryControls("))
         XCTAssertTrue(settings.contains("PowerHistoryCopy.footer"))
         XCTAssertTrue(settings.contains("historySection"))
         let app = try source("App/WattApp.swift")
@@ -358,6 +358,73 @@ final class PowerHistoryTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             XCTAssertGreaterThan(host.fittingSize.width, 0)
             XCTAssertGreaterThan(host.fittingSize.height, 0)
+        }
+    }
+
+    func testPanelHistoryFitsPopulatedRangesAndHealthInBothThemes() throws {
+        let now = Date()
+        let clock = FakeWattClock(now: now)
+        let reading = PowerReading(mode: .charging, watts: 10, timestamp: now, batteryState: .charging,
+                                   capabilities: .init(battery: .available), source: .system,
+                                   batteryHealth: BatteryHealth(cycleCount: 120, designCapacity: 6000, fullChargeCapacity: 5800))
+        let store = PowerReadingStore(currentReading: reading, clock: clock)
+        let url = try temporaryDirectory().appendingPathComponent("health.json")
+        let history = BatteryHealthHistory(fileURL: url, now: now)
+        store.attachBatteryHealthHistory(history)
+        history.record(reading: reading, now: now)
+        let health = try XCTUnwrap(BatteryHealthView(powerStore: store, inPanel: true))
+        XCTAssertEqual(health.current, reading.batteryHealth)
+        XCTAssertEqual(health.samples, history.samples)
+        let samples = (0..<24).map { index in
+            PowerHistorySample(timestamp: now.addingTimeInterval(Double(index - 24) * 900),
+                               batteryDeltaWatts: Double(index - 12), chargerInputWatts: 24, systemDrawWatts: 16,
+                               cpuEstimateWatts: 4, gpuEstimateWatts: 1)
+        }
+        let export = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("site-screenshots/battery-history", isDirectory: true)
+        try FileManager.default.createDirectory(at: export, withIntermediateDirectories: true)
+        for theme in WattTheme.allCases {
+            for (appearance, scheme, mode) in [
+                ("light", ColorScheme.light, PlatinumMode.blueLight),
+                ("dark", ColorScheme.dark, PlatinumMode.blueDark)
+            ] {
+                let tokens = theme == .platinum ? PlatinumTokens.resolve(mode: mode, increaseContrast: false) : nil
+                func fitted(_ range: PowerHistoryWindow, showHealth: Bool = false,
+                            hasHealth: Bool = true) throws -> CGSize {
+                    let section = BatteryHistoryPanelSection(samples: samples, failure: nil,
+                                                             health: hasHealth ? health : nil,
+                                                             window: .constant(range),
+                                                             showingHealth: .constant(showHealth))
+                    let panel = StatusPanelView(reading: .sampleCharging, includesComponents: false,
+                                                batteryHistory: section, onSettings: {}, onQuit: {})
+                        .environment(\.wattTheme, theme)
+                        .environment(\.platinumTokens, tokens)
+                        .environment(\.colorScheme, scheme)
+                    let host = NSHostingController(rootView: panel)
+                    let size = try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: host))
+                    XCTAssertEqual(size.width, WattSpacing.panelWidth, accuracy: 1)
+
+                    if hasHealth {
+                        let imageHost = NSHostingView(rootView: panel.background(Color(nsColor: .windowBackgroundColor)))
+                        imageHost.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+                        imageHost.frame = NSRect(origin: .zero, size: size)
+                        imageHost.layoutSubtreeIfNeeded()
+                        let bitmap = try XCTUnwrap(imageHost.bitmapImageRepForCachingDisplay(in: imageHost.bounds))
+                        imageHost.cacheDisplay(in: imageHost.bounds, to: bitmap)
+                        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                        let page = showHealth ? "health" : (range == .hours ? "hours" : "days")
+                        try png.write(to: export.appendingPathComponent("\(theme)-\(appearance)-\(page).png"))
+                    }
+                    return size
+                }
+                let power = try fitted(.hours)
+                XCTAssertEqual(try fitted(.days).height, power.height, accuracy: 1)
+                XCTAssertGreaterThan(try fitted(.hours, showHealth: true).height, power.height)
+                // Saved selection must still render Charge History if health data disappears.
+                XCTAssertEqual(try fitted(.hours, showHealth: true, hasHealth: false),
+                               try fitted(.hours, hasHealth: false))
+            }
         }
     }
 

@@ -4,11 +4,30 @@ import SwiftUI
 /// User-facing history copy. History stays on this Mac.
 enum PowerHistoryCopy {
     static let sectionTitle = "History"
+    static let panelToggle = "Show battery history in the menu bar panel"
     static let range = "Range"
     static let empty = "No history yet. Watt? adds a sample about once a minute."
     static let saveFailed = "Couldn’t save history. Live readings are still updating."
     static let unreadable = "Couldn’t read history. Live readings are still updating."
     static let footer = "History stays on this Mac. Watt? keeps 7 days, then drops the oldest samples."
+}
+
+struct PowerHistoryControls: View {
+    let samples: [PowerHistorySample]
+    let failure: ServiceFailure?
+    @Binding var window: PowerHistoryWindow
+    var motionEnabled = false
+    var accessibilityPrefix = "settings.history"
+
+    var body: some View {
+        Picker(PowerHistoryCopy.range, selection: $window) {
+            ForEach(PowerHistoryWindow.allCases) { Text($0.title).tag($0) }
+        }
+        .accessibilityIdentifier("\(accessibilityPrefix).range")
+        PowerHistoryChartView(samples: samples, window: window, failure: failure,
+                              accessibilityPrefix: accessibilityPrefix)
+            .wattFade(.reveal, when: window, enabled: motionEnabled)
+    }
 }
 
 /// Hours and days charts. Colours, type, and motion come from the shared
@@ -18,6 +37,7 @@ struct PowerHistoryChartView: View {
     var window: PowerHistoryWindow
     var failure: ServiceFailure?
     var now: Date = Date()
+    var accessibilityPrefix = "settings.history"
 
     private var points: [PowerHistoryChartPoint] {
         PowerHistoryChartModel.points(samples: samples, window: window, now: now)
@@ -30,14 +50,14 @@ struct PowerHistoryChartView: View {
                     .font(WattTypography.subheadline)
                     .foregroundStyle(WattColors.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("settings.history.status")
+                    .accessibilityIdentifier("\(accessibilityPrefix).status")
             }
             if points.isEmpty {
                 Text(PowerHistoryCopy.empty)
                     .font(WattTypography.subheadline)
                     .foregroundStyle(WattColors.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("settings.history.empty")
+                    .accessibilityIdentifier("\(accessibilityPrefix).empty")
             } else {
                 chart
                     .accessibilityElement(children: .ignore)
@@ -80,7 +100,7 @@ struct PowerHistoryChartView: View {
         .transaction { transaction in
             transaction.disablesAnimations = true
         }
-        .accessibilityIdentifier("settings.history.chart")
+        .accessibilityIdentifier("\(accessibilityPrefix).chart")
     }
 
     private var failureMessage: String? {
@@ -93,24 +113,35 @@ struct PowerHistoryChartView: View {
     }
 }
 
-/// Shared by the Default form and Platinum Readings tab.
+/// Settings and the menu bar use the same availability and freshness rules.
 struct BatteryHealthView: View {
     let current: BatteryHealth?
     let samples: [BatteryHealthPoint]
     let failed: Bool
+    let inPanel: Bool
+    private var accessibilityPrefix: String { inPanel ? "panel.health" : "settings.health" }
+
+    init?(powerStore: PowerReadingStore, inPanel: Bool = false) {
+        guard powerStore.currentReading.batteryState != .noBattery else { return nil }
+        current = powerStore.currentBatteryHealth
+        samples = powerStore.batteryHealthHistory?.samples ?? []
+        guard current != nil || !samples.isEmpty else { return nil }
+        failed = powerStore.batteryHealthHistory?.failed ?? false
+        self.inPanel = inPanel
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let cycles = current?.cycleCount {
                 LabeledContent("Cycle count", value: cycles.formatted())
-                    .accessibilityIdentifier("settings.health.cycles")
+                    .accessibilityIdentifier("\(accessibilityPrefix).cycles")
             }
             if let design = current?.designCapacity {
                 LabeledContent("Design capacity", value: "\(design.formatted()) mAh")
             }
             if let full = current?.fullChargeCapacity {
                 LabeledContent("Full-charge capacity", value: "\(full.formatted()) mAh")
-                    .accessibilityIdentifier("settings.health.capacity")
+                    .accessibilityIdentifier("\(accessibilityPrefix).capacity")
             }
             if let full = current?.fullChargeCapacity, let design = current?.designCapacity {
                 LabeledContent("Capacity versus design", value: (Double(full) / Double(design)).formatted(.percent.precision(.fractionLength(0))))
@@ -125,10 +156,12 @@ struct BatteryHealthView: View {
                 Text("Couldn’t read or save battery health history.")
                     .foregroundStyle(.secondary)
             }
-            Text("Battery health stays on this Mac. Watt? keeps one sample per day for up to one year.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("settings.health.privacy")
+            if !inPanel {
+                Text("Battery health stays on this Mac. Watt? keeps one sample per day for up to one year.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings.health.privacy")
+            }
         }
     }
 

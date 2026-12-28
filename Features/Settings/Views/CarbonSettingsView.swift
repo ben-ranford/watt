@@ -250,11 +250,8 @@ struct CarbonHistorySwitcher: View {
         } else if metric == .grid && session.enabled {
             CarbonGridHistoryView(session: session)
         } else {
-            Picker(PowerHistoryCopy.range, selection: $powerWindow) {
-                ForEach(PowerHistoryWindow.allCases) { Text($0.title).tag($0) }
-            }
-            .accessibilityIdentifier("settings.history.range")
-            PowerHistoryChartView(samples: powerStore.history?.samples ?? [], window: powerWindow, failure: powerStore.history?.failure)
+            PowerHistoryControls(samples: powerStore.history?.samples ?? [], failure: powerStore.history?.failure,
+                                 window: $powerWindow)
             Text(PowerHistoryCopy.footer).foregroundStyle(.secondary).accessibilityIdentifier("settings.history.privacy")
         }
     }

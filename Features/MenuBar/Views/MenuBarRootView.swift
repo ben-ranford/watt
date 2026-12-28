@@ -8,6 +8,18 @@ struct MenuBarRootView: View {
     @State private var setupPresentationID: UUID?
     @State private var energyImpact: AppEnergyImpact = .measuring
     @State private var energyPanelActive = false
+    // Keep the selection when the panel switches between fitted and scrolling layouts.
+    @State private var historyWindow = PowerHistoryWindow.hours
+    @State private var showingBatteryHealth = false
+
+    private var batteryHistory: BatteryHistoryPanelSection? {
+        guard preferences.showBatteryHistoryInPanel,
+              MenuBarBatteryAvailability.isPresent(powerStore.currentReading) else { return nil }
+        return BatteryHistoryPanelSection(samples: powerStore.history?.samples ?? [],
+                                          failure: powerStore.history?.failure,
+                                          health: BatteryHealthView(powerStore: powerStore, inPanel: true),
+                                          window: $historyWindow, showingHealth: $showingBatteryHealth)
+    }
 
     private var chargerDescription: String? {
         #if DEBUG
@@ -48,6 +60,7 @@ struct MenuBarRootView: View {
                         helperResponding: router.settingsHelperSetup.helperResponding,
                         includesComponents: includesComponents,
                         appEnergyImpact: energyEnabled && !SetupPromptPresentation.canPresent(expectedSetup) ? energyImpact : nil,
+                        batteryHistory: batteryHistory,
                         previousComponentEstimate: powerStore.previousComponentEstimateForAppEnergy,
                         componentSampleFailure: powerStore.componentFailure,
                         setupIncomplete: SetupPromptPresentation.canPresent(expectedSetup),

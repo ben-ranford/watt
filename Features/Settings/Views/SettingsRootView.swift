@@ -201,17 +201,8 @@ struct SettingsRootView: View {
 
     private var historySection: some View {
         Section {
-            Picker(PowerHistoryCopy.range, selection: $historyWindow) {
-                ForEach(PowerHistoryWindow.allCases) { window in
-                    Text(window.title).tag(window)
-                }
-            }
-            .accessibilityIdentifier("settings.history.range")
-            PowerHistoryChartView(
-                samples: powerStore.history?.samples ?? [],
-                window: historyWindow,
-                failure: powerStore.history?.failure)
-                .wattFade(.reveal, when: historyWindow, enabled: motionEnabled)
+            PowerHistoryControls(samples: powerStore.history?.samples ?? [], failure: powerStore.history?.failure,
+                                 window: $historyWindow, motionEnabled: motionEnabled)
         } header: {
             Text(PowerHistoryCopy.sectionTitle)
         } footer: {
@@ -322,6 +313,8 @@ struct SettingsRootView: View {
                             }
                             .accessibilityIdentifier("settings.menuBarIcon")
                             .accessibilityHint("Battery follows the charge. It turns red when the battery is low and unplugged, and yellow in Low Power Mode.")
+                            Toggle(PowerHistoryCopy.panelToggle, isOn: $preferences.showBatteryHistoryInPanel)
+                                .accessibilityIdentifier("settings.showBatteryHistoryInPanel")
                         }
                     }
                     if !menuBarExcerpt && (!helperExcerpt || componentsExcerpt) {
@@ -384,13 +377,8 @@ struct SettingsRootView: View {
                     } else {
                         historySection
                     }
-                    if powerStore.currentReading.batteryState != .noBattery,
-                       powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
-                        Section("Battery Health") {
-                            BatteryHealthView(current: powerStore.currentBatteryHealth,
-                                              samples: powerStore.batteryHealthHistory?.samples ?? [],
-                                              failed: powerStore.batteryHealthHistory?.failed ?? false)
-                        }
+                    if let health = BatteryHealthView(powerStore: powerStore) {
+                        Section("Battery Health") { health }
                     }
                 }
                 if !menuBarExcerpt {

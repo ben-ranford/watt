@@ -55,7 +55,7 @@ Or grab the latest `.dmg` from [Releases](https://github.com/ben-ranford/watt/re
 - Optional alerts when your charger can't keep up, the battery's full, or it's running low
 - Light and dark mode, launch at login, adjustable refresh rate
 - Settings, General, Theme: Default is the current Mac look. Platinum is a classic Mac look that follows light and dark mode, with a Blue or Graphite accent
-- Power history for the last 6 hours and 7 days, plus battery health and cycle trends for up to a year
+- Power history for the last 6 hours and 7 days, plus battery health and cycle trends for up to a year. To see both in the menu bar panel, turn on **Show battery history in the menu bar panel** in **Settings → Menu Bar**
 - Optional carbon-aware use: lower-carbon guidance, a green bolt during qualifying periods, and estimated charger carbon history in Great Britain and Australia’s five NEM regions
 - Small desktop and Notification Centre widgets with recent power and battery readings (automatic refresh managed by macOS, manual refresh on macOS 14+)
 - Optional relative app energy impact in the panel, using the helper while the panel is open

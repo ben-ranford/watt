@@ -83,6 +83,46 @@ struct PlatinumPushButton: View {
     }
 }
 
+/// Equal-width options with the inset and raised faces used by Platinum controls.
+struct PlatinumSegmentedControl<Selection: Hashable>: View {
+    @Binding var selection: Selection
+    var options: [Selection]
+    var label: (Selection) -> String
+    @Environment(\.platinumTokens) private var tokens
+
+    var body: some View {
+        let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let selected = selection == option
+                Button {
+                    selection = option
+                } label: {
+                    Text(label(option))
+                        .font(PlatinumFontRegistration.font(selected ? .systemEmphasized : .system))
+                        .foregroundStyle(tokens.color(selected ? tokens.textInverse : tokens.textPrimary))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 22)
+                        .background(tokens.color(selected ? tokens.controlFacePressed : tokens.controlFace))
+                        .overlay { PlatinumBevel(tokens: tokens, pressed: selected) }
+                        .overlay(alignment: .leading) {
+                            if option != options.first {
+                                Rectangle().fill(tokens.color(tokens.controlBorder)).frame(width: 1)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(1)
+        .background(tokens.color(tokens.controlBorder))
+        .clipShape(RoundedRectangle(cornerRadius: PlatinumMetrics.buttonRadius))
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct PlatinumCheckbox: View {
     var title: String
     var detail: String? = nil
