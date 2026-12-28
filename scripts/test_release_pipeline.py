@@ -634,73 +634,115 @@ class WorkflowTests(unittest.TestCase):
             },
         )
 
-    def test_release_checkout_uses_the_validated_pull_request_branch(self) -> None:
-        import re
+    def test_release_checkout_uses_trusted_main_and_validated_candidate(self) -> None:
         import yaml
-        pattern = r'^release-please--branches--main(--components--[A-Za-z0-9._-]+)?$'
-        compiled = re.compile(pattern)
-        self.assertIsNotNone(compiled.fullmatch('release-please--branches--main'))
-        self.assertIsNotNone(compiled.fullmatch('release-please--branches--main--components--Watt'))
-        for rejected in (
-            'main',
-            'release-please--branches--main--components--Watt extra',
-            'release-please--branches--main;touch /tmp/pwned',
-            'release-please--branches--other',
-            'refs/heads/release-please--branches--main--components--Watt',
-        ):
-            self.assertIsNone(compiled.fullmatch(rejected), rejected)
-
         workflow = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
         steps = workflow['jobs']['release-please']['steps']
         opened = "steps.release.outputs.prs_created == 'true' && steps.release.outputs.release_created != 'true'"
         resolve = next(step for step in steps if step.get('name') == 'Resolve the release pull request branch')
-        checkout = next(step for step in steps if step.get('name') == 'Checkout the release pull request')
+        trusted = next(step for step in steps if step.get('name') == 'Checkout trusted main release sync code')
+        candidate = next(step for step in steps if step.get('name') == 'Checkout the release pull request')
         sync = next(step for step in steps if step.get('name') == 'Sync CFBundleVersion onto the release pull request')
+        push = next(step for step in steps if step.get('name') == 'Push validated release data')
+        for step in (resolve, trusted, candidate, sync, push):
+            self.assertEqual(step['if'], opened)
         self.assertEqual(resolve['id'], 'release-branch')
-        self.assertEqual(resolve['if'], opened)
-        self.assertEqual(checkout['if'], opened)
-        self.assertEqual(sync['if'], opened)
-        self.assertEqual(
-            resolve['env']['RELEASE_PLEASE_BRANCH'],
-            "${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}",
-        )
-        self.assertIn(pattern, resolve['run'])
-        self.assertIn('GITHUB_OUTPUT', resolve['run'])
-        self.assertNotIn('${{', resolve['run'])
-        self.assertEqual(checkout['with']['ref'], '${{ steps.release-branch.outputs.branch }}')
-        self.assertNotIn('persist-credentials', checkout.get('with', {}))
-        self.assertEqual(sync['env']['RELEASE_PLEASE_BRANCH'], '${{ steps.release-branch.outputs.branch }}')
-        self.assertEqual(sync['run'], 'bash scripts/sync-release-branch.sh')
-        self.assertNotIn('${{', sync['run'])
+        self.assertEqual(resolve['env']['RELEASE_PLEASE_BRANCH'], "${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}")
+        self.assertIn('release-please--branches--main--components--Watt', resolve['run'])
+        self.assertEqual(trusted['with']['ref'], '${{ github.sha }}')
+        self.assertEqual(trusted['with']['path'], 'trusted-main')
+        self.assertEqual(candidate['with']['ref'], '${{ steps.release-branch.outputs.branch }}')
+        self.assertEqual(candidate['with']['path'], 'release-candidate')
+        self.assertEqual(candidate['with']['fetch-depth'], 0)
+        self.assertFalse(trusted['with']['persist-credentials'])
+        self.assertFalse(candidate['with']['persist-credentials'])
+        self.assertEqual(sync['run'], 'bash trusted-main/scripts/sync-release-branch.sh')
+        self.assertNotIn('GH_TOKEN', sync['env'])
+        self.assertEqual(sync['env']['RELEASE_MAIN_SHA'], '${{ github.sha }}')
+        self.assertEqual(push['env']['GH_TOKEN'], '${{ github.token }}')
+        self.assertIn('trusted-main/scripts/validate-release-candidate.py', push['run'])
+        self.assertIn('git -C release-candidate', push['run'])
+        self.assertNotIn('${{', push['run'])
         script = (ROOT / 'scripts' / 'sync-release-branch.sh').read_text()
-        self.assertIn(pattern, script)
-        self.assertIn('git push origin "HEAD:${branch}"', script)
-        self.assertNotIn('HEAD:release-please--branches--main', script)
+        self.assertIn('validate-release-candidate.py', script)
+        self.assertIn('sync-release-version.py', script)
+        self.assertNotIn('git push', script)
 
     def test_sync_release_branch_refuses_unexpected_branches(self) -> None:
         script = str(ROOT / 'scripts' / 'sync-release-branch.sh')
-        head = subprocess.run(
-            ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
-            cwd=ROOT, capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        for name in (
-            'release-please--branches--main',
-            'release-please--branches--main--components--Watt',
-        ):
-            self.assertNotEqual(head, name)
-            accepted = run(['bash', script], env={'RELEASE_PLEASE_BRANCH': name})
-            self.assertEqual(accepted.returncode, 1, accepted.stdout + accepted.stderr)
-            self.assertIn('this checkout', accepted.stderr)
-            self.assertNotIn('unexpected release branch', accepted.stderr)
-        for name in (
-            '',
-            'main',
-            'release-please--branches--main --components--Watt',
-            'release-please--branches--main;touch /tmp/pwned',
-        ):
+        accepted = run(['bash', script], env={'RELEASE_PLEASE_BRANCH': 'release-please--branches--main--components--Watt'})
+        self.assertNotEqual(accepted.returncode, 0)
+        self.assertIn('this checkout', accepted.stderr)
+        for name in ('', 'main', 'release-please--branches--main', 'release-please--branches--main--components--Other'):
             rejected = run(['bash', script], env={'RELEASE_PLEASE_BRANCH': name})
-            self.assertEqual(rejected.returncode, 1, rejected.stdout + rejected.stderr)
+            self.assertNotEqual(rejected.returncode, 0)
             self.assertIn('unexpected release branch', rejected.stderr)
+
+    def test_generated_release_candidate_is_data_only(self) -> None:
+        import shutil
+        from importlib import util
+        spec = util.spec_from_file_location('validate_release_candidate', ROOT / 'scripts/validate-release-candidate.py')
+        validator = util.module_from_spec(spec)
+        spec.loader.exec_module(validator)
+        def git(root, *args):
+            return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.PIPE).decode().strip()
+        with tempfile.TemporaryDirectory() as temporary:
+            trusted, candidate = Path(temporary) / 'trusted', Path(temporary) / 'candidate'
+            trusted.mkdir()
+            git(trusted, 'init', '-q')
+            for name in validator.ALLOWED:
+                dest = trusted / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, dest)
+            (trusted / 'scripts').mkdir()
+            (trusted / 'scripts/sync-release-version.py').write_text('trusted fixture\n')
+            git(trusted, 'add', '.')
+            git(trusted, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'base')
+            sha = git(trusted, 'rev-parse', 'HEAD')
+            subprocess.run(['git', 'clone', '-q', str(trusted), str(candidate)], check=True)
+            old = release_lib.marketing_version(trusted)
+            major, minor, patch = release_lib.parse_version(old)
+            version = f'{major+1}.0.0'
+            config = candidate / 'Config/Version.xcconfig'
+            config.write_text(config.read_text().replace(f'MARKETING_VERSION = {old}', f'MARKETING_VERSION = {version}'))
+            manifest = candidate / '.release-please-manifest.json'
+            document = json.loads(manifest.read_text()); document['.'] = version
+            manifest.write_text(json.dumps(document, indent=2) + '\n')
+            (candidate / 'version.txt').write_text(version + '\n')
+            changelog = candidate / 'CHANGELOG.md'
+            changelog.write_text(changelog.read_text().replace('# Changelog\n\n', f'# Changelog\n\n## [{version}](https://example.invalid)\n\n', 1))
+            def commit(message):
+                git(candidate, 'add', '.')
+                git(candidate, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message)
+            commit('generated release')
+            pristine = git(candidate, 'rev-parse', 'HEAD')
+            validator.validate(trusted, candidate, sha)
+            release_lib.write_identity_build(candidate, release_lib.build_number(version))
+            validator.validate(trusted, candidate, sha, after=True)
+            commit('generated build')
+            synced = git(candidate, 'rev-parse', 'HEAD')
+            validator.validate(trusted, candidate, sha, after=True)
+            for path, suffix in (
+                ('scripts/sync-release-version.py', 'unexpected candidate script change'),
+                ('HelperShared/HelperXPC.swift', 'unexpected non-version code change'),
+                ('Config/Version.xcconfig', 'unexpected non-version setting'),
+                ('CHANGELOG.md', 'unexpected appended historical content'),
+            ):
+                file = candidate / path
+                file.write_text(file.read_text() + '\n' + suffix + '\n')
+                commit('unexpected candidate change')
+                with self.assertRaises(ValueError):
+                    validator.validate(trusted, candidate, sha)
+                git(candidate, 'reset', '--hard', synced)
+            # A generated change can never replace a regular version file with a symlink.
+            target = candidate / 'version.txt'
+            target.unlink(); target.symlink_to(candidate / 'CHANGELOG.md')
+            commit('unexpected symlink')
+            with self.assertRaises(ValueError):
+                validator.validate(trusted, candidate, sha)
+            git(candidate, 'reset', '--hard', pristine)
+            with self.assertRaises(ValueError):
+                validator.validate(trusted, candidate, '0' * 40)
 
     def test_shell_scripts_parse(self) -> None:
         for name in (
