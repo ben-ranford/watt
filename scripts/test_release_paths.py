@@ -36,6 +36,23 @@ class ReleaseArtifactPathTests(unittest.TestCase):
                     with self.assertRaises(ArtifactPathError):
                         checked_artifact_path(invalid, [root])
 
+    def test_shared_temporary_directory_requires_a_private_owned_child(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            shared = Path(temporary).resolve() / 'shared'
+            shared.mkdir(mode=0o777)
+            shared.chmod(0o777)
+            private = shared / 'private'
+            private.mkdir(mode=0o700)
+            public = shared / 'public'
+            public.mkdir(mode=0o755)
+            with patch('release_paths.tempfile.gettempdir', return_value=str(shared)):
+                self.assertEqual(checked_artifact_path(private / 'report.json'), private / 'report.json')
+                for invalid in (shared / 'report.json', public / 'report.json'):
+                    with self.assertRaises(ArtifactPathError):
+                        checked_artifact_path(invalid)
+                with self.assertRaises(ArtifactPathError):
+                    checked_artifact_path(shared / 'report.json', [shared])
+
     def test_release_reader_and_coverage_summary_require_scoped_paths(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary).resolve()

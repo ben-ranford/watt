@@ -23,6 +23,8 @@ from pathlib import Path
 
 from release_paths import ArtifactPathError, checked_artifact_path
 
+ERROR_PREFIX = 'error: '
+
 PRODUCT_TARGETS = (
     'Watt',
     'WattHelper',
@@ -560,7 +562,7 @@ def _report_result(evaluation: Evaluation) -> int:
     if evaluation.failures:
         print('error: coverage is below the floor', file=sys.stderr)
         for row in evaluation.rows:
-            print('error: ' + render_row(row), file=sys.stderr)
+            print(ERROR_PREFIX + render_row(row), file=sys.stderr)
         print('::error::coverage is below the floor. ' + ' '.join(evaluation.failures))
         return 1
     print('PASS: coverage meets the floor')
@@ -589,7 +591,7 @@ def main(argv: list[str] | None = None) -> int:
         floor = load_floor(args.floor)
         evaluation = evaluate(measure(report), floor)
     except CoverageError as error:
-        print('error: ' + str(error), file=sys.stderr)
+        print(ERROR_PREFIX + str(error), file=sys.stderr)
         return 2
     print(format_text(evaluation))
     summary_path = args.summary
@@ -601,7 +603,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             append_summary(summary_path, format_markdown(evaluation))
         except (CoverageError, OSError) as error:
-            print('error: ' + str(error), file=sys.stderr)
+            print(ERROR_PREFIX + str(error), file=sys.stderr)
             return 2
     return _report_result(evaluation)
 

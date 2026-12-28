@@ -116,17 +116,17 @@ private final class P04FailingJournal: PreferenceStorage {
 final class P04UpdaterTests: XCTestCase {
     @MainActor
     private final class Rig {
-        let key: Curve25519.Signing.PrivateKey
+        let fixtureSigner: Curve25519.Signing.PrivateKey
         let source = P04Source()
         let driver: P04Installation
         let memory = InMemoryStorage()
         let receipt = OperationReceipt(createdAt: Date(timeIntervalSince1970: 1_700_000_000))
         var host = OperatingSystemVersion(majorVersion: 14, minorVersion: 2, patchVersion: 1)
-        var trust: UpdateTrust { .init(identity: "test.watt", currentBuild: 1, hostSystemVersion: host, publicKey: key.publicKey) }
+        var trust: UpdateTrust { .init(identity: "test.watt", currentBuild: 1, hostSystemVersion: host, publicKey: fixtureSigner.publicKey) }
         var storage: any PreferenceStorage
         var adapter: UpdateAdapter!
         init(storage: (any PreferenceStorage)? = nil) throws {
-            key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 7, count: 32))
+            fixtureSigner = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 7, count: 32))
             driver = try P04Installation()
             self.storage = storage ?? memory
             try release()
@@ -136,7 +136,7 @@ final class P04UpdaterTests: XCTestCase {
         func release(identity: String = "test.watt", build: UInt64 = 2, artifactIdentity: String = "test.watt", minimumSystemVersion: String = "13.0") throws {
             source.bytes = try JSONEncoder().encode(P04Installation.Artifact(identity: artifactIdentity, build: build))
             let payload = try JSONEncoder().encode(UpdateManifest(identity: identity, build: build, sha256: Data(SHA256.hash(data: source.bytes)), minimumSystemVersion: minimumSystemVersion))
-            source.release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
+            source.release = SignedUpdate(payload: payload, signature: try fixtureSigner.signature(for: payload))
         }
         func stage() async throws {
             guard case .success(.some("2")) = await adapter.check(),
@@ -230,7 +230,7 @@ final class P04UpdaterTests: XCTestCase {
             var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: rig.source.release!.payload) as? [String: Any])
             payload["minimumSystemVersion"] = value
             let bytes = try JSONSerialization.data(withJSONObject: payload)
-            rig.source.release = SignedUpdate(payload: bytes, signature: try rig.key.signature(for: bytes))
+            rig.source.release = SignedUpdate(payload: bytes, signature: try rig.fixtureSigner.signature(for: bytes))
             expect(await rig.adapter.check(), .invalidData)
             XCTAssertTrue(rig.driver.staged.isEmpty)
             XCTAssertEqual(rig.driver.replacementCount, 0)
@@ -426,7 +426,7 @@ final class P04UpdaterTests: XCTestCase {
         let rig = try Rig(); _ = try await rig.install()
         _ = await rig.adapter.relaunch(receipt: rig.receipt)
         guard case .success(nil) = await rig.adapter.check() else { return XCTFail("a completed build is not offered again") }
-        let newTrust = UpdateTrust(identity: "test.watt", currentBuild: 2, hostSystemVersion: rig.host, publicKey: rig.key.publicKey)
+        let newTrust = UpdateTrust(identity: "test.watt", currentBuild: 2, hostSystemVersion: rig.host, publicKey: rig.fixtureSigner.publicKey)
         let newProcess = UpdateAdapter(source: rig.source, driver: rig.driver, storage: rig.storage, trust: newTrust)
         expect(await newProcess.recover(receipt: rig.receipt), state: .completed(rig.receipt))
     }

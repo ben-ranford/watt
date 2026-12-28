@@ -14,7 +14,7 @@ fi
 version=${RELEASE_VERSION:?}
 tag=${RELEASE_TAG:?}
 output=${OUTPUT_DIR:?}
-workdir=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/watt-release-$$
+workdir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/watt-release.XXXXXXXX")
 SECRET_DIR=$workdir/secrets
 mkdir -p "$workdir" "$SECRET_DIR" "$output"
 chmod 700 "$SECRET_DIR"

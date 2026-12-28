@@ -2067,6 +2067,14 @@ def pull_request_body(
 
 
 class PullRequestTitleTests(unittest.TestCase):
+    def test_heading_parser_preserves_spacing_and_ignores_invalid_markers(self) -> None:
+        import check_pr_title
+
+        lines = ['## Summary ###', '##' + ' ' * 20000, '### #', '####### invalid',
+                 '##invalid', '## ', '```', '## inside fence', '```', '## Test plan']
+        self.assertEqual(check_pr_title.headings('\n'.join(lines)),
+                         [(0, 2, 'Summary'), (1, 2, ''), (2, 3, '#'), (9, 2, 'Test plan')])
+
     def test_accepts_release_please_and_version_bumps(self) -> None:
         import check_pr_title
         for title in (

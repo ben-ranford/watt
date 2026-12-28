@@ -64,7 +64,6 @@ HEADING_ORDER = (
     'Docs and changelog',
 )
 
-ATX = re.compile(r'^(#{1,6})[ \t]+(.+)$')
 CHECKBOX = re.compile(r'^[ \t]*-[ \t]+\[([ xX])\](.*)$')
 HTML_COMMENT = re.compile(r'<!--.*?-->', re.DOTALL)
 
@@ -240,14 +239,17 @@ def headings(body: str) -> list[tuple[int, int, str]]:
     for index, line in enumerate(lines):
         if not visible[index]:
             continue
-        match = ATX.fullmatch(line)
-        if match is None:
+        level = len(line) - len(line.lstrip('#'))
+        if not 1 <= level <= 6:
             continue
-        content = match.group(2).rstrip(' \t')
+        tail = line[level:]
+        if len(tail) < 2 or tail[0] not in ' \t':
+            continue
+        content = tail.strip(' \t')
         text = content.rstrip('#').rstrip(' \t')
         if not text and content.startswith('#'):
             text = '#'  # The heading must retain at least one content character.
-        found.append((index, len(match.group(1)), text.strip()))
+        found.append((index, level, text.strip()))
     return found
 
 

@@ -456,14 +456,15 @@ class CommandTests(unittest.TestCase):
             'WattTests.xcresult',
         ])
         self.assertEqual(both.returncode, 2)
-        absent = run([
-            sys.executable,
-            'scripts/check_coverage_floor.py',
-            '--xcresult',
-            '/tmp/watt-missing-coverage.xcresult',
-            '--floor',
-            str(ROOT / '.github/coverage-floor.json'),
-        ])
+        with tempfile.TemporaryDirectory() as temporary:
+            absent = run([
+                sys.executable,
+                'scripts/check_coverage_floor.py',
+                '--xcresult',
+                str(Path(temporary) / 'watt-missing-coverage.xcresult'),
+                '--floor',
+                str(ROOT / '.github/coverage-floor.json'),
+            ])
         self.assertEqual(absent.returncode, 2, absent.stdout)
         self.assertIn('result bundle not found', absent.stderr)
         self.assertNotIn('below the floor', absent.stderr)
