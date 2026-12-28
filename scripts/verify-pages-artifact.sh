@@ -43,6 +43,7 @@ if [[ -e "$dest/updates/index.html" ]]; then
 fi
 
 python3 - "$dest" "$require_updates" "$max_bytes" <<'PY'
+import hashlib
 import json
 import re
 import struct
@@ -72,6 +73,12 @@ def reject_remote_html(text, name):
         if kind is None or kind.group(1).lower() != 'application/ld+json':
             raise SystemExit(f'{name} contains a script element.')
 
+css = (dest / 'site.css').read_bytes()
+css_name = 'site-' + hashlib.sha256(css).hexdigest() + '.css'
+versioned_css = dest / css_name
+if not versioned_css.is_file() or versioned_css.read_bytes() != css:
+    raise SystemExit('Pages artifact is missing the exact content-addressed stylesheet.')
+
 pages = (
     'index.html',
     'why-is-my-mac-charging-slowly.html',
@@ -82,6 +89,8 @@ for name in pages:
     reject_remote_html(html, name)
     if 'include:site-header' in html or html.count('class="site-header"') != 1:
         raise SystemExit(f'{name} has an unexpanded or duplicate site header.')
+    if html.count(f'href="{css_name}"') != 1 or 'href="site.css"' in html:
+        raise SystemExit(f'{name} does not reference the exact content-addressed stylesheet.')
 
 robots = (dest / 'robots.txt').read_text(encoding='utf-8')
 if 'User-agent: *' not in robots or '\nAllow: /\n' not in f'\n{robots}\n':

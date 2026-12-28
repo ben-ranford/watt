@@ -83,16 +83,27 @@ done
 # artifact stays plain HTML and does not carry source partials or scripts.
 python3 - "$source_root/docs" "$dest" <<'RENDER'
 from pathlib import Path
+import hashlib
 import sys
 
 source, dest = map(Path, sys.argv[1:])
 header = (source / 'site-header.html').read_text(encoding='utf-8').rstrip('\n')
 marker = '  <!-- include:site-header -->'
+# A Pages deployment may be served alongside a ten-minute cached stylesheet.
+# Keep the old public path for compatibility and point new HTML at the exact
+# stylesheet bytes shipped with this artifact.
+css = (dest / 'site.css').read_bytes()
+css_name = 'site-' + hashlib.sha256(css).hexdigest() + '.css'
+(dest / css_name).write_bytes(css)
+css_link = 'href="site.css"'
 for page in ('index.html', 'why-is-my-mac-charging-slowly.html', 'compare.html'):
     html = (source / page).read_text(encoding='utf-8')
     if html.count(marker) != 1:
         raise SystemExit(f'{page} requires exactly one shared site header include.')
-    (dest / page).write_text(html.replace(marker, header), encoding='utf-8')
+    if html.count(css_link) != 1:
+        raise SystemExit(f'{page} requires exactly one site.css link.')
+    rendered = html.replace(marker, header).replace(css_link, f'href="{css_name}"')
+    (dest / page).write_text(rendered, encoding='utf-8')
 RENDER
 
 if [[ -e "$dest/updates/index.html" ]]; then
