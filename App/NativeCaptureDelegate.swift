@@ -35,7 +35,13 @@ final class NativeCaptureDelegate: NSObject, NSApplicationDelegate {
             contentRect: NSRect(origin: .zero, size: hostingView.fittingSize),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
-        window.title = c02 ? "Watt C02 StatusPanel Capture" : c01 ? "Watt C01 StatusPanel Capture" : windowTitle
+        window.title = if c02 {
+            "Watt C02 StatusPanel Capture"
+        } else if c01 {
+            "Watt C01 StatusPanel Capture"
+        } else {
+            windowTitle
+        }
         window.appearance = NSAppearance(named: c01 ? .darkAqua : .aqua)
         window.isReleasedWhenClosed = false
         window.contentView = hostingView
@@ -59,7 +65,7 @@ final class NativeCaptureDelegate: NSObject, NSApplicationDelegate {
         return window
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationDidFinishLaunching(_ _: Notification) {
         if J124FixtureLaunch.requested { J124FixtureLaunch.launch(); return }
         if J108FixtureLaunch.requested {
             captureWindow = J108FixtureLaunch.makeWindow()
@@ -190,11 +196,57 @@ final class NativeCaptureDelegate: NSObject, NSApplicationDelegate {
             // MenuBarExtra is suppressed only for this opt-in harness. This is a
             // real app-owned NSStatusItem with the production SwiftUI label.
             let preferences = PreferencesStore(storage: InMemoryStorage())
-            preferences.displayMode = C048FixtureLaunch.requested ? .iconOnly : C047FixtureLaunch.requested ? .components : C046FixtureLaunch.requested ? .draw : (C044FixtureLaunch.requested || C045FixtureLaunch.requested) ? .charger : .delta
+            preferences.displayMode = if C048FixtureLaunch.requested {
+                .iconOnly
+            } else if C047FixtureLaunch.requested {
+                .components
+            } else if C046FixtureLaunch.requested {
+                .draw
+            } else if (C044FixtureLaunch.requested || C045FixtureLaunch.requested) {
+                .charger
+            } else {
+                .delta
+            }
             preferences.showSymbol = !C047FixtureLaunch.requested
             preferences.onboarding.completed = true
-            let store = C049FixtureLaunch.requested ? C049FixtureLaunch.makeStore() : C048FixtureLaunch.requested ? C048FixtureLaunch.makeStore() : C047FixtureLaunch.requested ? C047FixtureLaunch.makeStore() : C046FixtureLaunch.requested ? C046FixtureLaunch.makeStore() : C045FixtureLaunch.requested ? C045FixtureLaunch.makeStore() : C044FixtureLaunch.requested ? C044FixtureLaunch.makeStore() : C043FixtureLaunch.requested ? C043FixtureLaunch.makeStore() : (C042FixtureLaunch.requested || C0412FixtureLaunch.requested) ? C042FixtureLaunch.makeStore() : PowerReadingStore.preview
-            let width = C049FixtureLaunch.requested ? C049FixtureLaunch.itemRect.width : C048FixtureLaunch.requested ? C048FixtureLaunch.itemRect.width : C047FixtureLaunch.requested ? C047FixtureLaunch.itemRect.width : C046FixtureLaunch.requested ? C046FixtureLaunch.itemRect.width : C045FixtureLaunch.requested ? C045FixtureLaunch.itemRect.width : C044FixtureLaunch.requested ? C044FixtureLaunch.itemRect.width : C043FixtureLaunch.requested ? C043FixtureLaunch.itemRect.width : (C042FixtureLaunch.requested || C0412FixtureLaunch.requested) ? C042FixtureLaunch.itemRect.width : C041FixtureLaunch.itemRect.width
+            let store = if C049FixtureLaunch.requested {
+                C049FixtureLaunch.makeStore()
+            } else if C048FixtureLaunch.requested {
+                C048FixtureLaunch.makeStore()
+            } else if C047FixtureLaunch.requested {
+                C047FixtureLaunch.makeStore()
+            } else if C046FixtureLaunch.requested {
+                C046FixtureLaunch.makeStore()
+            } else if C045FixtureLaunch.requested {
+                C045FixtureLaunch.makeStore()
+            } else if C044FixtureLaunch.requested {
+                C044FixtureLaunch.makeStore()
+            } else if C043FixtureLaunch.requested {
+                C043FixtureLaunch.makeStore()
+            } else if (C042FixtureLaunch.requested || C0412FixtureLaunch.requested) {
+                C042FixtureLaunch.makeStore()
+            } else {
+                PowerReadingStore.preview
+            }
+            let width = if C049FixtureLaunch.requested {
+                C049FixtureLaunch.itemRect.width
+            } else if C048FixtureLaunch.requested {
+                C048FixtureLaunch.itemRect.width
+            } else if C047FixtureLaunch.requested {
+                C047FixtureLaunch.itemRect.width
+            } else if C046FixtureLaunch.requested {
+                C046FixtureLaunch.itemRect.width
+            } else if C045FixtureLaunch.requested {
+                C045FixtureLaunch.itemRect.width
+            } else if C044FixtureLaunch.requested {
+                C044FixtureLaunch.itemRect.width
+            } else if C043FixtureLaunch.requested {
+                C043FixtureLaunch.itemRect.width
+            } else if (C042FixtureLaunch.requested || C0412FixtureLaunch.requested) {
+                C042FixtureLaunch.itemRect.width
+            } else {
+                C041FixtureLaunch.itemRect.width
+            }
             let item = NSStatusBar.system.statusItem(withLength: width)
             chargingStatusItem = item
             guard let button = item.button else { return }

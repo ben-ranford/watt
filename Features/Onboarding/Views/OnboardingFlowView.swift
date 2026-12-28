@@ -97,12 +97,12 @@ struct OnboardingFlowView: View {
 /// Observe only this window's native close. SwiftUI retains ownership of its window delegate.
 struct OnboardingCloseObserver: NSViewRepresentable {
     let onClose: () -> Void
-    func makeNSView(context: Context) -> OnboardingCloseView {
+    func makeNSView(context _: Context) -> OnboardingCloseView {
         let view = OnboardingCloseView()
         view.onClose = onClose
         return view
     }
-    func updateNSView(_ view: OnboardingCloseView, context: Context) { view.onClose = onClose }
+    func updateNSView(_ view: OnboardingCloseView, context _: Context) { view.onClose = onClose }
 }
 
 /// Grows or shrinks only the production setup window so each step, including
@@ -110,8 +110,8 @@ struct OnboardingCloseObserver: NSViewRepresentable {
 struct OnboardingWindowSizer: NSViewRepresentable {
     var minimumContentSize: CGSize = .zero
 
-    func makeNSView(context: Context) -> Marker { Marker() }
-    func updateNSView(_ view: Marker, context: Context) {
+    func makeNSView(context _: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context _: Context) {
         view.minimumContentSize = minimumContentSize
         view.schedule()
     }
@@ -151,7 +151,7 @@ final class OnboardingCloseView: NSView {
                 name: NSWindow.willCloseNotification, object: window)
         }
     }
-    @objc private func windowWillClose(_ notification: Notification) { onClose?() }
+    @objc private func windowWillClose(_ _: Notification) { onClose?() }
 }
 
 /// Completed setup and the checkpoints after the setup pages leave this window.
@@ -231,13 +231,13 @@ struct OnboardingRouteAway: View {
 private struct OnboardingRouteRepresentable: NSViewRepresentable {
     let action: @MainActor (NSWindow) -> Void
 
-    func makeNSView(context: Context) -> OnboardingRouteView {
+    func makeNSView(context _: Context) -> OnboardingRouteView {
         let view = OnboardingRouteView()
         view.action = action
         return view
     }
 
-    func updateNSView(_ view: OnboardingRouteView, context: Context) {
+    func updateNSView(_ view: OnboardingRouteView, context _: Context) {
         view.action = action
     }
 }
@@ -276,8 +276,8 @@ private final class OnboardingRouteView: NSView {
 
 /// AppKit must not write this window into the restorable state.
 private struct OnboardingRestorationBlock: NSViewRepresentable {
-    func makeNSView(context: Context) -> OnboardingRestorationView { OnboardingRestorationView() }
-    func updateNSView(_ view: OnboardingRestorationView, context: Context) { view.apply() }
+    func makeNSView(context _: Context) -> OnboardingRestorationView { OnboardingRestorationView() }
+    func updateNSView(_ view: OnboardingRestorationView, context _: Context) { view.apply() }
 
     final class OnboardingRestorationView: NSView {
         override var intrinsicContentSize: NSSize { .zero }
@@ -393,11 +393,13 @@ struct ChooseMenuReadingView: View {
     }
 
     static func options(reading: PowerReading, helperAvailable: Bool = true, installOffered: Bool = false) -> [ReadingPicker.Option] {
-        let componentDescription = helperAvailable
-            ? "Optional CPU and GPU readings."
-            : installOffered
-            ? "The helper isn’t installed. Go back to install it."
-            : "CPU and GPU readings aren’t available in this copy."
+        let componentDescription = if helperAvailable {
+            "Optional CPU and GPU readings."
+        } else if installOffered {
+            "The helper isn’t installed. Go back to install it."
+        } else {
+            "CPU and GPU readings aren’t available in this copy."
+        }
         if Variant(reading: reading) == .noBattery {
             return [
                 .init(mode: .draw, description: "What your Mac uses right now. " +
@@ -545,7 +547,14 @@ struct OfferComponentReadingsView: View {
                 Text(helperReady || installOffered ? Self.title : Self.unavailableTitle)
                     .font(WattTypography.title)
                     .accessibilityAddTraits(.isHeader)
-                Text(helperReady ? Self.message : installOffered ? Self.installMessage : Self.unavailableMessage(for: router.settingsHelperSetup.unavailableReason))
+                let message = if helperReady {
+                    Self.message
+                } else if installOffered {
+                    Self.installMessage
+                } else {
+                    Self.unavailableMessage(for: router.settingsHelperSetup.unavailableReason)
+                }
+                Text(message)
                     .font(WattTypography.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -1030,7 +1039,7 @@ final class CoachMarkShowAttempt {
         cancel()
         if preferences.theme == .platinum {
             stepPlatinum(remaining: limit, preferences: preferences, router: router,
-                         button: button, assign: assign, retain: platinum ?? { _ in })
+                         button: button, assign: assign, retain: platinum ?? { _ in /* No Platinum control needs retaining in this presentation. */ })
             return
         }
         step(remaining: limit, preferences: preferences, router: router,

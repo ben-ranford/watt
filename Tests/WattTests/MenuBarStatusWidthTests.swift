@@ -382,17 +382,21 @@ final class MenuBarStatusWidthTests: XCTestCase {
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.displayMode = mode
         preferences.precision = .decimal
+        let readingMode: PowerMode = if mode == .delta && battery == .discharging {
+            .onBattery
+        } else if mode == .charger {
+            .chargerInput
+        } else {
+            .systemDraw
+        }
         let reading = PowerReading(
-            mode: mode == .delta && battery == .discharging ? .onBattery : mode == .charger ? .chargerInput : .systemDraw,
+            mode: readingMode,
             watts: mode == .charger ? nil : watts,
-            timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-            batteryState: battery,
-            capabilities: .init(battery: mode == .delta ? .available : .unknown,
+            battery: .init(batteryState: battery),
+            telemetry: .init(chargerWatts: charger, systemWatts: system ?? (mode == .draw || mode == .iconOnly ? watts : nil)),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: mode == .delta ? .available : .unknown,
                                 charger: mode == .charger ? .available : .unknown,
-                                systemDraw: mode == .draw || mode == .iconOnly ? .available : .unknown),
-            source: .fixture,
-            chargerWatts: charger,
-            systemWatts: system ?? (mode == .draw || mode == .iconOnly ? watts : nil)
+                                systemDraw: mode == .draw || mode == .iconOnly ? .available : .unknown), source: .fixture)
         )
         return MenuBarStatusLabel(reading: reading, preferences: preferences)
     }
@@ -410,36 +414,48 @@ final class MenuBarStatusWidthTests: XCTestCase {
         }
         let present = Set(pairs.map(\.0))
         let reading = PowerReading(
-            mode: .perComponent, watts: nil,
-            components: components.filter { present.contains($0.id) },
-            timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-            capabilities: .init(components: .available),
-            source: .fixture
+            mode: .perComponent,
+            watts: nil,
+            telemetry: .init(components: components.filter { present.contains($0.id) }),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(components: .available), source: .fixture)
         )
         return MenuBarStatusLabel(reading: reading, preferences: preferences)
     }
 
     private func draw(_ watts: Double) -> PowerReading {
-        PowerReading(mode: .systemDraw, watts: watts, timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                     capabilities: .init(systemDraw: .available), source: .fixture, systemWatts: watts)
+        PowerReading(
+            mode: .systemDraw,
+            watts: watts,
+            telemetry: .init(systemWatts: watts),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(systemDraw: .available), source: .fixture)
+        )
     }
 
     private func delta(_ watts: Double, battery: BatteryState) -> PowerReading {
-        PowerReading(mode: battery == .discharging ? .onBattery : .charging, watts: watts,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: battery,
-                     capabilities: .init(battery: .available), source: .fixture)
+        PowerReading(
+            mode: battery == .discharging ? .onBattery : .charging,
+            watts: watts,
+            battery: .init(batteryState: battery),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available), source: .fixture)
+        )
     }
 
     private func charger(_ watts: Double) -> PowerReading {
-        PowerReading(mode: .chargerInput, watts: nil, timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                     capabilities: .init(charger: .available), source: .fixture, chargerWatts: watts)
+        PowerReading(
+            mode: .chargerInput,
+            watts: nil,
+            telemetry: .init(chargerWatts: watts),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(charger: .available), source: .fixture)
+        )
     }
 
     private func components(_ pairs: [(String, Double)]) -> PowerReading {
-        PowerReading(mode: .perComponent, watts: nil,
-                     components: pairs.map { PowerComponent(name: $0.0, watts: $0.1) },
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                     capabilities: .init(components: .available), source: .fixture)
+        PowerReading(
+            mode: .perComponent,
+            watts: nil,
+            telemetry: .init(components: pairs.map { PowerComponent(name: $0.0, watts: $0.1) }),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(components: .available), source: .fixture)
+        )
     }
 
     private func fittingWidth(_ reading: PowerReading, preferences: PreferencesStore) -> CGFloat {

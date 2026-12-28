@@ -222,7 +222,7 @@ enum J24FixtureLaunch {
         let helper = FakeHelperService()
         helper.status = .pending
         router.settingsHelperSetup.service = helper
-        router.openApprovalSettings = {} // Fixture launch must not change OS state.
+        router.openApprovalSettings = OptionalCallback.ignore
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: WattSpacing.settingsExcerptWidth,
                                                   height: WattSpacing.settingsExcerptHeight),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -260,7 +260,7 @@ final class J25FixtureSession {
         helper = HelperLifecycleAdapter(driver: driver, transport: transport,
                                         expectedPeer: J25FixtureTransport.identity)
         router.settingsHelperSetup.service = helper
-        router.openApprovalSettings = {} // No fixture action opens or changes System Settings.
+        router.openApprovalSettings = OptionalCallback.ignore
         router.removeFromSettings = { [weak self] target in
             guard let self, target == .helper else { return .failed(.unknownStatus) }
             return await self.helper.remove(receipt: OperationReceipt(createdAt: self.store.currentReading.timestamp))
@@ -301,10 +301,10 @@ final class J25FixtureDriver: HelperLifecycleDriver {
     var removalFailure: ServiceFailure?
     func status() async throws -> HelperRegistrationStatus { statusValue }
     func verifyCandidate() throws -> HelperPeer { J25FixtureTransport.identity }
-    func register(receipt: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
-    func update(receipt: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { false }
-    func unregister(receipt: OperationReceipt) async throws {
+    func register(receipt _: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
+    func update(receipt _: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { false }
+    func unregister(receipt _: OperationReceipt) async throws {
         if let removalFailure { throw removalFailure }
         statusValue = .absent
     }
@@ -317,7 +317,7 @@ final class J25FixtureTransport: HelperIPCTransport {
     var onSend: (() -> Void)?
     func connect() async throws -> HelperPeer { peer }
     func send(_ request: HelperMessage) async throws -> HelperMessage { onSend?(); return request }
-    func invalidate() {}
+    func invalidate() { /* The fixture has no live resource to invalidate. */ }
 }
 
 private struct J25StatusLabel: View {

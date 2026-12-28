@@ -72,11 +72,13 @@ struct PlatinumOnboardingFlow: View {
         let installOffered = router.settingsHelperSetup.canInstallHelper
         let installing = router.settingsHelperSetup.isInstalling
         let title = helperReady || installOffered ? OfferComponentReadingsView.title : OfferComponentReadingsView.unavailableTitle
-        let message = helperReady
-            ? OfferComponentReadingsView.message
-            : installOffered
-            ? OfferComponentReadingsView.installMessage
-            : OfferComponentReadingsView.unavailableMessage(for: router.settingsHelperSetup.unavailableReason)
+        let message = if helperReady {
+            OfferComponentReadingsView.message
+        } else if installOffered {
+            OfferComponentReadingsView.installMessage
+        } else {
+            OfferComponentReadingsView.unavailableMessage(for: router.settingsHelperSetup.unavailableReason)
+        }
         return step(title: title, message: message) {
             if installing {
                 VStack(alignment: .leading, spacing: 6) {

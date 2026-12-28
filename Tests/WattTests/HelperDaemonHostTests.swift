@@ -294,7 +294,7 @@ final class HelperDaemonHostTests: XCTestCase {
         try expectRefusal([
             "WATT_HELPER_TEST_RECORD": fixture.recordURL.path,
             "WATT_HELPER_TEST_REQUEST": requestURL.path,
-            "WATT_HELPER_TEST_REPLY": "/Library/Watt/not-a-reply",
+            "WATT_HELPER_TEST_REPLY": FixtureLocations.path("Library", "Watt", "not-a-reply"),
         ])
         try expectRefusal([
             "WATT_HELPER_TEST_RECORD": fixture.recordURL.path,

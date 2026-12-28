@@ -9,11 +9,18 @@ private actor CarbonTestProvider: CarbonGridProvider {
     func fetch(region: CarbonRegion, now: Date, cached: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
         try await fetch(region: region, source: region.defaultSource, now: now, cached: cached)
     }
-    func fetch(region: CarbonRegion, source: CarbonDataSource, now: Date, cached: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
+    func fetch(region: CarbonRegion, source: CarbonDataSource, now: Date, cached _: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
         calls.append(region)
         sources.append(source)
         if let error { throw error }
-        return .init(region: region, actuals: [], forecasts: [], forecastFetchedAt: nil, fetchedAt: now, source: source)
+        return .init(
+            region: region,
+            actuals: [],
+            forecasts: [],
+            forecastFetchedAt: nil,
+            fetchedAt: now,
+            metadata: .init(source: source)
+        )
     }
     var count: Int { calls.count }
 }
@@ -21,7 +28,7 @@ private actor CarbonTestProvider: CarbonGridProvider {
 private actor CarbonPausedProvider: CarbonGridProvider {
     private var continuation: CheckedContinuation<CarbonGridSnapshot, Never>?
     var waiting: Bool { continuation != nil }
-    func fetch(region: CarbonRegion, now: Date, cached: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
+    func fetch(region _: CarbonRegion, now _: Date, cached _: CarbonGridSnapshot?) async throws -> CarbonGridSnapshot {
         await withCheckedContinuation { continuation = $0 }
     }
     func complete(_ snapshot: CarbonGridSnapshot) {
@@ -35,7 +42,7 @@ private final class CarbonTestLocation: CarbonLocationDetecting {
     var calls = 0
     var region: CarbonRegion?
     func detect() async -> CarbonRegion? { calls += 1; return region }
-    func cancel() {}
+    func cancel() { () }
 }
 
 @MainActor
@@ -164,8 +171,14 @@ final class CarbonSessionTests: XCTestCase {
             return .init(start: start, end: start.addingTimeInterval(300),
                          gramsPerKWh: index == 288 ? 50 : 200 + Double(index % 50))
         }
-        history.applyGrid(.init(region: .nsw, actuals: factors, forecasts: [],
-                                forecastFetchedAt: nil, fetchedAt: end, source: .openElectricity),
+        history.applyGrid(.init(
+            region: .nsw,
+            actuals: factors,
+            forecasts: [],
+            forecastFetchedAt: nil,
+            fetchedAt: end,
+            metadata: .init(source: .openElectricity)
+        ),
                           at: end, matchHistory: false)
         let session = CarbonSession(preferences: PreferencesStore(), provider: CarbonTestProvider(),
                                     history: history, location: CarbonTestLocation(), clock: clock, schedules: false)
@@ -210,9 +223,13 @@ final class CarbonSessionTests: XCTestCase {
         let session = CarbonSession(preferences: preferences, provider: CarbonTestProvider(),
                                     history: history, location: CarbonTestLocation(), clock: clock, schedules: false)
         func record(_ date: Date) {
-            let reading = PowerReading(mode: .chargerInput, watts: nil, timestamp: date,
-                                       batteryState: .charging, capabilities: .init(charger: .available),
-                                       source: .fixture, chargerWatts: 60)
+            let reading = PowerReading(
+                mode: .chargerInput,
+                watts: nil,
+                battery: .init(batteryState: .charging),
+                telemetry: .init(chargerWatts: 60),
+                observation: .init(timestamp: date, capabilities: .init(charger: .available), source: .fixture)
+            )
             session.record(reading: reading, at: clock.now)
         }
         let earlier = clock.now
@@ -350,10 +367,13 @@ final class CarbonSessionTests: XCTestCase {
 @MainActor
 final class CarbonHistoryTests: XCTestCase {
     private func reading(_ date: Date, watts: Double? = 60) -> PowerReading {
-        PowerReading(mode: .chargerInput, watts: nil, timestamp: date,
-                     batteryState: watts == nil ? .discharging : .charging,
-                     capabilities: .init(battery: .unknown, charger: watts == nil ? .disconnected : .available),
-                     source: .fixture, chargerWatts: watts)
+        PowerReading(
+            mode: .chargerInput,
+            watts: nil,
+            battery: .init(batteryState: watts == nil ? .discharging : .charging),
+            telemetry: .init(chargerWatts: watts),
+            observation: .init(timestamp: date, capabilities: .init(battery: .unknown, charger: watts == nil ? .disconnected : .available), source: .fixture)
+        )
     }
 
     func testMeasuredEnergyAndActualFactorsAcrossBoundary() {

@@ -41,7 +41,7 @@ if [[ "$manifest_before" != "$manifest_after" || "$tar_before" != "$tar_after" ]
 fi
 
 PAGES_DIR="$dest" PAGES_REQUIRE_UPDATES=true bash "$root/scripts/verify-pages-artifact.sh"
-test -s "$dest/index.html"
-test -s "$dest/updates/manifest.json"
-test -s "$dest/updates/Watt.tar"
+[[ -s "$dest/index.html" ]]
+[[ -s "$dest/updates/manifest.json" ]]
+[[ -s "$dest/updates/Watt.tar" ]]
 echo "PASS: landing page and updates/ are both in the Pages artifact."

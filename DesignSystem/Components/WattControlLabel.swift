@@ -7,9 +7,9 @@ import SwiftUI
 struct WattControlLabel: NSViewRepresentable {
     var label: String
 
-    func makeNSView(context: Context) -> Marker { Marker() }
+    func makeNSView(context _: Context) -> Marker { Marker() }
 
-    func updateNSView(_ view: Marker, context: Context) {
+    func updateNSView(_ view: Marker, context _: Context) {
         view.label = label
         view.schedule()
     }

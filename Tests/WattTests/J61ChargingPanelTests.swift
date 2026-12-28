@@ -32,12 +32,14 @@ final class J61DarkChargingTests: XCTestCase {
 
     func testUnavailableCapabilitiesAndReadingsNeverFabricatePower() {
         for capability in [Capability.unknown, .unsupported, .permissionRequired, .disconnected] {
-            let reading = PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64,
-                detail: "full in about 38 min", components: PowerReading.sampleCharging.components,
-                batteryState: .charging,
-                capabilities: .init(battery: capability, charger: capability,
-                                    systemDraw: capability, components: capability),
-                source: .fixture, chargerWatts: 65, systemWatts: 22.9)
+            let reading = PowerReading(
+                mode: .charging,
+                watts: 42.1,
+                battery: .init(batteryPercentage: 64, batteryState: .charging),
+                telemetry: .init(components: PowerReading.sampleCharging.components, chargerWatts: 65, systemWatts: 22.9),
+                observation: .init(detail: "full in about 38 min", capabilities: .init(battery: capability, charger: capability,
+                                    systemDraw: capability, components: capability), source: .fixture)
+            )
             let model = StatusPanelModel(reading: reading,
                 chargerDescription: "96 W USB-C charger", includesComponents: false)
             XCTAssertEqual([model.battery, model.charger, model.system], ["—", "—", "—"])
@@ -46,9 +48,13 @@ final class J61DarkChargingTests: XCTestCase {
             XCTAssertFalse(model.showsComponents)
         }
         for (source, freshness) in [(ReadingSource.unavailable, ReadingFreshness.fresh), (.fixture, .unavailable)] {
-            let reading = PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64,
-                batteryState: .charging, capabilities: PowerReading.sampleCharging.capabilities,
-                freshness: freshness, source: source, chargerWatts: 65, systemWatts: 22.9)
+            let reading = PowerReading(
+                mode: .charging,
+                watts: 42.1,
+                battery: .init(batteryPercentage: 64, batteryState: .charging),
+                telemetry: .init(chargerWatts: 65, systemWatts: 22.9),
+                observation: .init(capabilities: PowerReading.sampleCharging.capabilities, freshness: freshness, source: source)
+            )
             let model = StatusPanelModel(reading: reading,
                 chargerDescription: "96 W USB-C charger", includesComponents: false)
             XCTAssertEqual(model.title, "No reading")

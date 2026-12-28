@@ -8,15 +8,15 @@ struct PowerEntry: TimelineEntry {
 }
 
 struct PowerProvider: TimelineProvider {
-    func placeholder(in context: Context) -> PowerEntry {
+    func placeholder(in _: Context) -> PowerEntry {
         PowerEntry(date: Date(), snapshot: nil)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (PowerEntry) -> Void) {
+    func getSnapshot(in _: Context, completion: @escaping (PowerEntry) -> Void) {
         completion(entry(now: Date()))
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<PowerEntry>) -> Void) {
+    func getTimeline(in _: Context, completion: @escaping (Timeline<PowerEntry>) -> Void) {
         let now = Date()
         let current = entry(now: now)
         let refresh = now.addingTimeInterval(WidgetPowerSnapshot.reloadInterval)

@@ -88,24 +88,36 @@ final class LogicCoverageTests: XCTestCase {
 
     func testReadingValidationRejectsAnUnnormalizedNameAndABadEstimate() throws {
         var reading = PowerReading(
-            mode: .charging, watts: 10, timestamp: epoch, batteryState: .charging,
-            capabilities: .init(battery: .available, charger: .available),
-            source: .fixture, adapterRatedWatts: 0, adapterName: "USB-C charger")
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging),
+            observation: .init(timestamp: epoch, capabilities: .init(battery: .available, charger: .available), source: .fixture),
+            charger: .init(adapterRatedWatts: 0, adapterName: "USB-C charger")
+        )
         XCTAssertThrowsError(try reading.validate())
         reading = PowerReading(
-            mode: .charging, watts: 10, timestamp: epoch, batteryState: .charging,
-            capabilities: .init(battery: .available, charger: .available),
-            source: .fixture, adapterRatedWatts: 501, adapterName: "USB-C charger")
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging),
+            observation: .init(timestamp: epoch, capabilities: .init(battery: .available, charger: .available), source: .fixture),
+            charger: .init(adapterRatedWatts: 501, adapterName: "USB-C charger")
+        )
         XCTAssertThrowsError(try reading.validate())
         reading = PowerReading(
-            mode: .charging, watts: 10, timestamp: epoch, batteryState: .charging,
-            capabilities: .init(battery: .available, charger: .available),
-            source: .fixture, adapterRatedWatts: 30, adapterName: "pd charger")
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging),
+            observation: .init(timestamp: epoch, capabilities: .init(battery: .available, charger: .available), source: .fixture),
+            charger: .init(adapterRatedWatts: 30, adapterName: "pd charger")
+        )
         XCTAssertThrowsError(try reading.validate(), "The stored name must already be normalized")
         XCTAssertNoThrow(try PowerReading(
-            mode: .charging, watts: 10, timestamp: epoch, batteryState: .charging,
-            capabilities: .init(battery: .available, charger: .available),
-            source: .fixture, adapterRatedWatts: 30, adapterName: "USB-C charger").validate())
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging),
+            observation: .init(timestamp: epoch, capabilities: .init(battery: .available, charger: .available), source: .fixture),
+            charger: .init(adapterRatedWatts: 30, adapterName: "USB-C charger")
+        ).validate())
 
         let badDuration = ComponentEstimatePair(
             acquisitionID: UUID(), startedAt: epoch, duration: 0, cpuWatts: 1, gpuWatts: 1, provenance: "probe")
@@ -114,8 +126,11 @@ final class LogicCoverageTests: XCTestCase {
             acquisitionID: UUID(), startedAt: epoch, duration: 1, cpuWatts: 1, gpuWatts: 1, provenance: "")
         XCTAssertThrowsError(try emptyProvenance.validate())
         XCTAssertFalse(PowerReading(
-            mode: .onBattery, watts: -1, timestamp: epoch, batteryState: .discharging,
-            capabilities: .init(battery: .available), source: .fixture)
+            mode: .onBattery,
+            watts: -1,
+            battery: .init(batteryState: .discharging),
+            observation: .init(timestamp: epoch, capabilities: .init(battery: .available), source: .fixture)
+        )
             .hasInsufficientCharger(minimumDuration: 0))
     }
 
@@ -125,9 +140,11 @@ final class LogicCoverageTests: XCTestCase {
                           display: WattDisplayMode = .draw) -> String {
             preferences.displayMode = display
             let reading = PowerReading(
-                mode: mode, watts: watts, batteryPercentage: 40, timestamp: epoch,
-                batteryState: state, capabilities: .init(battery: .available, charger: .available),
-                freshness: .fresh, source: .fixture)
+                mode: mode,
+                watts: watts,
+                battery: .init(batteryPercentage: 40, batteryState: state),
+                observation: .init(timestamp: epoch, capabilities: .init(battery: .available, charger: .available), freshness: .fresh, source: .fixture)
+            )
             return MenuBarStatusLabel(reading: reading, preferences: preferences)
                 .accessibilityAnnouncement(lowPowerMode: false)
         }
@@ -144,9 +161,11 @@ final class LogicCoverageTests: XCTestCase {
         preferences.menuBarIcon = .battery
         let key = MenuBarStatusLabel(
             reading: PowerReading(
-                mode: .onBattery, watts: -8, batteryPercentage: 12, timestamp: epoch,
-                batteryState: .discharging, capabilities: .init(battery: .available, charger: .disconnected),
-                source: .fixture),
+                mode: .onBattery,
+                watts: -8,
+                battery: .init(batteryPercentage: 12, batteryState: .discharging),
+                observation: .init(timestamp: epoch, capabilities: .init(battery: .available, charger: .disconnected), source: .fixture)
+            ),
             preferences: preferences).accessibilityStateKey
         XCTAssertTrue(key.contains("low-battery"))
 
@@ -216,12 +235,12 @@ final class LogicCoverageTests: XCTestCase {
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.launchFailed), .failure(.unknownStatus))
 
         let echoed = HelperBundleInstall.runDirect(
-            .init(executable: "/bin/echo", arguments: ["watt"], privileged: false), timeout: 2)
+            .init(executable: FixtureLocations.path("bin", "echo"), arguments: ["watt"], privileged: false), timeout: 2)
         XCTAssertEqual(echoed, .success("watt\n"))
         let missing = HelperBundleInstall.runDirect(
-            .init(executable: "/tmp/watt-missing-installer", arguments: [], privileged: false), timeout: 2)
+            .init(executable: FixtureLocations.path("tmp", "watt-missing-installer"), arguments: [], privileged: false), timeout: 2)
         XCTAssertEqual(missing, .failure(.unknownStatus))
-        XCTAssertEqual(HelperBundleInstall.execute("/bin/sleep", ["5"], timeout: 0.2), .timedOut)
+        XCTAssertEqual(HelperBundleInstall.execute(FixtureLocations.sleep, ["5"], timeout: 0.2), .timedOut)
     }
 
     func testSettingsAndOnboardingBodiesLayOutEveryCheckpoint() async {
@@ -454,7 +473,7 @@ private struct MotionProbe: View {
 @MainActor
 private final class ScriptedComponents: ComponentTelemetryService {
     var next: ServiceOutcome<ComponentEstimatePair> = .failure(.disconnected)
-    var onSample: () -> Void = {}
+    var onSample: () -> Void = FixtureCallbacks.ignore
     func sampleComponents() async -> ServiceOutcome<ComponentEstimatePair> {
         onSample()
         return next

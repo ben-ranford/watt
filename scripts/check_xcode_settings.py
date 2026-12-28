@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_lib
+from release_paths import checked_artifact_path
 
 
 def main() -> None:
@@ -20,7 +21,8 @@ def main() -> None:
     try:
         release_lib.parse_version(args.marketing)
         expected_build = str(release_lib.validate_build(args.build))
-        settings = release_lib.parse_show_build_settings(args.log.read_text(), 'Watt')
+        log_path = checked_artifact_path(args.log)
+        settings = release_lib.parse_show_build_settings(log_path.read_text(), 'Watt')
         marketing = settings.get('MARKETING_VERSION', '')
         build = settings.get('CURRENT_PROJECT_VERSION', '')
         if marketing != args.marketing or build != expected_build:
@@ -38,7 +40,7 @@ def main() -> None:
                 'CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO so get-task-allow is not signed in'
             )
         print('PASS: xcodebuild settings match', args.marketing, expected_build)
-    except (release_lib.ReleaseError, OSError) as error:
+    except (ValueError, OSError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

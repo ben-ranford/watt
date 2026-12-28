@@ -24,7 +24,7 @@ enum J31FixtureLaunch {
         preferences.componentReadings = false
         preferences.onboarding.completed = true
         let router = AppRouter()
-        router.openApprovalSettings = {} // No fixture effects on OS settings.
+        router.openApprovalSettings = OptionalCallback.ignore
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 269),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = SettingsRootView.title
@@ -72,7 +72,7 @@ enum J33FixtureLaunch {
         preferences.componentReadings = false
         preferences.onboarding.completed = true
         let router = AppRouter()
-        router.openApprovalSettings = {} // No fixture effects on OS settings.
+        router.openApprovalSettings = OptionalCallback.ignore
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 269),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Watt? Update"

@@ -22,7 +22,7 @@ final class LeftoverHelperPrompt: ObservableObject {
     var detect: () async throws -> Bool = { false }
     var reconnect: () async -> HelperReconciliation = { .unknown }
     var remove: (OperationReceipt) async -> RemovalOutcome = { _ in .failed(.unknownStatus) }
-    var onCompleted: (Action) throws -> Void = { _ in }
+    var onCompleted: (Action) throws -> Void = OptionalCallback.ignore
 
     init(storage: any PreferenceStorage, installationID: UUID) {
         self.storage = storage

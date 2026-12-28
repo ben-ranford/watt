@@ -428,39 +428,54 @@ final class MenuBarBatteryDisplayTests: XCTestCase {
     private func draw(percentage: Int?, state: BatteryState = .discharging,
                       battery: Capability = .available, charger: Capability = .disconnected,
                       systemWatts: Double? = 12.3) -> PowerReading {
-        PowerReading(mode: .systemDraw, watts: nil, batteryPercentage: percentage,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: state,
-                     capabilities: .init(battery: battery, charger: charger,
-                                         systemDraw: systemWatts == nil ? .unsupported : .available),
-                     source: .fixture, systemWatts: systemWatts)
+        PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryPercentage: percentage, batteryState: state),
+            telemetry: .init(systemWatts: systemWatts),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: battery, charger: charger,
+                                         systemDraw: systemWatts == nil ? .unsupported : .available), source: .fixture)
+        )
     }
 
     private func chargingDraw(percentage: Int) -> PowerReading {
-        PowerReading(mode: .systemDraw, watts: nil, batteryPercentage: percentage,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .charging,
-                     capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                     source: .fixture, chargerWatts: 30, systemWatts: 12.3)
+        PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryPercentage: percentage, batteryState: .charging),
+            telemetry: .init(chargerWatts: 30, systemWatts: 12.3),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture)
+        )
     }
 
     private func onBattery(percentage: Int) -> PowerReading {
-        PowerReading(mode: .onBattery, watts: -18.4, batteryPercentage: percentage,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .discharging,
-                     capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available),
-                     source: .fixture, systemWatts: 18.4)
+        PowerReading(
+            mode: .onBattery,
+            watts: -18.4,
+            battery: .init(batteryPercentage: percentage, batteryState: .discharging),
+            telemetry: .init(systemWatts: 18.4),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available), source: .fixture)
+        )
     }
 
     private func desktop() -> PowerReading {
-        PowerReading(mode: .systemDraw, watts: nil, batteryPercentage: nil,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .noBattery,
-                     capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available),
-                     source: .fixture, systemWatts: 38.2)
+        PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryPercentage: nil, batteryState: .noBattery),
+            telemetry: .init(systemWatts: 38.2),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available), source: .fixture)
+        )
     }
 
     private func unsupportedBattery() -> PowerReading {
-        PowerReading(mode: .systemDraw, watts: nil,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .unknown,
-                     capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available),
-                     source: .fixture, systemWatts: 38.2)
+        PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .unknown),
+            telemetry: .init(systemWatts: 38.2),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available), source: .fixture)
+        )
     }
 
     private func battery(charging: Bool, percentage: Int) -> [String: Any] {

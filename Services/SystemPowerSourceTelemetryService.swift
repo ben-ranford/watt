@@ -21,18 +21,22 @@ struct SystemPowerSourceSnapshot {
     /// SMC `PDTR` in watts. Used only when the Mac has no battery and `PSTR` is absent.
     let dcInputWatts: Double?
 
+    struct DrawMeasurement {
+        var systemTotalWatts: Double? = nil
+        var dcInputWatts: Double? = nil
+    }
+
     init(descriptions: [[String: Any]], providingSource: String?, timestamp: Date,
          batteryProperties: [String: Any]? = nil, externalAdapter: [String: Any]? = nil,
-         systemTotalWatts: Double? = nil, dcInputWatts: Double? = nil,
-         chargerInputs: [SystemChargerInput] = []) {
+         draw: DrawMeasurement = .init(), chargerInputs: [SystemChargerInput] = []) {
         self.descriptions = descriptions
         self.providingSource = providingSource
         self.timestamp = timestamp
         self.batteryProperties = batteryProperties
         self.externalAdapter = externalAdapter
         self.chargerInputs = chargerInputs
-        self.systemTotalWatts = systemTotalWatts
-        self.dcInputWatts = dcInputWatts
+        self.systemTotalWatts = draw.systemTotalWatts
+        self.dcInputWatts = draw.dcInputWatts
     }
 }
 
@@ -228,20 +232,30 @@ enum SystemPowerSourceParser {
             else { .noReading }
         }
         let batteryWatts = batteryWatts(telemetry?["BatteryPower"], state: state)
+        let batteryCapability: Capability = if battery != nil {
+            .available
+        } else if knownAbsent {
+            .unsupported
+        } else {
+            .unknown
+        }
+        let chargerCapability: Capability = if hasChargerInput {
+            .available
+        } else if snapshot.providingSource == kIOPSBatteryPowerValue {
+            .disconnected
+        } else {
+            .unsupported
+        }
         let reading = PowerReading(
-            mode: mode, watts: batteryWatts, batteryPercentage: battery.flatMap(percentage), detail: detail,
-            timestamp: snapshot.timestamp, batteryState: state,
-            capabilities: .init(battery: battery != nil ? .available : (knownAbsent ? .unsupported : .unknown),
-                                charger: hasChargerInput ? .available : (snapshot.providingSource == kIOPSBatteryPowerValue ? .disconnected : .unsupported),
-                                systemDraw: hasSystemDraw ? .available : .unsupported, components: .unsupported),
-            source: .system, chargerWatts: hasChargerInput ? chargerWatts : nil,
-            systemWatts: systemWatts,
-            adapterRatedWatts: identity.watts, adapterName: identity.name,
-            adapterSerial: serial?.serial,
-            chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil,
-            adapterSerialRatedWatts: serial?.ratedWatts,
-            systemDrawOrigin: draw.origin,
-            batteryHealth: battery == nil ? nil : batteryHealth(snapshot.batteryProperties))
+            mode: mode,
+            watts: batteryWatts,
+            battery: .init(batteryPercentage: battery.flatMap(percentage), batteryState: state, batteryHealth: battery == nil ? nil : batteryHealth(snapshot.batteryProperties)),
+            telemetry: .init(chargerWatts: hasChargerInput ? chargerWatts : nil, systemWatts: systemWatts, systemDrawOrigin: draw.origin),
+            observation: .init(detail: detail, timestamp: snapshot.timestamp, capabilities: .init(battery: batteryCapability,
+                                charger: chargerCapability,
+                                systemDraw: hasSystemDraw ? .available : .unsupported, components: .unsupported), source: .system),
+            charger: .init(adapterRatedWatts: identity.watts, adapterName: identity.name, adapterSerial: serial?.serial, chargerConnector: canIdentifyCharger ? chargerConnector(in: snapshot.chargerInputs) : nil, adapterSerialRatedWatts: serial?.ratedWatts)
+        )
         try reading.validate()
         return reading
     }
@@ -535,14 +549,15 @@ final class SystemPowerSourceTelemetryService: TelemetryService {
         let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
         let external = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue()
         let sensor = SMCSystemPowerReader.read()
-        return SystemPowerSourceSnapshot(descriptions: descriptions,
-                                         providingSource: source,
-                                         timestamp: timestamp,
-                                         batteryProperties: Self.smartBatteryProperties(),
-                                         externalAdapter: SystemPowerSourceParser.bridgedDictionary(external),
-                                         systemTotalWatts: sensor.systemTotal,
-                                         dcInputWatts: sensor.dcInput,
-                                         chargerInputs: source == kIOPSACPowerValue ? chargerInputs() : [])
+        return SystemPowerSourceSnapshot(
+            descriptions: descriptions,
+            providingSource: source,
+            timestamp: timestamp,
+            batteryProperties: Self.smartBatteryProperties(),
+            externalAdapter: SystemPowerSourceParser.bridgedDictionary(external),
+            draw: .init(systemTotalWatts: sensor.systemTotal, dcInputWatts: sensor.dcInput),
+            chargerInputs: source == kIOPSACPowerValue ? chargerInputs() : []
+        )
     }
 
     /// Source entries are often unregistered. Start with the registered Power

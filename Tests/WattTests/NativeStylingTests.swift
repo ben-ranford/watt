@@ -28,9 +28,9 @@ final class NativeStylingTests: XCTestCase {
         XCTAssertEqual(WattTypography.title, Font.title2.weight(.bold))
         XCTAssertEqual(WattTypography.footnote, Font.footnote)
         XCTAssertTrue(flow.contains("NSSize(width: WattSpacing.coachMarkWidth, height: WattSpacing.coachMarkHeight)"))
-        let normal = NSHostingView(rootView: StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {}))
+        let normal = NSHostingView(rootView: StatusPanelView(reading: .sampleCharging, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         let low = NSHostingView(rootView: StatusPanelView(reading: .sampleCharging,
-            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {}))
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         normal.layoutSubtreeIfNeeded()
         low.layoutSubtreeIfNeeded()
         XCTAssertEqual(normal.fittingSize.width, WattSpacing.panelWidth, accuracy: 0.5)
@@ -79,7 +79,7 @@ final class NativeStylingTests: XCTestCase {
     func testButtonsPreserveLayoutWithNativeAccessibilityAppearances() {
         for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
             for style in [WattActionButton.Style.bordered, .prominent, .destructive] {
-                let button = WattActionButton(title: "Continue", style: style) {}
+                let button = WattActionButton(title: "Continue", style: style) { () }
                 let enabled = fittingSize(button, appearance: appearance)
                 XCTAssertGreaterThan(enabled.height, 0)
                 XCTAssertEqual(enabled, fittingSize(button.disabled(true), appearance: appearance))

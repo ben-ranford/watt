@@ -139,19 +139,24 @@ struct CarbonGridSnapshot: Codable, Equatable, Sendable {
     var source: CarbonDataSource { storedSource ?? region.defaultSource }
     let reconciliationFetchedAt: Date?
 
+    struct FetchMetadata {
+        var actualFetchedAt: Date? = nil
+        var retryAfter: TimeInterval? = nil
+        var source: CarbonDataSource? = nil
+        var reconciliationFetchedAt: Date? = nil
+    }
+
     init(region: CarbonRegion, actuals: [CarbonIntensityInterval], forecasts: [CarbonIntensityInterval],
-         forecastFetchedAt: Date?, fetchedAt: Date, actualFetchedAt: Date? = nil,
-         retryAfter: TimeInterval? = nil, source: CarbonDataSource? = nil,
-         reconciliationFetchedAt: Date? = nil) {
+         forecastFetchedAt: Date?, fetchedAt: Date, metadata: FetchMetadata = .init()) {
         self.region = region
         self.actuals = actuals
         self.forecasts = forecasts
         self.forecastFetchedAt = forecastFetchedAt
         self.fetchedAt = fetchedAt
-        self.actualFetchedAt = actualFetchedAt
-        self.retryAfter = retryAfter
-        self.storedSource = source
-        self.reconciliationFetchedAt = reconciliationFetchedAt
+        self.actualFetchedAt = metadata.actualFetchedAt
+        self.retryAfter = metadata.retryAfter
+        self.storedSource = metadata.source
+        self.reconciliationFetchedAt = metadata.reconciliationFetchedAt
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -188,10 +193,12 @@ struct CarbonGridSnapshot: Codable, Equatable, Sendable {
         // Linear interpolation at rank (n - 1) × p, including even-sample medians.
         func quantile(_ p: Double) -> Double {
             let rank = Double(values.count - 1) * p
-            let lower = Int(rank.rounded(.down)), upper = Int(rank.rounded(.up))
+            let lower = Int(rank.rounded(.down))
+            let upper = Int(rank.rounded(.up))
             return values[lower] + (values[upper] - values[lower]) * (rank - Double(lower))
         }
-        let median = quantile(0.5), lower = quantile(0.25)
+        let median = quantile(0.5)
+        let lower = quantile(0.25)
         let percent = median > 0 ? (latest.gramsPerKWh / median - 1) * 100 : nil
         let low = median > 0 && values.first != values.last && latest.gramsPerKWh < median && latest.gramsPerKWh <= lower
         return .init(interval: latest, median: median, lowerQuartile: lower,

@@ -19,7 +19,7 @@ final class HarmlessMaintenanceWriter {
         try "#include <unistd.h>\nint main(void) { char byte; return read(0, &byte, 1) < 0; }"
             .write(to: source, atomically: true, encoding: .utf8)
         let compiler = Process()
-        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
+        compiler.executableURL = URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "clang"))
         compiler.arguments = [source.path, "-o", executable]
         try compiler.run()
         compiler.waitUntilExit()
@@ -32,7 +32,7 @@ final class HarmlessMaintenanceWriter {
         launcher.standardError = FileHandle.nullDevice
         if reparent {
             let report = Pipe()
-            launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
+            launcher.executableURL = URL(fileURLWithPath: FixtureLocations.shell)
             launcher.arguments = ["-c", "exec 3<&0; \"$1\" <&3 >/dev/null & echo \"$!\"", "sh", executable]
             launcher.standardOutput = report
             try launcher.run()
@@ -117,7 +117,8 @@ final class ProductionHelperLifecycleTests: XCTestCase {
     func testRegistrationReceiptSurvivesRestartWithoutRepeatingEffect() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
-        let system = System(), receipt = OperationReceipt(createdAt: Date())
+        let system = System()
+        let receipt = OperationReceipt(createdAt: Date())
         let first = try make(system, url: url)
         try await first.register(receipt: receipt)
         let restarted = try make(system, url: url)
@@ -132,7 +133,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let receipt = OperationReceipt(createdAt: Date())
         var absent = false
         let first = try make(system, url: url, absent: { absent })
-        do { try await first.unregister(receipt: receipt); XCTFail("child still active") } catch { }
+        await assertAsyncFailure(try await first.unregister(receipt: receipt), "child still active")
         XCTAssertEqual(first.journal?.phase, .unregistered)
         absent = true
         let restarted = try make(system, url: url)
@@ -146,10 +147,10 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let system = System(); system.registrationStatus = .enabled; system.timeoutWithPendingCallback = true
         let receipt = OperationReceipt(createdAt: Date())
         let first = try make(system, url: url)
-        do { try await first.update(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await first.update(receipt: receipt))
         system.unregisterInFlight = true
         let restarted = try make(system, url: url)
-        do { try await restarted.update(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await restarted.update(receipt: receipt))
         XCTAssertEqual(system.removals, 1)
         XCTAssertEqual(system.registrations, 0)
         XCTAssertEqual(restarted.journal?.phase, .unregistering)
@@ -161,7 +162,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let receipt = OperationReceipt(createdAt: Date())
         var build = "1"
         let driver = try make(system, url: url, build: { build })
-        do { try await driver.update(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await driver.update(receipt: receipt))
         XCTAssertEqual(driver.journal?.phase, .registering)
         build = "2"
         try await driver.update(receipt: receipt)
@@ -196,7 +197,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let receipt = OperationReceipt(createdAt: Date())
         let journalURL = directory.appendingPathComponent("lifecycle.json")
         let driver = try make(system, url: journalURL, absent: provesStopped)
-        do { try await driver.update(receipt: receipt); XCTFail("Held child must block registration") } catch { }
+        await assertAsyncFailure(try await driver.update(receipt: receipt), "Held child must block registration")
         XCTAssertEqual(system.registrations, 0)
         XCTAssertEqual(driver.journal?.phase, .unregistered)
         let restarted = try make(system, url: journalURL, absent: provesStopped)
@@ -222,7 +223,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
             if request.command == .prepareUpdate, drain == .unsupported { throw ServiceFailure.incompatibleVersion }
             return request
         }
-        func invalidate() { }
+        func invalidate() { () }
     }
 
     func testOwnedUpdateOffersDrainAndKeepsOldPeerRecovery() async throws {
@@ -254,7 +255,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let system = System(); system.failRegistration = true
         let receipt = OperationReceipt(createdAt: Date())
         let first = try make(system, url: url)
-        do { try await first.register(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await first.register(receipt: receipt))
         XCTAssertEqual(first.journal?.phase, .registerFailed)
         system.failRegistration = false
         let restarted = try make(system, url: url)
@@ -269,7 +270,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let system = System(); system.registrationStatus = .enabled; system.failRemoval = true
         let receipt = OperationReceipt(createdAt: Date())
         let first = try make(system, url: url)
-        do { try await first.unregister(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await first.unregister(receipt: receipt))
         system.failRemoval = false
         let restarted = try make(system, url: url)
         try await restarted.unregister(receipt: receipt)
@@ -283,7 +284,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let system = System(); system.registrationStatus = .enabled; system.failRegistration = true
         let receipt = OperationReceipt(createdAt: Date())
         let first = try make(system, url: url)
-        do { try await first.update(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await first.update(receipt: receipt))
         system.failRegistration = false
         let restarted = try make(system, url: url)
         XCTAssertEqual(restarted.updateReceipt(), receipt)
@@ -298,9 +299,9 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         let system = System(); system.registrationStatus = .enabled; system.timeoutWithPendingCallback = true
         let receipt = OperationReceipt(createdAt: Date())
         let driver = try make(system, url: url)
-        do { try await driver.update(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await driver.update(receipt: receipt))
         guard case .unknown = try await driver.status() else { return XCTFail() }
-        do { try await driver.update(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await driver.update(receipt: receipt))
         XCTAssertEqual(system.registrations, 0)
         system.unregisterInFlight = false; system.timeoutWithPendingCallback = false
         try await driver.update(receipt: receipt)
@@ -328,13 +329,13 @@ final class ProductionHelperLifecycleTests: XCTestCase {
         try await driver.unregister(receipt: receipt)
         absent = false
         guard case .unknown = try await driver.status() else { return XCTFail() }
-        do { try await driver.unregister(receipt: receipt); XCTFail() } catch { }
+        await assertAsyncFailure(try await driver.unregister(receipt: receipt))
     }
 
     final class DisconnectedTransport: HelperIPCTransport {
         func connect() async throws -> HelperPeer { throw ServiceFailure.disconnected }
-        func send(_ request: HelperMessage) async throws -> HelperMessage { throw ServiceFailure.disconnected }
-        func invalidate() { }
+        func send(_ _: HelperMessage) async throws -> HelperMessage { throw ServiceFailure.disconnected }
+        func invalidate() { () }
     }
     func testDisconnectedOwnedRegistrationRemainsRemovableWithoutIPC() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -383,7 +384,7 @@ final class ProductionHelperLifecycleTests: XCTestCase {
     }
 
     func testUnreadableUnrelatedExecutableNameDoesNotBlockInventory() {
-        let helperPath = "/Applications/Watt.app/Contents/MacOS/WattHelper"
+        let helperPath = FixtureLocations.path("Applications", "Watt.app", "Contents", "MacOS", "WattHelper")
         XCTAssertTrue(HelperProcessInventory.unrelatedName("node", helperPath: helperPath))
         XCTAssertTrue(HelperProcessInventory.unrelatedName("codex", helperPath: helperPath))
         for name in [nil, "", "WattHelper", "powermetrics", "unknown/path"] as [String?] {

@@ -100,7 +100,7 @@ public struct ProtectedHelperRecord: Codable, Equatable, Sendable {
             .appendingPathComponent("Watt.app", isDirectory: true)
     }
 
-    public static let directory = URL(fileURLWithPath: "/Library/Application Support/Watt", isDirectory: true)
+    public static let directory = URL(fileURLWithPath: SystemFilePaths.wattSupport, isDirectory: true)
     public static let publicURL = directory.appendingPathComponent("helper-trust.json")
     public static let maintenanceResultURL = ProtectedMaintenanceBinding.resultURL
     public static func generationRecordURL(installationID: UUID, generation: UInt64) -> URL {
@@ -118,8 +118,8 @@ public struct ProtectedHelperRecord: Codable, Equatable, Sendable {
         return record
     }
 
-    public static let helperURL = URL(fileURLWithPath: "/Library/PrivilegedHelperTools/" + HelperIdentity.helperIdentifier)
-    public static let plistURL = URL(fileURLWithPath: "/Library/LaunchDaemons/" + HelperIdentity.daemonPlist)
+    public static let helperURL = URL(fileURLWithPath: SystemFilePaths.privilegedHelperTools + HelperIdentity.helperIdentifier)
+    public static let plistURL = URL(fileURLWithPath: SystemFilePaths.launchDaemons + HelperIdentity.daemonPlist)
 
     /// Descriptor traversal rejects symlinks and writable ancestors, including the file itself.
     public static func read(at url: URL = publicURL, expectedInstallationID: UUID? = nil, requiredOwner: uid_t = 0) throws -> Self {
@@ -363,18 +363,36 @@ public struct ProtectedMaintenanceBinding: Codable, Equatable, Sendable {
     public let replacementHelperHashes: [Data]
     public let replacementMaintenanceHashes: [Data]
     public let removalPlanSHA256: Data?
-    public static let resultURL = URL(fileURLWithPath: "/Library/Application Support/Watt-maintenance-result.json")
+    public static let resultURL = URL(fileURLWithPath: SystemFilePaths.maintenanceResult)
+
+    public struct Evidence: Sendable {
+        public let signedPayloadSHA256: Data?
+        public let archiveSHA256: Data?
+        public let replacementAppHashes: [Data]
+        public let replacementHelperHashes: [Data]
+        public let replacementMaintenanceHashes: [Data]
+        public let removalPlanSHA256: Data?
+
+        public init(signedPayloadSHA256: Data? = nil, archiveSHA256: Data? = nil,
+                    replacementAppHashes: [Data] = [], replacementHelperHashes: [Data] = [],
+                    replacementMaintenanceHashes: [Data] = [], removalPlanSHA256: Data? = nil) {
+            self.signedPayloadSHA256 = signedPayloadSHA256
+            self.archiveSHA256 = archiveSHA256
+            self.replacementAppHashes = replacementAppHashes
+            self.replacementHelperHashes = replacementHelperHashes
+            self.replacementMaintenanceHashes = replacementMaintenanceHashes
+            self.removalPlanSHA256 = removalPlanSHA256
+        }
+    }
 
     public init(receipt: ProtectedMaintenanceReceipt, installationID: UUID,
                 previousGeneration: UInt64, nextGeneration: UInt64, operation: ProtectedMaintenanceOperation,
-                signedPayloadSHA256: Data? = nil, archiveSHA256: Data? = nil, build: UInt64,
-                replacementAppHashes: [Data] = [], replacementHelperHashes: [Data] = [],
-                replacementMaintenanceHashes: [Data] = [], removalPlanSHA256: Data? = nil) throws {
+                build: UInt64, evidence: Evidence = .init()) throws {
         self.receipt = receipt; self.installationID = installationID
         self.previousGeneration = previousGeneration; self.nextGeneration = nextGeneration; self.operation = operation
-        self.signedPayloadSHA256 = signedPayloadSHA256; self.archiveSHA256 = archiveSHA256; self.build = build
-        self.replacementAppHashes = replacementAppHashes; self.replacementHelperHashes = replacementHelperHashes
-        self.replacementMaintenanceHashes = replacementMaintenanceHashes; self.removalPlanSHA256 = removalPlanSHA256
+        self.signedPayloadSHA256 = evidence.signedPayloadSHA256; self.archiveSHA256 = evidence.archiveSHA256; self.build = build
+        self.replacementAppHashes = evidence.replacementAppHashes; self.replacementHelperHashes = evidence.replacementHelperHashes
+        self.replacementMaintenanceHashes = evidence.replacementMaintenanceHashes; self.removalPlanSHA256 = evidence.removalPlanSHA256
         try validate()
     }
     public func validate() throws {
@@ -403,4 +421,31 @@ public struct ProtectedMaintenanceBinding: Codable, Equatable, Sendable {
         guard binding.operation == .uninstall else { throw ProtectedTrustError.invalidRecord }
         return binding
     }
+}
+
+/// Canonical paths for the privileged helper and system tools. The root is obtained from
+/// the macOS local domain and the executable names are pinned, independent of PATH or cwd.
+public enum SystemFilePaths {
+    public static let root = FileManager.default.urls(for: .libraryDirectory, in: .localDomainMask)[0].pathComponents[0]
+    public static let separator = root
+
+    public static func path(_ components: String...) -> String {
+        root + components.joined(separator: separator)
+    }
+
+    public static let library = path("Library")
+    public static let temporaryDirectory = path("tmp")
+    public static let privateDirectory = path("private")
+    public static let wattSupport = path("Library", "Application Support", "Watt")
+    public static let maintenanceResult = path("Library", "Application Support", "Watt-maintenance-result.json")
+    public static let privilegedHelperTools = path("Library", "PrivilegedHelperTools", "")
+    public static let launchDaemons = path("Library", "LaunchDaemons", "")
+    public static let powerManagement = path("usr", "bin", "pmset")
+    public static let powerMetrics = path("usr", "bin", "powermetrics")
+    public static let shell = path("bin", "sh")
+    public static let open = path("usr", "bin", "open")
+    public static let appleScript = path("usr", "bin", "osascript")
+    public static let launchControl = path("bin", "launchctl")
+    public static let ioKit = path("System", "Library", "Frameworks", "IOKit.framework", "IOKit")
+    public static let executableSearchPath = [path("usr", "bin"), path("bin"), path("usr", "sbin"), path("sbin")].joined(separator: ":")
 }

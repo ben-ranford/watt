@@ -75,12 +75,12 @@ struct URLSessionCarbonGridTransport: CarbonGridTransport {
 }
 
 private final class NoCarbonRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? { nil }
+    func urlSession(_ _: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
+                    newRequest _: URLRequest) async -> URLRequest? { nil }
 }
 
 struct ProductionCarbonGridProvider: CarbonGridProvider {
-    static let aemoURL = URL(string: "https://www.nemweb.com.au/Reports/Current/CDEII/CO2EII_SUMMARY_RESULTS.CSV")!
+    static let aemoURL = AppLinks.aemoCSV
     static let responseLimit = 2 * 1024 * 1024
     private let transport: any CarbonGridTransport
 
@@ -116,9 +116,14 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
         }
         let body = try await data(from: Self.aemoURL, now: now)
         let actuals = try Self.parseAEMO(body, region: region)
-        return CarbonGridSnapshot(region: region,
-                                  actuals: Self.mergeActuals(previous?.actuals ?? [], actuals, region: region, now: now),
-                                  forecasts: [], forecastFetchedAt: nil, fetchedAt: now, actualFetchedAt: now)
+        return CarbonGridSnapshot(
+            region: region,
+            actuals: Self.mergeActuals(previous?.actuals ?? [], actuals, region: region, now: now),
+            forecasts: [],
+            forecastFetchedAt: nil,
+            fetchedAt: now,
+            metadata: .init(actualFetchedAt: now)
+        )
     }
 
     static func liveRange(now: Date, cached: CarbonGridSnapshot?) -> (start: Date, end: Date, reconcile: Bool) {
@@ -141,7 +146,7 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
 
     static func liveURL(region: CarbonRegion, start: Date, end: Date) -> URL {
         let formatter = liveDateFormatter()
-        var components = URLComponents(string: "https://api.openelectricity.org.au/v4/data/network/NEM")!
+        var components = URLComponents(url: AppLinks.openElectricityNetwork, resolvingAgainstBaseURL: false)!
         components.queryItems = [
             .init(name: "metrics", value: "energy"), .init(name: "metrics", value: "emissions"),
             .init(name: "interval", value: "5m"), .init(name: "network_region", value: region.rawValue),
@@ -152,7 +157,7 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
     }
 
     private static func allowedLiveURL(_ url: URL) -> Bool {
-        guard url.path == "/v4/data/network/NEM",
+        guard url.path == AppLinks.openElectricityNetwork.path,
               let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               query.count == 6 else { return false }
         let grouped = Dictionary(grouping: query, by: \.name)
@@ -182,9 +187,14 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
         let older = (cached?.actuals ?? []).filter { $0.start >= cutoff && $0.end <= range.start &&
             CarbonDataSource.openElectricity.validates($0) }
         let actuals = try Self.validated(older + observed, region: region, source: .openElectricity)
-        return .init(region: region, actuals: actuals, forecasts: [], forecastFetchedAt: nil,
-                     fetchedAt: now, actualFetchedAt: now, source: .openElectricity,
-                     reconciliationFetchedAt: range.reconcile ? now : cached?.reconciliationFetchedAt)
+        return .init(
+            region: region,
+            actuals: actuals,
+            forecasts: [],
+            forecastFetchedAt: nil,
+            fetchedAt: now,
+            metadata: .init(actualFetchedAt: now, source: .openElectricity, reconciliationFetchedAt: range.reconcile ? now : cached?.reconciliationFetchedAt)
+        )
     }
 
     private struct LiveResponse: Decodable {
@@ -205,7 +215,11 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
                 let columns: Columns
                 let data: [Point]
             }
-            let network_code: String
+            let networkCode: String
+            private enum CodingKeys: String, CodingKey {
+                case networkCode = "network_code"
+                case metric, unit, interval, results
+            }
             let metric: String
             let unit: String
             let interval: String
@@ -225,7 +239,7 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
         var byMetric: [String: [Date: Double?]] = [:]
         let formatter = ISO8601DateFormatter()
         for series in response.data {
-            guard series.network_code == "NEM", series.interval == "5m", series.results.count == 1,
+            guard series.networkCode == "NEM", series.interval == "5m", series.results.count == 1,
                   let result = series.results.first, result.columns.region == region.rawValue,
                   byMetric[series.metric] == nil,
                   (series.metric == "energy" && series.unit == "MWh") ||
@@ -333,9 +347,14 @@ struct ProductionCarbonGridProvider: CarbonGridProvider {
             }
         }
         guard succeeded else { throw failure ?? CarbonProviderError.unavailable }
-        return CarbonGridSnapshot(region: region, actuals: actuals, forecasts: forecasts,
-                                  forecastFetchedAt: forecastFetchedAt, fetchedAt: now,
-                                  actualFetchedAt: actualFetchedAt, retryAfter: retryAfter)
+        return CarbonGridSnapshot(
+            region: region,
+            actuals: actuals,
+            forecasts: forecasts,
+            forecastFetchedAt: forecastFetchedAt,
+            fetchedAt: now,
+            metadata: .init(actualFetchedAt: actualFetchedAt, retryAfter: retryAfter)
+        )
     }
 
     private func data(from url: URL, now: Date) async throws -> Data {

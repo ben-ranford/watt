@@ -95,7 +95,7 @@ final class J123UninstalledTests: XCTestCase {
     func testMissingOwnedCategoryFailsClosedBeforeEffects() async throws {
         let driver = J123Driver()
         let manifest = RemovalManifest(installationID: UUID(), resources: [
-            .init(path: "/fixture/app", kind: .application)
+            .init(path: FixtureLocations.path("fixture", "app"), kind: .application)
         ])
         let adapter = try ScopedRemovalAdapter(manifest: manifest, driver: driver, helper: FakeHelperService())
         let router = AppRouter()
@@ -110,10 +110,10 @@ final class J123UninstalledTests: XCTestCase {
 @MainActor
 private final class J123Driver: OwnedRemovalDriver {
     let manifest = RemovalManifest(installationID: UUID(), resources: [
-        .init(path: "/fixture/login", kind: .login),
-        .init(path: "/fixture/helper", kind: .helper),
-        .init(path: "/fixture/settings", kind: .configuration),
-        .init(path: "/fixture/app", kind: .application)
+        .init(path: FixtureLocations.path("fixture", "login"), kind: .login),
+        .init(path: FixtureLocations.path("fixture", "helper"), kind: .helper),
+        .init(path: FixtureLocations.path("fixture", "settings"), kind: .configuration),
+        .init(path: FixtureLocations.path("fixture", "app"), kind: .application)
     ])
     lazy var paths = Set(manifest.resources.map(\.path))
     let unrelated = "untouched desktop data"
@@ -136,7 +136,7 @@ private final class J123Driver: OwnedRemovalDriver {
         if resource.kind == .helper { helperRunning = false }
         if resource.kind == .application { appRunning = false }
     }
-    func restore(_ resource: RemovalManifest.Resource, transaction: RemovalTransaction) async throws {
+    func restore(_ _: RemovalManifest.Resource, transaction _: RemovalTransaction) async throws {
         XCTFail("No automatic restoration during uninstall")
     }
 }

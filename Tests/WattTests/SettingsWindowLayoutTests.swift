@@ -207,11 +207,13 @@ final class SettingsWindowLayoutTests: XCTestCase {
     }
 
     private func desktopReading() -> PowerReading {
-        PowerReading(mode: .systemDraw, watts: nil,
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                     batteryState: .noBattery,
-                     capabilities: .init(battery: .unsupported, charger: .unsupported,
-                                         systemDraw: .available, components: .permissionRequired),
-                     source: .fixture, systemWatts: 38.2)
+        PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            telemetry: .init(systemWatts: 38.2),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported,
+                                         systemDraw: .available, components: .permissionRequired), source: .fixture)
+        )
     }
 }

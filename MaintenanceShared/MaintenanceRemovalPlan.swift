@@ -81,7 +81,7 @@ public struct MaintenanceRemovalPlan: Codable, Equatable, Sendable {
         }
         let app = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let protectedRecord: ProtectedHelperRecord?
-        if app.path.hasPrefix(ProtectedHelperRecord.directory.path + "/generations/") {
+        if app.path.hasPrefix(ProtectedHelperRecord.directory.path + SystemFilePaths.path("generations", "")) {
             guard let record = try readProtectedRecord(application: app), record.installationID == installationID,
                   record.generation == generation else { throw MaintenanceProtocolError.invalidRequest }
             _ = try HelperTrustPolicy.protectedInstallation(record).verifyExecutable(at: url, helper: false)
@@ -165,9 +165,15 @@ public struct MaintenanceRemovalPlan: Codable, Equatable, Sendable {
 
     public func administratorBinding(receipt: MaintenanceReceipt) throws -> ProtectedMaintenanceBinding? {
         guard let record = protectedRecord else { return nil }
-        return try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
-            installationID: installationID, previousGeneration: generation, nextGeneration: generation,
-            operation: .uninstall, build: record.build, removalPlanSHA256: digest)
+        return try ProtectedMaintenanceBinding(
+            receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installationID,
+            previousGeneration: generation,
+            nextGeneration: generation,
+            operation: .uninstall,
+            build: record.build,
+            evidence: .init(removalPlanSHA256: digest)
+        )
     }
 
     public func protectedRemovalVerified(receipt: MaintenanceReceipt) throws -> Bool {
@@ -252,8 +258,8 @@ public struct MaintenanceRemovalPlan: Codable, Equatable, Sendable {
               let path = String(bytes: buffer[..<end].map({ UInt8(bitPattern: $0) }), encoding: .utf8) else {
             throw MaintenanceProtocolError.invalidRequest
         }
-        let original = applicationPath + "/Contents/MacOS/"
-        let backup = backupURL(applicationPath, receipt: receipt).path + "/Contents/MacOS/"
+        let original = applicationPath + SystemFilePaths.path("Contents", "MacOS", "")
+        let backup = backupURL(applicationPath, receipt: receipt).path + SystemFilePaths.path("Contents", "MacOS", "")
         let root: String
         if path.hasPrefix(original) { root = applicationPath }
         else if path.hasPrefix(backup) { root = backupURL(applicationPath, receipt: receipt).path }

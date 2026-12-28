@@ -24,6 +24,13 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
         self.administration = administration
     }
 
+    private func finish(_ workID: UUID) {
+        lock.withLock {
+            pending -= 1
+            cancellableWork.removeValue(forKey: workID)
+        }
+    }
+
     func exchange(_ data: Data, withReply reply: @escaping @Sendable (Data) -> Void) {
         guard let request = try? HelperWire.decodeRequest(data) else { reply(Data()); return }
         let workID = UUID()
@@ -31,12 +38,7 @@ private final class Session: NSObject, WattHelperXPC, @unchecked Sendable {
             guard !closed, pending < 4 else { return false }
             pending += 1
             let task = Task {
-                defer {
-                    lock.withLock {
-                        pending -= 1
-                        cancellableWork.removeValue(forKey: workID)
-                    }
-                }
+                defer { finish(workID) }
                 let response = await response(for: request)
                 reply((try? HelperWire.encode(response)) ?? Data())
             }
@@ -111,7 +113,7 @@ private final class ListenerDelegate: NSObject, NSXPCListenerDelegate, @unchecke
         self.administration = administration
     }
 
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+    func listener(_ _: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         let id = UUID()
         let admitted = lock.withLock {
             guard connections.count < 8 else { return false }
@@ -232,12 +234,17 @@ struct WattHelperMain {
     private struct DebugNoOpSetter: LowPowerModeSetting {
         var holdsHarmlessChild = false
 
-        func setEnabled(_ enabled: Bool) async -> HelperCapture {
+        func setEnabled(_ _: Bool) async -> HelperCapture {
             if holdsHarmlessChild, let capture = await FixedPowerSampler.debugFixture("ignoresTermination") {
                 return capture
             }
-            return .init(startedAt: Date(), duration: 0, stdout: Data(), stderr: Data(),
-                  exitStatus: 0, status: .completed, terminationConfirmed: true)
+            return .init(
+                startedAt: Date(),
+                duration: 0,
+                stdout: Data(),
+                stderr: Data(),
+                termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+            )
         }
     }
 
@@ -245,8 +252,13 @@ struct WattHelperMain {
         let name: String
         func capture() async -> HelperCapture {
             if let capture = await FixedPowerSampler.debugFixture(name) { return capture }
-            return HelperCapture(startedAt: Date(), duration: 0, stdout: Data(), stderr: Data(),
-                                 exitStatus: nil, status: .launchFailed, terminationConfirmed: true)
+            return HelperCapture(
+                startedAt: Date(),
+                duration: 0,
+                stdout: Data(),
+                stderr: Data(),
+                termination: .init(exitStatus: nil, status: .launchFailed, terminationConfirmed: true)
+            )
         }
     }
 
@@ -266,6 +278,7 @@ struct WattHelperMain {
             _ = try HelperSigningPolicy(team: "SHORT")
             throw ProtectedTrustError.invalidCode
         } catch is HelperSigningError {
+            // A malformed signing team must fail before admission.
         }
         let signing = try HelperSigningPolicy(team: "AAAAAAAAAA")
         guard signing.appRequirement.contains(HelperIdentity.appIdentifier),
@@ -303,7 +316,7 @@ struct WattHelperMain {
         let resolved = supplied.resolvingSymlinksInPath()
         guard supplied.isFileURL, path.hasPrefix("/"), !path.contains("\0"),
               resolved.path == path || resolved.path == supplied.path,
-              resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw ProtectedTrustError.unsafePath }
+              resolved.path != "/", !resolved.path.hasPrefix(SystemFilePaths.library) else { throw ProtectedTrustError.unsafePath }
         var info = stat()
         guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
               info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600,
@@ -312,7 +325,7 @@ struct WattHelperMain {
     }
 
     private static func absoluteUserPath(_ path: String) throws {
-        guard path.hasPrefix("/"), !path.contains("\0"), !path.hasPrefix("/Library") else {
+        guard path.hasPrefix("/"), !path.contains("\0"), !path.hasPrefix(SystemFilePaths.library) else {
             throw ProtectedTrustError.unsafePath
         }
     }

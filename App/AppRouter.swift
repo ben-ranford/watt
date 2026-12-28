@@ -27,10 +27,10 @@ final class AppRouter: ObservableObject {
     @Published private(set) var uninstallInFlight = false
     @Published private(set) var uninstallCompleted = false
     /// The app composition supplies native termination; unit tests observe without exiting.
-    var onUninstalled: () -> Void = {}
-    var onMaintenanceHandoff: () -> Void = {}
+    var onUninstalled: () -> Void = OptionalCallback.ignore
+    var onMaintenanceHandoff: () -> Void = OptionalCallback.ignore
     /// Writes the open panel or Settings window before this process quits for an update.
-    var captureUpdateInterface: () -> Void = {}
+    var captureUpdateInterface: () -> Void = OptionalCallback.ignore
     /// Arms the detached relaunch. False means this process must stay; the install did not come back.
     var armUpdateRelaunch: () -> Bool = { true }
     /// Set only when this process was opened by an update relaunch.
@@ -168,7 +168,7 @@ final class AppRouter: ObservableObject {
     private(set) var leftoverHelper: LeftoverHelperPrompt?
 
     func configureLeftoverHelper(adapter: ScopedRemovalAdapter, storage: any PreferenceStorage,
-                                 installationID: UUID, preferences: PreferencesStore, onCompleted: @escaping (LeftoverHelperPrompt.Action) -> Void = { _ in }) {
+                                 installationID: UUID, preferences: PreferencesStore, onCompleted: @escaping (LeftoverHelperPrompt.Action) -> Void = OptionalCallback.ignore) {
         leftoverHelper?.close()
         let prompt = LeftoverHelperPrompt(storage: storage, installationID: installationID)
         prompt.configure(adapter: adapter, installationID: installationID)
@@ -366,12 +366,8 @@ final class AppRouter: ObservableObject {
     @Published private(set) var readyInstallFailure: ReadyInstallFailure?
 
     static func readyInstallFailureMessage(_ reason: ServiceFailure) -> String {
-        switch reason {
-        case .timedOut:
-            return "The update didn’t start in time. Try again."
-        default:
-            return "Couldn’t finish installing. Try again."
-        }
+        if reason == .timedOut { return "The update didn’t start in time. Try again." }
+        return "Couldn’t finish installing. Try again."
     }
     private var installReady: ((OperationReceipt) async -> ServiceOutcome<UpdateState>)?
     @Published private(set) var pendingProtectedReceipt: OperationReceipt?
@@ -821,7 +817,7 @@ final class AppRouter: ObservableObject {
         }
         // Settings stays available for a fresh, explicitly requested retry.
     }
-    var present: (AppDestination) -> Void = { _ in }
+    var present: (AppDestination) -> Void = OptionalCallback.ignore
     /// The real Watt? status-item button, when the menu-bar item is installed.
     /// The Finish Setup strike reads it to decide whether the menu-bar arc can show.
     var statusItemButton: () -> NSView? = { nil }
@@ -847,7 +843,7 @@ final class AppRouter: ObservableObject {
     }
     // Adapter-owned effects; pending UI never synthesizes approval or cancellation success.
     var openApprovalSettings: () -> Void = { SMAppService.openSystemSettingsLoginItems() }
-    var cancelOnboardingApproval: () -> Void = {}
+    var cancelOnboardingApproval: () -> Void = OptionalCallback.ignore
     // Observed runtime authorization, never persisted as user preference or inferred from delivery.
     @Published var notificationAuthorization: NotificationAuthorization?
     /// Production installs SystemNotificationBridge. Tests and fixtures leave both nil.

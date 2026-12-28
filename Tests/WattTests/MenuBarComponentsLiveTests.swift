@@ -64,10 +64,13 @@ final class MenuBarComponentsLiveTests: XCTestCase {
         XCTAssertFalse(on.showsHelperOff)
         XCTAssertEqual(on.components.map(\.name), ["CPU", "GPU", "Display", "Other"])
 
-        let waiting = PowerReading(mode: .charging, watts: 12, batteryPercentage: 40,
-                                   timestamp: Date(), batteryState: .charging,
-                                   capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                   source: .fixture, chargerWatts: 30, systemWatts: 18)
+        let waiting = PowerReading(
+            mode: .charging,
+            watts: 12,
+            battery: .init(batteryPercentage: 40, batteryState: .charging),
+            telemetry: .init(chargerWatts: 30, systemWatts: 18),
+            observation: .init(timestamp: Date(), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture)
+        )
         XCTAssertEqual(menuBarPanel(setup: setup, preferences: preferences, reading: waiting).componentsPowerLabel, "Measuring…")
 
         service.status = .failed(.denied)
@@ -344,8 +347,13 @@ final class MenuBarComponentsLiveTests: XCTestCase {
             helperSampleReply(status: .busy, capture: nil),
             helperSampleReply(status: .sourceUnvalidated, capture: firstCapture),
             helperSampleReply(status: .sourceUnvalidated, capture: HelperCapture(
-                acquisitionID: UUID(), startedAt: clock.now, duration: 1, stdout: Data(), stderr: Data(),
-                exitStatus: nil, status: .timedOut, terminationConfirmed: true)),
+                acquisitionID: UUID(),
+                startedAt: clock.now,
+                duration: 1,
+                stdout: Data(),
+                stderr: Data(),
+                termination: .init(exitStatus: nil, status: .timedOut, terminationConfirmed: true)
+            )),
             helperSampleReply(status: .unavailable, capture: nil)
         ]
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock,
@@ -502,9 +510,14 @@ private final class ScriptedHelperReplies: ComponentHelperTransport {
 
 @MainActor
 private func railsCapture(_ clock: FakeWattClock, cpu: Int, gpu: Int) -> HelperCapture {
-    HelperCapture(acquisitionID: UUID(), startedAt: clock.now.addingTimeInterval(-1), duration: 1,
-                  stdout: PowerMetricsFixture.oneSecondRails(cpu: cpu, gpu: gpu), stderr: Data(),
-                  exitStatus: 0, status: .completed, terminationConfirmed: true)
+    HelperCapture(
+        acquisitionID: UUID(),
+        startedAt: clock.now.addingTimeInterval(-1),
+        duration: 1,
+        stdout: PowerMetricsFixture.oneSecondRails(cpu: cpu, gpu: gpu),
+        stderr: Data(),
+        termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+    )
 }
 
 private func helperSampleReply(status: HelperReplyStatus, capture: HelperCapture?) -> HelperReply {

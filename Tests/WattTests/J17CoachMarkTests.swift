@@ -32,7 +32,7 @@ final class J17CoachMarkTests: XCTestCase {
         let router = AppRouter()
         var destinations: [AppDestination] = []
         router.present = { destinations.append($0) }
-        AllSetView.finish(preferences: preferences, router: router) {}
+        AllSetView.finish(preferences: preferences, router: router) { () }
         XCTAssertEqual(destinations, [.coachMark])
         CoachMarkView.acknowledge(preferences: preferences, router: router)
         CoachMarkView.acknowledge(preferences: preferences, router: router)

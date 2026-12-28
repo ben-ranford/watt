@@ -68,7 +68,7 @@ final class J16AllSetTests: XCTestCase {
         XCTAssertEqual(preferences.onboarding.checkpoint, .allSet)
         XCTAssertEqual(preferences.persistenceFailure, .persistence)
         storage.failWrites = false
-        AllSetView.finish(preferences: preferences, router: router) {}
+        AllSetView.finish(preferences: preferences, router: router) { () }
         XCTAssertTrue(routed)
         XCTAssertNil(preferences.persistenceFailure)
     }

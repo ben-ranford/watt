@@ -156,7 +156,7 @@ private final class SetupContextMenu: NSMenu {
         super.init(title: "")
     }
 
-    required init(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    required init(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
 private final class ActionMenuItem: NSMenuItem, NSMenuItemValidation {
@@ -170,7 +170,7 @@ private final class ActionMenuItem: NSMenuItem, NSMenuItemValidation {
         target = self
     }
 
-    required init(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { isActionEnabled() }
+    required init(coder _: NSCoder) { fatalError("init(coder:) is not supported") }
+    func validateMenuItem(_ _: NSMenuItem) -> Bool { isActionEnabled() }
     @objc private func invoke() { guard isActionEnabled() else { return }; handler() }
 }

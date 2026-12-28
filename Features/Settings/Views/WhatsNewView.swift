@@ -11,9 +11,9 @@ struct WhatsNewView: View {
     let version: String
     let notes: String?
     var needsConfiguration = false
-    var recordAppearance: () -> Void = {}
+    var recordAppearance: () -> Void = OptionalCallback.ignore
     var strikeAnchor: FinishSetupStrikeAnchor? = nil
-    var onClose: () -> Void = {}
+    var onClose: () -> Void = OptionalCallback.ignore
 
     /// Done on the automatic What's New window. Plays the Finish Setup bolt, then
     /// closes. The notes stay up until Done: appearing only records that they

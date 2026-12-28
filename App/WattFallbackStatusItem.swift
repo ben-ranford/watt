@@ -480,7 +480,7 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
 
     /// The popover is reused, but its SwiftUI tree is not. Leaving the hosting
     /// controller in place invalidates the hidden panel on every menu-bar sample.
-    func popoverDidClose(_ notification: Notification) {
+    func popoverDidClose(_ _: Notification) {
         if panel?.contentViewController != nil {
             panel?.contentViewController = nil
         }
@@ -531,7 +531,15 @@ final class WattFallbackStatusItem: NSObject, NSPopoverDelegate, NSWindowDelegat
             button.image = label.statusSymbolImage()
         }
         let showsTitle = label.text != nil || label.percentagePlainTitle != nil
-        button.imagePosition = label.showsSymbol ? (showsTitle ? .imageLeading : .imageOnly) : .noImage
+        button.imagePosition = if label.showsSymbol {
+            if showsTitle {
+                .imageLeading
+            } else {
+                .imageOnly
+            }
+        } else {
+            .noImage
+        }
         button.title = label.text ?? ""
         if let percentTitle = label.percentagePlainTitle {
             button.title = percentTitle

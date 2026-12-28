@@ -92,9 +92,12 @@ final class J32HelperSwitchedOffTests: XCTestCase {
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.displayMode = .components
         for freshness: ReadingFreshness in [.fresh, .stale, .unavailable] {
-            let reading = PowerReading(mode: .perComponent, watts: nil,
-                components: PowerReading.samplePerComponent.components,
-                capabilities: .init(components: .available), freshness: freshness, source: .fixture)
+            let reading = PowerReading(
+                mode: .perComponent,
+                watts: nil,
+                telemetry: .init(components: PowerReading.samplePerComponent.components),
+                observation: .init(capabilities: .init(components: .available), freshness: freshness, source: .fixture)
+            )
             XCTAssertTrue(StatusPanelModel(reading: reading, helperSwitchedOff: true).components.isEmpty)
             XCTAssertEqual(MenuBarStatusLabel(reading: reading, preferences: preferences, helperSwitchedOff: true).text, "—")
         }
@@ -141,10 +144,12 @@ final class J32HelperSwitchedOffTests: XCTestCase {
 
     #if DEBUG || SWIFT_PACKAGE
     private func recoveredReading(freshness: ReadingFreshness = .fresh) -> PowerReading {
-        PowerReading(mode: .perComponent, watts: nil,
-                     components: PowerReading.samplePerComponent.components,
-                     timestamp: Date(), capabilities: .init(components: .available),
-                     freshness: freshness, source: .helper)
+        PowerReading(
+            mode: .perComponent,
+            watts: nil,
+            telemetry: .init(components: PowerReading.samplePerComponent.components),
+            observation: .init(timestamp: Date(), capabilities: .init(components: .available), freshness: freshness, source: .helper)
+        )
     }
 
     func testRegistryExactNodeAndDarkNativeScene() throws {

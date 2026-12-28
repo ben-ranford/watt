@@ -384,7 +384,7 @@ final class C0410PanelSelection: NSObject, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in self?.synchronizeSelection() }
     }
 
-    func popoverDidClose(_ notification: Notification) { synchronizeSelection() }
+    func popoverDidClose(_ _: Notification) { synchronizeSelection() }
 
     private func synchronizeSelection() {
         applySelection(isPresented: popover.isShown)

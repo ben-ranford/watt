@@ -36,17 +36,7 @@ def _present(env: dict[str, str], name: str) -> bool:
     return env.get(name, '').strip() != ''
 
 
-def build_plan(
-    env: dict[str, str],
-    *,
-    require_release: bool,
-    root: Path | None = None,
-    endpoints: tuple[str, str] | None = None,
-) -> dict[str, object]:
-    errors: list[str] = []
-    messages: list[str] = []
-    version = env.get('RELEASE_VERSION', '').strip()
-    tag = env.get('RELEASE_TAG', '').strip()
+def _validate_release_version(version: str, tag: str, require_release: bool, errors: list[str]) -> None:
     if require_release or version or tag:
         try:
             release_lib.parse_version(version)
@@ -54,6 +44,8 @@ def build_plan(
         except release_lib.ReleaseError as error:
             errors.append(str(error))
 
+
+def _signing_status(env: dict[str, str], errors: list[str], messages: list[str]) -> tuple[list[str], bool]:
     missing = [name for name in DEVELOPER_ID_SECRET_NAMES if not _present(env, name)]
     team_ok = env.get('APPLE_TEAM_ID', '').strip() == DEVELOPER_ID_TEAM
     if missing:
@@ -67,14 +59,10 @@ def build_plan(
             'Archiving with Developer ID Application, hardened runtime, and a secure timestamp. '
             'The app is notarised and stapled before the zip, disk image, and update tar are packed.'
         )
+    return missing, team_ok
 
-    for name in ('WATT_UPDATE_MANIFEST_URL', 'WATT_UPDATE_ARTIFACT_URL'):
-        if _present(env, name):
-            errors.append(
-                name + ' is not a release secret. Delete it. The update URLs are committed in Resources/ReleaseIdentity.json.'
-            )
 
-    key_present = _present(env, 'WATT_UPDATE_SIGNING_KEY')
+def _resolve_endpoints(root: Path | None, endpoints: tuple[str, str] | None, errors: list[str]) -> tuple[str, str]:
     manifest_url = ''
     artifact_url = ''
     source = root or Path(__file__).resolve().parents[1]
@@ -87,6 +75,30 @@ def build_plan(
     except release_lib.ReleaseError as error:
         errors.append(str(error))
         manifest_url, artifact_url = '', ''
+    return manifest_url, artifact_url
+
+
+def build_plan(
+    env: dict[str, str],
+    *,
+    require_release: bool,
+    root: Path | None = None,
+    endpoints: tuple[str, str] | None = None,
+) -> dict[str, object]:
+    errors: list[str] = []
+    messages: list[str] = []
+    version = env.get('RELEASE_VERSION', '').strip()
+    tag = env.get('RELEASE_TAG', '').strip()
+    _validate_release_version(version, tag, require_release, errors)
+    missing, team_ok = _signing_status(env, errors, messages)
+    for name in ('WATT_UPDATE_MANIFEST_URL', 'WATT_UPDATE_ARTIFACT_URL'):
+        if _present(env, name):
+            errors.append(
+                name + ' is not a release secret. Delete it. The update URLs are committed in Resources/ReleaseIdentity.json.'
+            )
+
+    key_present = _present(env, 'WATT_UPDATE_SIGNING_KEY')
+    manifest_url, artifact_url = _resolve_endpoints(root, endpoints, errors)
     embed_update = manifest_url != '' and artifact_url != ''
     if embed_update:
         messages.append(

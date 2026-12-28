@@ -31,15 +31,21 @@ final class J15PreviewTests: XCTestCase {
 
     func testUnavailableTelemetryNeverShowsSampleValues() {
         for capability in [Capability.unsupported, .permissionRequired, .disconnected, .unknown] {
-            let reading = PowerReading(mode: .perComponent, watts: nil,
-                components: PowerReading.sampleCharging.components,
-                capabilities: .init(components: capability), source: .helper)
+            let reading = PowerReading(
+                mode: .perComponent,
+                watts: nil,
+                telemetry: .init(components: PowerReading.sampleCharging.components),
+                observation: .init(capabilities: .init(components: capability), source: .helper)
+            )
             XCTAssertEqual(ComponentPreviewView.value(for: "CPU", reading: reading), "—")
         }
         for freshness in [ReadingFreshness.stale, .unavailable] {
-            let reading = PowerReading(mode: .perComponent, watts: nil,
-                components: PowerReading.sampleCharging.components,
-                capabilities: .init(components: .available), freshness: freshness, source: .helper)
+            let reading = PowerReading(
+                mode: .perComponent,
+                watts: nil,
+                telemetry: .init(components: PowerReading.sampleCharging.components),
+                observation: .init(capabilities: .init(components: .available), freshness: freshness, source: .helper)
+            )
             XCTAssertEqual(ComponentPreviewView.value(for: "CPU", reading: reading), "—")
         }
     }

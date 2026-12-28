@@ -33,8 +33,13 @@ final class CarbonHistoryMigrationTests: XCTestCase {
     }
 
     private func reading(_ time: Date) -> PowerReading {
-        PowerReading(mode: .chargerInput, watts: nil, timestamp: time, batteryState: .charging,
-                     capabilities: .init(battery: .unknown, charger: .available), source: .fixture, chargerWatts: 60)
+        PowerReading(
+            mode: .chargerInput,
+            watts: nil,
+            battery: .init(batteryState: .charging),
+            telemetry: .init(chargerWatts: 60),
+            observation: .init(timestamp: time, capabilities: .init(battery: .unknown, charger: .available), source: .fixture)
+        )
     }
 
     func testMigrationPreservesBucketsGridCooldownAndHighWater() throws {
@@ -50,7 +55,8 @@ final class CarbonHistoryMigrationTests: XCTestCase {
             XCTAssertEqual(store.cachedGrid(for: .nsw, source: .aemo)?.actuals.first?.gramsPerKWh, 300)
             XCTAssertEqual(store.cooldown(for: .nsw, source: .aemo)?.failures, 2)
             XCTAssertNil(store.cooldown(for: .nsw, source: .openElectricity))
-            let before = day.addingTimeInterval(540), cutoff = day.addingTimeInterval(600)
+            let before = day.addingTimeInterval(540)
+            let cutoff = day.addingTimeInterval(600)
             store.record(reading: reading(before), region: .nsw, source: .openElectricity, at: cutoff)
             store.record(reading: reading(cutoff), region: .nsw, source: .openElectricity, at: cutoff)
             XCTAssertEqual(store.buckets.count, 2)
@@ -156,15 +162,22 @@ final class CarbonHistoryMigrationTests: XCTestCase {
         let store = CarbonHistoryStore()
         let source = CarbonDataSource.openElectricity
         let boundary = day.addingTimeInterval(300)
-        let before = boundary.addingTimeInterval(-30), after = boundary.addingTimeInterval(30)
+        let before = boundary.addingTimeInterval(-30)
+        let after = boundary.addingTimeInterval(30)
         store.record(reading: reading(before), region: .nsw, source: source, at: before)
         store.record(reading: reading(after), region: .nsw, source: source, at: after)
         XCTAssertEqual(store.buckets.map(\.wattHours), [0.5, 0.5])
         XCTAssertEqual(store.buckets.map(\.coveredSeconds), [30, 30])
         let correctionTime = day.addingTimeInterval(47 * 3_600)
         func apply(_ factor: Double) {
-            let grid = CarbonGridSnapshot(region: .nsw, actuals: [.init(start: day, end: boundary, gramsPerKWh: factor)],
-                                          forecasts: [], forecastFetchedAt: nil, fetchedAt: correctionTime, source: source)
+            let grid = CarbonGridSnapshot(
+                region: .nsw,
+                actuals: [.init(start: day, end: boundary, gramsPerKWh: factor)],
+                forecasts: [],
+                forecastFetchedAt: nil,
+                fetchedAt: correctionTime,
+                metadata: .init(source: source)
+            )
             store.applyGrid(grid, at: correctionTime, matchHistory: true)
         }
         apply(400)
@@ -178,10 +191,15 @@ final class CarbonHistoryMigrationTests: XCTestCase {
         XCTAssertNotNil(store.cachedGrid(for: .nsw, source: source))
         XCTAssertNotNil(store.cachedGrid(for: .nsw, source: .aemo))
         let expired = correctionTime.addingTimeInterval(2 * 3_600)
-        let late = CarbonGridSnapshot(region: .nsw,
-                                      actuals: [.init(start: day, end: boundary, gramsPerKWh: 900),
+        let late = CarbonGridSnapshot(
+            region: .nsw,
+            actuals: [.init(start: day, end: boundary, gramsPerKWh: 900),
                                                 .init(start: boundary, end: boundary.addingTimeInterval(300), gramsPerKWh: 900)],
-                                      forecasts: [], forecastFetchedAt: nil, fetchedAt: expired, source: source)
+            forecasts: [],
+            forecastFetchedAt: nil,
+            fetchedAt: expired,
+            metadata: .init(source: source)
+        )
         store.applyGrid(late, at: expired, matchHistory: true)
         XCTAssertEqual(store.buckets.map(\.estimatedGrams), [0.1, nil])
     }
@@ -197,19 +215,20 @@ final class CarbonHistoryMigrationTests: XCTestCase {
             let regions = CarbonRegion.allCases.filter { $0 != .greatBritain }
             let source = CarbonDataSource.openElectricity
             let now = day.addingTimeInterval(9_600 * 300)
+            let factors = (0..<576).map { index in
+                let start = now.addingTimeInterval(Double(index - 576) * 300)
+                return CarbonIntensityInterval(start: start, end: start.addingTimeInterval(300), gramsPerKWh: 200)
+            }
             let grids = Dictionary(uniqueKeysWithValues: regions.map { region in
-                let factors = (0..<576).map { index in
-                    let start = now.addingTimeInterval(Double(index - 576) * 300)
-                    return CarbonIntensityInterval(start: start, end: start.addingTimeInterval(300), gramsPerKWh: 200)
-                }
-                return ("\(region.rawValue)-\(source.rawValue)", CarbonGridSnapshot(region: region, actuals: factors,
-                        forecasts: [], forecastFetchedAt: nil, fetchedAt: now, source: source))
+                ("\(region.rawValue)-\(source.rawValue)", CarbonGridSnapshot(region: region, actuals: factors,
+                    forecasts: [], forecastFetchedAt: nil, fetchedAt: now, metadata: .init(source: source)))
             })
-            var buckets = regions.flatMap { region in
-                (0..<9_600).map { index in
+            var buckets: [CarbonEnergyBucket] = []
+            for region in regions {
+                for index in 0..<9_600 {
                     let adjusted = day.addingTimeInterval(Double(index) * 300)
-                    return CarbonEnergyBucket(region: region, start: adjusted, end: adjusted.addingTimeInterval(300),
-                                              wattHours: 1, coveredSeconds: 60, gramsPerKWh: 200, source: source)
+                    buckets.append(CarbonEnergyBucket(region: region, start: adjusted, end: adjusted.addingTimeInterval(300),
+                                                       wattHours: 1, coveredSeconds: 60, gramsPerKWh: 200, source: source))
                 }
             }
             // Count and encoded cap are independently checked before accepting persisted data.

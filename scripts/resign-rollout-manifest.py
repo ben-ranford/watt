@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_lib
+from release_paths import checked_artifact_path
 import rollout_manifest
 
 
@@ -65,7 +66,8 @@ def main() -> None:
     if action not in rollout_manifest.ACTIONS:
         raise release_lib.ReleaseError('unknown rollout action')
     now = args.now if args.now is not None else int(__import__('time').time())
-    document = json.loads(args.manifest.read_text(encoding='utf-8'))
+    manifest_path = checked_artifact_path(args.manifest)
+    document = json.loads(manifest_path.read_text(encoding='utf-8'))
     if not isinstance(document, dict):
         raise release_lib.ReleaseError('manifest is not a signed update document')
     try:
@@ -118,7 +120,7 @@ def main() -> None:
         directory = Path(temporary)
         pem = signer._pem_from_env(directory)
         new_signature = signer.sign_payload(pem, new_payload, directory)
-    args.manifest.write_bytes(release_lib.signed_update_document(new_payload, new_signature) + b'\n')
+    manifest_path.write_bytes(release_lib.signed_update_document(new_payload, new_signature) + b'\n')
     _emit('changed', 'true')
     _emit('deploy', 'true')
 
@@ -126,6 +128,6 @@ def main() -> None:
 if __name__ == '__main__':
     try:
         main()
-    except (release_lib.ReleaseError, rollout_manifest.RolloutError, OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)

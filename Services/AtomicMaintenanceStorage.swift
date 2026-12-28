@@ -48,7 +48,10 @@ final class AtomicMaintenanceStorage: PreferenceStorage {
               key.first != "." else { throw ServiceFailure.persistence }
         let current = try BoundedUSTAR.openDirectory(directory)
         defer { Darwin.close(current) }
-        var before = stat(), now = stat(), heldLock = stat(), visibleLock = stat()
+        var before = stat()
+        var now = stat()
+        var heldLock = stat()
+        var visibleLock = stat()
         guard fstat(directoryFD, &before) == 0, fstat(current, &now) == 0,
               before.st_dev == now.st_dev, before.st_ino == now.st_ino,
               now.st_uid == geteuid(), now.st_mode & 0o077 == 0,
@@ -68,7 +71,8 @@ final class AtomicMaintenanceStorage: PreferenceStorage {
         guard fstat(fd, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
               metadata.st_uid == geteuid(), metadata.st_mode & 0o077 == 0, metadata.st_nlink == 1,
               metadata.st_size >= 0, metadata.st_size <= maximumBytes else { throw ServiceFailure.persistence }
-        var data = Data(), buffer = [UInt8](repeating: 0, count: 8192)
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 8192)
         while true {
             let count = Darwin.read(fd, &buffer, buffer.count)
             if count < 0 && errno == EINTR { continue }

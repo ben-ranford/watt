@@ -16,7 +16,7 @@ public enum FixtureLaunchSelection: Equatable, Sendable {
         if let gallery = GalleryFixture(rawValue: value) { return .gallery(gallery) }
         let parts = value.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard (1...2).contains(parts.count), !parts.contains("") else { throw FixtureError.invalidArguments }
-            if ["J7.2", "J7.3", "J7.4", "J8.1", "J8.2", "J8.3", "J9.1", "J9.2", "J9.3", "J10.1", "J10.2", "J10.3", "J10.4", "J10.5", "J10.6", "J10.7", "J10.8", "J11.1", "J11.2", "J11.3", "J12.1", "J12.2", "J12.3", "J12.4", "J12.5"].contains(parts[0]), value != parts[0] + "/base" { throw FixtureError.invalidArguments }
+            if ["J7.2", "J7.3", "J7.4", "J8.1", "J8.2", "J8.3", "J9.1", "J9.2", "J9.3", "J10.1", "J10.2", "J10.3", "J10.4", "J10.5", "J10.6", "J10.7", "J10.8", "J11.1", "J11.2", "J11.3", "J12.1", "J12.2", "J12.3", "J12.4", "J12.5"].contains(parts[0]), parts != [parts[0], "base"] { throw FixtureError.invalidArguments }
         return .story(try ScenarioRegistry.resolve(parts[0], variant: parts.count == 2 ? parts[1] : "base"))
     }
 

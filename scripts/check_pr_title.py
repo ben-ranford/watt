@@ -41,28 +41,30 @@ TITLE = re.compile(
 )
 KEBAB = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 
+CHANGE_TYPE_HEADING = 'Change type'
+TEST_PLAN_HEADING = 'Test plan'
+
 # Required H2s, in template order. Assumptions sits between Test plan and Docs.
 REQUIRED_HEADINGS = (
     'Summary',
     'Linked issue',
-    'Change type',
+    CHANGE_TYPE_HEADING,
     'Validation',
-    'Test plan',
+    TEST_PLAN_HEADING,
     'Docs and changelog',
 )
 OPTIONAL_HEADING = 'Assumptions to confirm'
 HEADING_ORDER = (
     'Summary',
     'Linked issue',
-    'Change type',
+    CHANGE_TYPE_HEADING,
     'Validation',
-    'Test plan',
+    TEST_PLAN_HEADING,
     OPTIONAL_HEADING,
     'Docs and changelog',
 )
 
-ATX = re.compile(r'^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$')
-CHECKBOX = re.compile(r'^[ \t]*-[ \t]+\[([ xX])\][ \t]*(.*)$')
+CHECKBOX = re.compile(r'^[ \t]*-[ \t]+\[([ xX])\](.*)$')
 HTML_COMMENT = re.compile(r'<!--.*?-->', re.DOTALL)
 
 # 10–12 uppercase letters and digits. Commit SHAs are hex (or longer than 12).
@@ -237,10 +239,17 @@ def headings(body: str) -> list[tuple[int, int, str]]:
     for index, line in enumerate(lines):
         if not visible[index]:
             continue
-        match = ATX.fullmatch(line)
-        if match is None:
+        level = len(line) - len(line.lstrip('#'))
+        if not 1 <= level <= 6:
             continue
-        found.append((index, len(match.group(1)), match.group(2).strip()))
+        tail = line[level:]
+        if len(tail) < 2 or tail[0] not in ' \t':
+            continue
+        content = tail.strip(' \t')
+        text = content.rstrip('#').rstrip(' \t')
+        if not text and content.startswith('#'):
+            text = '#'  # The heading must retain at least one content character.
+        found.append((index, level, text.strip()))
     return found
 
 
@@ -281,7 +290,7 @@ def _checkbox_mark(line: str) -> tuple[str, str] | None:
     match = CHECKBOX.match(line)
     if match is None:
         return None
-    return match.group(1), match.group(2)
+    return match.group(1), match.group(2).lstrip(' \t')
 
 
 def classify_bump(label: str) -> str | None:
@@ -319,6 +328,40 @@ def expected_bump(title: str, body: str) -> str | None:
     return 'none'
 
 
+def _missing_heading_problems(allowed: list[str], wrong_level: dict[str, int], problems: list[str]) -> None:
+    for name in REQUIRED_HEADINGS:
+        if name in allowed:
+            continue
+        if name in wrong_level:
+            problems.append(
+                'Heading "%s %s" must be the H2 "## %s".'
+                % ('#' * wrong_level[name], name, name)
+            )
+        elif name == TEST_PLAN_HEADING:
+            problems.append(
+                'Missing "## Test plan". Add that heading with at least one '
+                'checkbox (`- [ ]` or `- [x]`).'
+            )
+        else:
+            problems.append('Missing "## %s".' % name)
+
+
+def _unexpected_heading_problems(h2s: list[str], problems: list[str]) -> None:
+    for text in h2s:
+        if text in REQUIRED_HEADINGS or text == OPTIONAL_HEADING:
+            continue
+        if text.casefold().startswith(OPTIONAL_HEADING.casefold()):
+            problems.append(
+                'Unexpected heading "## %s". Name that section exactly '
+                '"## Assumptions to confirm".' % text
+            )
+        else:
+            problems.append(
+                'Unexpected heading "## %s". Keep the headings from the pull request template.'
+                % text
+            )
+
+
 def _heading_problems(body: str) -> list[str]:
     problems: list[str] = []
     found = headings(body)
@@ -337,37 +380,11 @@ def _heading_problems(body: str) -> list[str]:
         for _index, level, text in found
         if level != 2 and text not in h2s and (text in REQUIRED_HEADINGS or text == OPTIONAL_HEADING)
     }
-    for text in h2s:
-        if text in REQUIRED_HEADINGS or text == OPTIONAL_HEADING:
-            continue
-        if text.casefold().startswith('assumptions to confirm'):
-            problems.append(
-                'Unexpected heading "## %s". Name that section exactly '
-                '"## Assumptions to confirm".' % text
-            )
-        else:
-            problems.append(
-                'Unexpected heading "## %s". Keep the headings from the pull request template.'
-                % text
-            )
+    _unexpected_heading_problems(h2s, problems)
     allowed = [text for text in h2s if text in REQUIRED_HEADINGS or text == OPTIONAL_HEADING]
     if len(allowed) != len(set(allowed)):
         problems.append('A template heading is repeated. Keep each heading once.')
-    for name in REQUIRED_HEADINGS:
-        if name in allowed:
-            continue
-        if name in wrong_level:
-            problems.append(
-                'Heading "%s %s" must be the H2 "## %s".'
-                % ('#' * wrong_level[name], name, name)
-            )
-        elif name == 'Test plan':
-            problems.append(
-                'Missing "## Test plan". Add that heading with at least one '
-                'checkbox (`- [ ]` or `- [x]`).'
-            )
-        else:
-            problems.append('Missing "## %s".' % name)
+    _missing_heading_problems(allowed, wrong_level, problems)
     canonical = [
         name for name in HEADING_ORDER
         if name != OPTIONAL_HEADING or OPTIONAL_HEADING in allowed
@@ -436,32 +453,36 @@ def _assumption_problems(section: str) -> list[str]:
     ]
 
 
+def _misplaced_section_problems(text: str, sections: dict[str, str], problems: list[str]) -> None:
+    h2_texts = set(sections)
+    for index, level, heading in headings(text):
+        if level == 2 or heading in h2_texts:
+            continue
+        section = _section_text(text, index, level)
+        if heading == TEST_PLAN_HEADING:
+            problems.extend(_test_plan_problems(section))
+        elif heading.casefold().startswith(OPTIONAL_HEADING.casefold()):
+            problems.extend(_assumption_problems(section))
+    for heading, section in sections.items():
+        if heading == OPTIONAL_HEADING:
+            continue
+        if heading.casefold().startswith(OPTIONAL_HEADING.casefold()):
+            problems.extend(_assumption_problems(section))
+
+
 def description_problems(title: str, body: str) -> list[str]:
     text = body.replace('\r\n', '\n').replace('\r', '\n')
     problems = _heading_problems(text)
     sections = section_bodies(text)
     if 'Summary' in sections:
         problems.extend(_summary_problems(sections['Summary']))
-    if 'Change type' in sections:
-        problems.extend(_change_type_problems(sections['Change type'], expected_bump(title, text)))
-    if 'Test plan' in sections:
-        problems.extend(_test_plan_problems(sections['Test plan']))
+    if CHANGE_TYPE_HEADING in sections:
+        problems.extend(_change_type_problems(sections[CHANGE_TYPE_HEADING], expected_bump(title, text)))
+    if TEST_PLAN_HEADING in sections:
+        problems.extend(_test_plan_problems(sections[TEST_PLAN_HEADING]))
     if OPTIONAL_HEADING in sections:
         problems.extend(_assumption_problems(sections[OPTIONAL_HEADING]))
-    h2_texts = set(sections)
-    for index, level, heading in headings(text):
-        if level == 2 or heading in h2_texts:
-            continue
-        section = _section_text(text, index, level)
-        if heading == 'Test plan':
-            problems.extend(_test_plan_problems(section))
-        elif heading.casefold().startswith('assumptions to confirm'):
-            problems.extend(_assumption_problems(section))
-    for heading, section in sections.items():
-        if heading == OPTIONAL_HEADING:
-            continue
-        if heading.casefold().startswith('assumptions to confirm'):
-            problems.extend(_assumption_problems(section))
+    _misplaced_section_problems(text, sections, problems)
     return problems
 
 

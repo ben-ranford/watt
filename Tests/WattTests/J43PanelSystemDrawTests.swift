@@ -40,10 +40,14 @@ final class J43PanelSystemDrawTests: XCTestCase {
         XCTAssertTrue(StatusPanelModel(reading: reading, componentReadingsEnabled: false).components.isEmpty)
         XCTAssertTrue(StatusPanelModel(reading: reading, helperSwitchedOff: true).components.isEmpty)
         for freshness in [ReadingFreshness.fresh, .stale, .unavailable] {
-            let sample = PowerReading(mode: .systemDraw, watts: nil, components: reading.components,
-                batteryState: .noBattery, capabilities: .init(battery: .unsupported,
-                    charger: .unsupported, systemDraw: .available, components: .permissionRequired),
-                freshness: freshness, source: .helper, systemWatts: 38.2)
+            let sample = PowerReading(
+                mode: .systemDraw,
+                watts: nil,
+                battery: .init(batteryState: .noBattery),
+                telemetry: .init(components: reading.components, systemWatts: 38.2),
+                observation: .init(capabilities: .init(battery: .unsupported,
+                    charger: .unsupported, systemDraw: .available, components: .permissionRequired), freshness: freshness, source: .helper)
+            )
             let model = StatusPanelModel(reading: sample)
             XCTAssertTrue(model.isDesktop)
             XCTAssertTrue(model.components.isEmpty)
@@ -51,9 +55,13 @@ final class J43PanelSystemDrawTests: XCTestCase {
             XCTAssertEqual(model.subtitle, freshness == .fresh ? "No battery, so it’s all draw" : "Usually right after wake. Watt? tries again every few seconds.")
             if freshness == .stale { XCTAssertTrue(model.accessibilitySummary.contains("Stale reading")) }
         }
-        let stale = PowerReading(mode: .systemDraw, watts: nil, components: reading.components,
-            batteryState: .noBattery, capabilities: reading.capabilities,
-            freshness: .stale, source: .helper, systemWatts: 38.2)
+        let stale = PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            telemetry: .init(components: reading.components, systemWatts: 38.2),
+            observation: .init(capabilities: reading.capabilities, freshness: .stale, source: .helper)
+        )
         XCTAssertTrue(StatusPanelModel(reading: stale).components.isEmpty)
         XCTAssertFalse(StatusPanelModel(reading: .unavailable).isDesktop)
         XCTAssertFalse(StatusPanelModel(reading: .sampleCharging).isDesktop)
@@ -74,7 +82,7 @@ final class J43PanelSystemDrawTests: XCTestCase {
         let host = NSHostingView(rootView: panel)
         let withoutComponents = NSHostingView(rootView: StatusPanelView(
             reading: J43FixtureLaunch.reading, componentReadingsEnabled: false,
-            onSettings: {}, onQuit: {}))
+            onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         XCTAssertEqual(host.fittingSize.width, 320, accuracy: 1)
         XCTAssertNil(StatusPanelModel(reading: J43FixtureLaunch.reading).panelHeight)
         XCTAssertGreaterThan(host.fittingSize.height, withoutComponents.fittingSize.height)

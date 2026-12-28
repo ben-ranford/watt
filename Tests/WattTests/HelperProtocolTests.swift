@@ -9,7 +9,7 @@ final class HelperProtocolTests: XCTestCase {
         let data = try HelperWire.encode(request)
         XCTAssertEqual(try HelperWire.decodeRequest(data), request)
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        object["executable"] = "/bin/sh"
+        object["executable"] = FixtureLocations.shell
         XCTAssertThrowsError(try HelperWire.decodeRequest(JSONSerialization.data(withJSONObject: object)))
         object.removeValue(forKey: "executable")
         object["version"] = 999
@@ -28,23 +28,37 @@ final class HelperProtocolTests: XCTestCase {
         let data = try HelperWire.encode(reply)
         XCTAssertEqual(try HelperWire.decodeReply(data, for: request), reply)
         XCTAssertThrowsError(try HelperWire.decodeReply(data, for: .init(command: .ping, generation: UUID())))
-        let capture = HelperCapture(startedAt: Date(), duration: 1, stdout: Data(), stderr: Data(),
-                                    exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let capture = HelperCapture(
+            startedAt: Date(),
+            duration: 1,
+            stdout: Data(),
+            stderr: Data(),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
         XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: request, build: "test", daemonInstance: UUID(),
                                                                status: .sourceUnvalidated, capture: capture)))
     }
 
     func testMaximumDiagnosticCaptureFitsSerializedBudget() throws {
         let request = HelperRequest(command: .diagnosticCapture, generation: UUID())
-        let capture = HelperCapture(startedAt: Date(), duration: 1,
-                                    stdout: Data(repeating: 0, count: HelperLimits.captureBytes), stderr: Data(),
-                                    exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let capture = HelperCapture(
+            startedAt: Date(),
+            duration: 1,
+            stdout: Data(repeating: 0, count: HelperLimits.captureBytes),
+            stderr: Data(),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
         let reply = HelperReply(request: request, build: "test", daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
         let data = try HelperWire.encode(reply)
         XCTAssertLessThan(data.count, HelperLimits.diagnosticReplyBytes)
         XCTAssertEqual(try HelperWire.decodeReply(data, for: request), reply)
-        let oversized = HelperCapture(startedAt: Date(), duration: 1, stdout: capture.stdout, stderr: Data([1]),
-                                      exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let oversized = HelperCapture(
+            startedAt: Date(),
+            duration: 1,
+            stdout: capture.stdout,
+            stderr: Data([1]),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
         XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: request, build: "test", daemonInstance: UUID(),
                                                                status: .sourceUnvalidated, capture: oversized)))
     }
@@ -59,9 +73,13 @@ final class HelperProtocolTests: XCTestCase {
 
     func testSampleReplyCarriesCaptureWithinDiagnosticBudget() throws {
         let request = HelperRequest(command: .sample, generation: UUID())
-        let capture = HelperCapture(startedAt: Date(), duration: 1.2,
-                                    stdout: Data(repeating: 0x20, count: 80_000), stderr: Data(),
-                                    exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let capture = HelperCapture(
+            startedAt: Date(),
+            duration: 1.2,
+            stdout: Data(repeating: 0x20, count: 80_000),
+            stderr: Data(),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
         let reply = HelperReply(request: request, build: "test", daemonInstance: UUID(),
                                 status: .sourceUnvalidated, capture: capture)
         let data = try HelperWire.encode(reply)
@@ -73,9 +91,13 @@ final class HelperProtocolTests: XCTestCase {
     func testAppEnergyHasIndependentBoundedCaptureAndReplyBudget() throws {
         let energy = HelperRequest(command: .appEnergySample, generation: UUID())
         let components = HelperRequest(command: .sample, generation: UUID())
-        let capture = HelperCapture(startedAt: Date(), duration: 5.2,
-                                    stdout: Data(repeating: 0x20, count: HelperLimits.appEnergyCaptureBytes),
-                                    stderr: .init(), exitStatus: 0, status: .completed, terminationConfirmed: true)
+        let capture = HelperCapture(
+            startedAt: Date(),
+            duration: 5.2,
+            stdout: Data(repeating: 0x20, count: HelperLimits.appEnergyCaptureBytes),
+            stderr: .init(),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
         let reply = HelperReply(request: energy, build: "test", daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
         let encoded = try HelperWire.encode(reply)
         XCTAssertGreaterThan(encoded.count, HelperLimits.diagnosticReplyBytes)
@@ -83,15 +105,19 @@ final class HelperProtocolTests: XCTestCase {
         XCTAssertEqual(try HelperWire.decodeReply(encoded, for: energy), reply)
         XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: components, build: "test", daemonInstance: UUID(),
                                                                status: .sourceUnvalidated, capture: capture)))
-        let oversized = HelperCapture(startedAt: capture.startedAt, duration: capture.duration,
-                                      stdout: capture.stdout, stderr: Data([1]), exitStatus: 0,
-                                      status: .completed, terminationConfirmed: true)
+        let oversized = HelperCapture(
+            startedAt: capture.startedAt,
+            duration: capture.duration,
+            stdout: capture.stdout,
+            stderr: Data([1]),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
         XCTAssertThrowsError(try HelperWire.encode(HelperReply(request: energy, build: "test", daemonInstance: UUID(),
                                                                status: .sourceUnvalidated, capture: oversized)))
     }
 
     func testFixedCommandMatchesLocalHelp() {
-        XCTAssertEqual(FixedPowerSampler.executable, "/usr/bin/powermetrics")
+        XCTAssertEqual(FixedPowerSampler.executable, FixtureLocations.powerMetrics)
         XCTAssertEqual(FixedPowerSampler.arguments, ["-f", "plist", "-n", "1", "-i", "1000", "-s", "cpu_power,gpu_power"])
         XCTAssertEqual(FixedPowerSampler.appEnergyArguments, ["-f", "plist", "-a", "0", "-i", "5000", "-n", "1", "-s", "tasks", "--show-process-energy", "--show-process-coalition", "--show-responsible-pid"])
     }
@@ -102,8 +128,13 @@ private actor CountingCaptureRunner: HelperCaptureRunning {
     func capture() async -> HelperCapture {
         count += 1
         try? await Task.sleep(for: .milliseconds(50))
-        return .init(startedAt: Date(), duration: 0.05, stdout: Data(), stderr: Data(),
-                     exitStatus: 0, status: .completed, terminationConfirmed: true)
+        return .init(
+            startedAt: Date(),
+            duration: 0.05,
+            stdout: Data(),
+            stderr: Data(),
+            termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+        )
     }
 }
 
@@ -115,12 +146,22 @@ private actor CancellationCaptureRunner: HelperCaptureRunning {
         starts += 1
         do {
             try await Task.sleep(for: .seconds(30))
-            return .init(startedAt: Date(), duration: 30, stdout: .init(), stderr: .init(),
-                         exitStatus: 0, status: .completed, terminationConfirmed: true)
+            return .init(
+                startedAt: Date(),
+                duration: 30,
+                stdout: .init(),
+                stderr: .init(),
+                termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+            )
         } catch {
             cancellations += 1
-            return .init(startedAt: Date(), duration: 0, stdout: .init(), stderr: .init(),
-                         exitStatus: nil, status: .cancelled, terminationConfirmed: true)
+            return .init(
+                startedAt: Date(),
+                duration: 0,
+                stdout: .init(),
+                stderr: .init(),
+                termination: .init(exitStatus: nil, status: .cancelled, terminationConfirmed: true)
+            )
         }
     }
 }
@@ -148,10 +189,12 @@ final class HelperSamplerTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(remaining, 1)
         XCTAssertEqual(earlyCancellation, 0)
         second.cancel()
-        let firstResult = await first.value, secondResult = await second.value
+        let firstResult = await first.value
+        let secondResult = await second.value
         XCTAssertNil(firstResult)
         XCTAssertNil(secondResult)
-        let starts = await runner.starts, cancellations = await runner.cancellations
+        let starts = await runner.starts
+        let cancellations = await runner.cancellations
         XCTAssertEqual(starts, 1)
         XCTAssertEqual(cancellations, 1)
         let skipped = await coordinator.capture()
@@ -194,7 +237,8 @@ final class HelperSamplerTests: XCTestCase, @unchecked Sendable {
 
     func testDifferentModesDoNotShareOrBypassBudget() async {
         let clock = HelperTestClock()
-        let componentRunner = CountingCaptureRunner(), appRunner = CountingCaptureRunner()
+        let componentRunner = CountingCaptureRunner()
+        let appRunner = CountingCaptureRunner()
         let coordinator = HelperSamplerCoordinator(runner: componentRunner, energyRunner: appRunner, now: { clock.now() })
         let first = Task { await coordinator.capture() }
         while await componentRunner.count == 0 { await Task.yield() }
@@ -231,8 +275,13 @@ private final class HelperTestClock: @unchecked Sendable {
 
 private struct InterruptedCaptureRunner: HelperCaptureRunning {
     func capture() async -> HelperCapture {
-        .init(startedAt: Date(), duration: 4, stdout: Data(), stderr: Data(),
-              exitStatus: nil, status: .interrupted, terminationConfirmed: false)
+        .init(
+            startedAt: Date(),
+            duration: 4,
+            stdout: Data(),
+            stderr: Data(),
+            termination: .init(exitStatus: nil, status: .interrupted, terminationConfirmed: false)
+        )
     }
 }
 

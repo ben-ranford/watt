@@ -139,7 +139,10 @@ public final class MaintenanceRemovalSession {
 
     private func validateOwnership() throws {
         let visible = try BoundedUSTAR.openDirectory(directoryURL); defer { close(visible) }
-        var held = stat(), current = stat(), heldLock = stat(), currentLock = stat()
+        var held = stat()
+        var current = stat()
+        var heldLock = stat()
+        var currentLock = stat()
         guard fstat(directory, &held) == 0, fstat(visible, &current) == 0,
               held.st_dev == current.st_dev, held.st_ino == current.st_ino,
               current.st_uid == getuid(), current.st_mode & 0o077 == 0,

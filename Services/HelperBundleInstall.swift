@@ -143,7 +143,7 @@ enum HelperBundleInstall {
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
         let source = "do shell script \"\(escaped)\" with administrator privileges"
-        return privilegedOutcome(execute("/usr/bin/osascript", ["-e", source], timeout: timeout))
+        return privilegedOutcome(execute(SystemFilePaths.appleScript, ["-e", source], timeout: timeout))
     }
 
     static func privilegedOutcome(_ run: ProcessRun) -> Result<String, ServiceFailure> {

@@ -26,7 +26,9 @@ jobs:
           # The manifest check compares against published vX.Y.Z tags.
           fetch-tags: true
       - name: Check release scripts
-        run: python3 scripts/test_release_pipeline.py
+        run: |
+          python3 scripts/test_release_pipeline.py
+          python3 scripts/test_release_paths.py
 
   release-please:
     name: Release Please

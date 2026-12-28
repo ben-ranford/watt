@@ -367,8 +367,6 @@ struct SettingsRootView: View {
                         .disabled(!router.settingsHelperSetup.canEnableAppEnergyImpact)
 
                     }
-                }
-                if !helperExcerpt && !menuBarExcerpt {
                     if let session = carbonSession {
                         CarbonSettingsView(session: session)
                         Section("History") {
@@ -941,7 +939,7 @@ final class SettingsHelperSetup: ObservableObject {
         helperSwitchedOff = false
     }
     private var failureReported = false
-    var onNotApproved: (ServiceFailure) -> Void = { _ in }
+    var onNotApproved: (ServiceFailure) -> Void = OptionalCallback.ignore
     private weak var activePreferences: PreferencesStore?
     let approvals: HelperApprovalStore
     @Published var service: (any HelperService)? {
@@ -1282,7 +1280,13 @@ final class SettingsHelperSetup: ObservableObject {
         guard helperServiceAvailable else {
             return unavailableReason == .installationRequired ? installPresence.statusTitle : "Unavailable"
         }
-        return state == .requiresApproval ? SettingsHelperRows.pendingStatus : helperResponding ? "On" : "Off"
+        return if state == .requiresApproval {
+            SettingsHelperRows.pendingStatus
+        } else if helperResponding {
+            "On"
+        } else {
+            "Off"
+        }
     }
     var statusSubtitle: String {
         guard helperServiceAvailable else {
@@ -1313,8 +1317,14 @@ final class SettingsHelperSetup: ObservableObject {
             self.attempt = UUID()
             self.helperSwitchedOff = true // Loss stays visible even if withdrawing intent cannot persist.
             self.failureReported = true
-            self.applyStatus(updated == .awaitingApproval ? .pending :
-                updated == .disabled ? .failed(.denied) : .failed(.disconnected))
+            let status: HelperReconciliation = if updated == .awaitingApproval {
+                .pending
+            } else if updated == .disabled {
+                .failed(.denied)
+            } else {
+                .failed(.disconnected)
+            }
+            self.applyStatus(status)
         }
     }
 
@@ -1386,7 +1396,13 @@ final class SettingsHelperSetup: ObservableObject {
             activeToken = nil
             do { try approvals.withdraw(.settings, reason: reason) }
             catch { state = .failed(.persistence); return }
-            state = reason == .denied ? .denied : reason == .cancelled ? .cancelled : .failed(reason)
+            state = if reason == .denied {
+                .denied
+            } else if reason == .cancelled {
+                .cancelled
+            } else {
+                .failed(reason)
+            }
         }
     }
     var actionTitle: String {
@@ -1459,10 +1475,9 @@ final class SettingsHelperSetup: ObservableObject {
             guard attempt == current else { return }
             let request = try approvals.join(.settings, reconciled: status)
             activeToken = request.token
-            if request.registrationRequired {
-                if case .failure(let reason) = await service.register(receipt: request.receipt) {
-                    throw reason
-                }
+            if request.registrationRequired,
+               case .failure(let reason) = await service.register(receipt: request.receipt) {
+                throw reason
             }
             guard attempt == current else { return }
             // Registration acknowledgement alone never establishes an authenticated connection.
@@ -1492,7 +1507,13 @@ final class SettingsHelperSetup: ObservableObject {
             activeToken = nil
             do { try approvals.withdraw(.settings, reason: reason) }
             catch { state = .failed(.persistence); return }
-            state = reason == .denied ? .denied : reason == .cancelled ? .cancelled : .failed(reason)
+            state = if reason == .denied {
+                .denied
+            } else if reason == .cancelled {
+                .cancelled
+            } else {
+                .failed(reason)
+            }
         }
     }
 }

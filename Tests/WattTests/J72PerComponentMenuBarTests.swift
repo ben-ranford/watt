@@ -49,7 +49,7 @@ final class J72PerComponentMenuBarTests: XCTestCase {
         preferences.selectedComponents = ["CPU"]
         XCTAssertEqual(published, [["CPU"]])
         XCTAssertNil(preferences.persistenceFailure)
-        withExtendedLifetime(observation) {}
+        withExtendedLifetime(observation) { /* The lifetime extension itself is the operation under test. */ }
     }
 
     func testUnavailableStaleAndInvalidSamplesFailClosedWithoutSymbol() {
@@ -166,7 +166,7 @@ final class J72PerComponentMenuBarTests: XCTestCase {
         }
         wait(for: [expired], timeout: 2)
         XCTAssertEqual(store.currentReading, sample)
-        withExtendedLifetime(observation) {}
+        withExtendedLifetime(observation) { /* The lifetime extension itself is the operation under test. */ }
     }
 
     func testOnlyExactBaseSelectorAndRegistryTargetAreAccepted() throws {
@@ -186,7 +186,7 @@ final class J72PerComponentMenuBarTests: XCTestCase {
         XCTAssertTrue(J72FixtureLaunch.matches(arguments: arguments))
         XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: arguments))
         #endif
-        for selector in ["J7.2", "J7.2/light", "J7.2/dark", "J7.2/unknown", "J7.2/base/extra", "J7.2/", "j7.2/base", "/base"] {
+        for selector in ["J7.2", "J7.2/light", "J7.2/dark", "J7.2/unknown", "J7.2/base/extra", "J7.2/", "j7.2/base", FixtureLocations.baseVariantSuffix] {
             let invalid = ["Watt", "--watt-fixture", selector]
             XCTAssertThrowsError(try FixtureLaunchSelection.parse(invalid))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: invalid))
@@ -224,8 +224,12 @@ final class J72PerComponentMenuBarTests: XCTestCase {
                          capability: Capability = .available, freshness: ReadingFreshness = .fresh,
                          source: ReadingSource = .fixture,
                          timestamp: Date = PowerReading.samplePerComponent.timestamp) -> PowerReading {
-        PowerReading(mode: .perComponent, watts: nil, components: components, timestamp: timestamp,
-                     capabilities: .init(components: capability), freshness: freshness, source: source)
+        PowerReading(
+            mode: .perComponent,
+            watts: nil,
+            telemetry: .init(components: components),
+            observation: .init(timestamp: timestamp, capabilities: .init(components: capability), freshness: freshness, source: source)
+        )
     }
     #endif
 }

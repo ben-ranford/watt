@@ -13,9 +13,14 @@ enum PowerMetricsFixture {
 
     static func capture(stdout: Data, duration: TimeInterval = 1.2, exitStatus: Int32? = 0,
                         status: HelperCaptureStatus = .completed, terminationConfirmed: Bool = true) -> HelperCapture {
-        HelperCapture(acquisitionID: acquisition, startedAt: started, duration: duration,
-                      stdout: stdout, stderr: Data(), exitStatus: exitStatus, status: status,
-                      terminationConfirmed: terminationConfirmed)
+        HelperCapture(
+            acquisitionID: acquisition,
+            startedAt: started,
+            duration: duration,
+            stdout: stdout,
+            stderr: Data(),
+            termination: .init(exitStatus: exitStatus, status: status, terminationConfirmed: terminationConfirmed)
+        )
     }
 
     static func reply(_ capture: HelperCapture?, status: HelperReplyStatus = .sourceUnvalidated) -> HelperReply {
@@ -47,7 +52,7 @@ enum PowerMetricsFixture {
         <key>thermal_pressure</key>
         <string>Nominal</string>
         \(processor(cpuPower: "44.0773", gpuPower: "15.3528", anePower: "0.0", combined: "59.4301",
-                    cpuEnergy: "89", gpuEnergy: "31", aneEnergy: "0", realPower: true))
+                    energy: (cpu: "89", gpu: "31", ane: "0"), realPower: true))
         <key>gpu</key>
         <dict>
         <key>freq_hz</key>
@@ -68,7 +73,7 @@ enum PowerMetricsFixture {
         <key>is_delta</key>
         <true/>
         \(processor(cpuPower: "835.188", gpuPower: "70924.6", anePower: "0.0", combined: "71759.8",
-                    cpuEnergy: "855", gpuEnergy: "72607", aneEnergy: "0", realPower: true))
+                    energy: (cpu: "855", gpu: "72607", ane: "0"), realPower: true))
         """)
     }
 
@@ -81,12 +86,12 @@ enum PowerMetricsFixture {
         <key>hw_model</key>
         <string>Mac</string>
         \(processor(cpuPower: "\(cpu)", gpuPower: "\(gpu)", anePower: "\(ane)", combined: "\(combined)",
-                    cpuEnergy: "\(cpu)", gpuEnergy: "\(gpu)", aneEnergy: "\(ane)", realPower: false))
+                    energy: (cpu: "\(cpu)", gpu: "\(gpu)", ane: "\(ane)"), realPower: false))
         """)
     }
 
     private static func processor(cpuPower: String, gpuPower: String, anePower: String, combined: String,
-                                  cpuEnergy: String, gpuEnergy: String, aneEnergy: String, realPower: Bool) -> String {
+                                  energy: (cpu: String, gpu: String, ane: String), realPower: Bool) -> String {
         let number = realPower ? "real" : "integer"
         return """
         <key>processor</key>
@@ -101,17 +106,17 @@ enum PowerMetricsFixture {
         </dict>
         </array>
         <key>ane_energy</key>
-        <integer>\(aneEnergy)</integer>
+        <integer>\(energy.ane)</integer>
         <key>ane_power</key>
         <\(number)>\(anePower)</\(number)>
         <key>combined_power</key>
         <\(number)>\(combined)</\(number)>
         <key>cpu_energy</key>
-        <integer>\(cpuEnergy)</integer>
+        <integer>\(energy.cpu)</integer>
         <key>cpu_power</key>
         <\(number)>\(cpuPower)</\(number)>
         <key>gpu_energy</key>
-        <integer>\(gpuEnergy)</integer>
+        <integer>\(energy.gpu)</integer>
         <key>gpu_power</key>
         <\(number)>\(gpuPower)</\(number)>
         </dict>

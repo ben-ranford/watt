@@ -53,8 +53,10 @@ public struct BoundedUSTAR: Sendable {
             throw ArchiveValidationError.invalidArchive
         }
         let bytes = Data(input)
-        var offset = 0, total = 0
-        var entries: [Entry] = [], names = Set<String>()
+        var offset = 0
+        var total = 0
+        var entries: [Entry] = []
+        var names = Set<String>()
         var foundEnd = false
         while offset + 512 <= bytes.count {
             let header = Array(bytes[offset..<(offset + 512)])
@@ -82,8 +84,9 @@ public struct BoundedUSTAR: Sendable {
             guard [UInt8(0), 48, 53].contains(type),
                   header[157..<257].allSatisfy({ $0 == 0 }),
                   size <= Self.maximumBytes, total <= Self.maximumBytes - size else { throw ArchiveValidationError.invalidArchive }
-            let prefix = try Self.string(header[345..<500]), name = try Self.string(header[0..<100])
-            var path = prefix.isEmpty ? name : prefix + "/" + name
+            let prefix = try Self.string(header[345..<500])
+            let name = try Self.string(header[0..<100])
+            var path = prefix.isEmpty ? name : prefix + SystemFilePaths.separator + name
             let directory = type == 53
             if directory && path.hasSuffix("/") { path.removeLast() }
             let components = path.split(separator: "/", omittingEmptySubsequences: false)
@@ -119,7 +122,8 @@ public struct BoundedUSTAR: Sendable {
     }
 
     private static func string(_ field: ArraySlice<UInt8>) throws -> String {
-        let raw = Array(field), end = raw.firstIndex(of: 0) ?? raw.count
+        let raw = Array(field)
+        let end = raw.firstIndex(of: 0) ?? raw.count
         guard raw[end...].allSatisfy({ $0 == 0 }), let result = String(bytes: raw[..<end], encoding: .utf8) else {
             throw ArchiveValidationError.invalidArchive
         }
@@ -208,7 +212,7 @@ public struct BoundedUSTAR: Sendable {
         do {
             for component in url.path.split(separator: "/") {
                 guard component != ".", component != ".." else { throw ArchiveValidationError.unsafeDestination }
-                let nextPath = built + "/" + component
+                let nextPath = built + SystemFilePaths.separator + component
                 if LaunchPathPolicy.isPrivacyProtected(path: nextPath, home: home) {
                     throw ArchiveValidationError.unsafeDestination
                 }

@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_lib
+from release_paths import checked_artifact_path
 
 
 # Homebrew cask symbols for the major macOS version this app can require.
@@ -83,6 +84,7 @@ end
 
 
 def zip_app_info(path: Path) -> dict[str, str | int]:
+    path = checked_artifact_path(path)
     with zipfile.ZipFile(path) as archive:
         names = [name for name in archive.namelist() if name.endswith('Watt.app/Contents/Info.plist')]
         if len(names) != 1:
@@ -96,6 +98,7 @@ def zip_app_info(path: Path) -> dict[str, str | int]:
 
 
 def sha256_file(path: Path) -> str:
+    path = checked_artifact_path(path)
     digest = hashlib.sha256()
     with path.open('rb') as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b''):
@@ -119,9 +122,10 @@ def main() -> None:
             bundle_id=str(info['identity']),
             minimum_system_version=str(info['minimum']),
         )
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(text)
-    except (release_lib.ReleaseError, OSError, zipfile.BadZipFile, plistlib.InvalidFileException) as error:
+        output = checked_artifact_path(args.output)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text)
+    except (ValueError, OSError, zipfile.BadZipFile) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

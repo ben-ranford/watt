@@ -1,4 +1,7 @@
 import Foundation
+#if SWIFT_PACKAGE
+import WattHelperShared
+#endif
 import Darwin
 import Security
 #if canImport(WattMaintenanceShared)
@@ -39,10 +42,11 @@ final class AuthenticatedUpdateProcessWitness: ProductionUpdateProcessWitness {
         guard SecRandomCopyBytes(kSecRandomDefault, random.count, &random) == errSecSuccess else { throw ServiceFailure.invalidData }
         let request = try UpdateLaunchRequest(receipt: receipt, identity: manifest.identity, build: manifest.build,
                                               minimumSystemVersion: manifest.minimumSystemVersion, challenge: Data(random))
-        let input = Pipe(), output = Pipe()
+        let input = Pipe()
+        let output = Pipe()
         let process = Process(); process.executableURL = executable
         process.arguments = ["--watt-update-handshake"]
-        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory()]
+        process.environment = ["PATH": SystemFilePaths.executableSearchPath, "HOME": NSHomeDirectory()]
         process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
         try process.run()
         try input.fileHandleForReading.close(); try output.fileHandleForWriting.close()

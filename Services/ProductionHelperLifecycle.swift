@@ -177,15 +177,13 @@ final class ProductionHelperLifecycle: HelperLifecycleDriver {
         if value.phase == .intent || value.phase == .unregisterFailed {
             if case .absent = try Self.map(system.registrationStatus) {
                 guard try await processesAbsent() else { throw ServiceFailure.interruptedRemoval }
-                value.phase = .unregistered; try save(value)
-            }
-        }
-        if value.phase == .intent || value.phase == .unregisterFailed {
-            value.phase = .unregistering; try save(value)
-            do { try await system.unregister() }
-            catch {
-                if !system.unregisterInFlight { value.phase = .unregisterFailed; try save(value) }
-                throw error
+            } else {
+                value.phase = .unregistering; try save(value)
+                do { try await system.unregister() }
+                catch {
+                    if !system.unregisterInFlight { value.phase = .unregisterFailed; try save(value) }
+                    throw error
+                }
             }
             value.phase = .unregistered; try save(value)
         }
@@ -376,7 +374,7 @@ enum HelperProcessInventory {
                 continue
             }
             guard let path = terminatedUTF8(bytes) else { return false }
-            if path == helperPath || path == "/usr/bin/powermetrics" { return false }
+            if path == helperPath || path == SystemFilePaths.powerMetrics { return false }
         }
         return MaintenanceProcessWitness.mutationProcessesAbsent(helperPath: helperPath)
     }
@@ -435,9 +433,9 @@ final class ProtectedHelperLifecycle: HelperLifecycleDriver {
         // a plist alone never results in HelperState.connected.
         return .enabled
     }
-    func register(receipt: OperationReceipt) async throws { throw ServiceFailure.adminRequired }
-    func update(receipt: OperationReceipt) async throws { throw ServiceFailure.adminRequired }
-    func unregister(receipt: OperationReceipt) async throws {
+    func register(receipt _: OperationReceipt) async throws { throw ServiceFailure.adminRequired }
+    func update(receipt _: OperationReceipt) async throws { throw ServiceFailure.adminRequired }
+    func unregister(receipt _: OperationReceipt) async throws {
         if let helperRemoval {
             switch await helperRemoval() {
             case .success: return
@@ -461,5 +459,5 @@ final class ProtectedHelperLifecycle: HelperLifecycleDriver {
         case .failure(let failure): throw failure
         }
     }
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { false }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { false }
 }

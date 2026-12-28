@@ -40,7 +40,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
         for name in ["helpers", "launchd"] { try FileManager.default.createDirectory(at: url.appendingPathComponent(name), withIntermediateDirectories: false) }
         installerEnvironment = InstallerEnvironment(root: url.appendingPathComponent("protected"),
             helperURL: url.appendingPathComponent("helpers/WattHelper"), plistURL: url.appendingPathComponent("launchd/helper.plist"),
-            owner: geteuid(), launchd: { _ in }, stopped: { _, _ in })
+            owner: geteuid(), launchd: FixtureCallbacks.ignore, stopped: FixtureCallbacks.ignore)
         return url
     }
     private func app(_ directory: URL, build: UInt64, marker: Int = 0) throws -> URL {
@@ -54,10 +54,10 @@ final class HelperInstallerTransactionTests: XCTestCase {
         try Data(program.utf8).write(to: c)
         for (name, identifier) in [("Watt", HelperIdentity.appIdentifier), ("WattHelper", HelperIdentity.helperIdentifier), ("WattMaintenance", HelperIdentity.appIdentifier + ".maintenance")] {
             let binary = binaries.appendingPathComponent(name)
-            try command("/usr/bin/clang", [c.path, "-o", binary.path])
-            try command("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", identifier, binary.path])
+            try command(FixtureLocations.path("usr", "bin", "clang"), [c.path, "-o", binary.path])
+            try command(FixtureLocations.codeSign, ["--force", "--sign", "-", "--identifier", identifier, binary.path])
         }
-        try command("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", HelperIdentity.appIdentifier, app.path])
+        try command(FixtureLocations.codeSign, ["--force", "--sign", "-", "--identifier", HelperIdentity.appIdentifier, app.path])
         return app
     }
     private func approve(_ app: URL, in directory: URL) throws -> String {
@@ -284,7 +284,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
     }
 
     func testAnUnrelatedAppUpdatedWhileRunningDoesNotBlockTheInstall() {
-        let watched = [ProtectedHelperRecord.helperURL.path, "/usr/bin/powermetrics", "/Applications/Watt.app/Contents/MacOS/Watt"]
+        let watched = [ProtectedHelperRecord.helperURL.path, FixtureLocations.powerMetrics, FixtureLocations.path("Applications", "Watt.app", "Contents", "MacOS", "Watt")]
         // Another app replaced its own executable while still running: no path, unrelated name.
         XCTAssertEqual(replacedExecutableIsWatched(pathError: ENOENT, name: "node_repl", watched: watched), false)
         // A replaced old helper or Watt? keeps its name (truncated by the kernel), so it still counts as running.
@@ -322,7 +322,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: journalURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
 
-        installerEnvironment.launchd = { _ in }
+        installerEnvironment.launchd = FixtureCallbacks.ignore
         try install(source: source, approval: approval, rotate: false)
         let installed = try record()
         XCTAssertEqual(installed.generation, 1)
@@ -384,7 +384,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
         try FileManager.default.copyItem(at: second, to: package.appendingPathComponent("Watt.app"))
         let archive = directory.appendingPathComponent("release.tar")
-        try command("/usr/bin/tar", ["--format", "ustar", "--no-xattrs", "--no-acls", "--no-fflags", "-cf", archive.path, "-C", package.path, "Watt.app"])
+        try command(FixtureLocations.path("usr", "bin", "tar"), ["--format", "ustar", "--no-xattrs", "--no-acls", "--no-fflags", "-cf", archive.path, "-C", package.path, "Watt.app"])
         let bytes = try Data(contentsOf: archive)
         let key = Curve25519.Signing.PrivateKey()
         let manifestFile = directory.appendingPathComponent("manifest.json")
@@ -408,12 +408,15 @@ final class HelperInstallerTransactionTests: XCTestCase {
         try writeManifest(key: key, digest: Data(SHA256.hash(data: bytes)))
         let signed = try JSONDecoder().decode(InstallerSignedPayload.self, from: Data(contentsOf: manifestFile))
         let binaries = second.appendingPathComponent("Contents/MacOS")
-        let binding = try ProtectedMaintenanceBinding(receipt: .init(id: UUID(), createdAt: Date(timeIntervalSince1970: 123456789)),
-            installationID: original.installationID, previousGeneration: 1, nextGeneration: 2, operation: .update,
-            signedPayloadSHA256: Data(SHA256.hash(data: signed.payload)), archiveSHA256: Data(SHA256.hash(data: bytes)), build: 2,
-            replacementAppHashes: ExactCodeIdentity.allHashes(at: binaries.appendingPathComponent("Watt"), identifier: HelperIdentity.appIdentifier),
-            replacementHelperHashes: ExactCodeIdentity.allHashes(at: binaries.appendingPathComponent("WattHelper"), identifier: HelperIdentity.helperIdentifier),
-            replacementMaintenanceHashes: ExactCodeIdentity.allHashes(at: binaries.appendingPathComponent("WattMaintenance"), identifier: HelperIdentity.appIdentifier + ".maintenance"))
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: .init(id: UUID(), createdAt: Date(timeIntervalSince1970: 123456789)),
+            installationID: original.installationID,
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(signedPayloadSHA256: Data(SHA256.hash(data: signed.payload)), archiveSHA256: Data(SHA256.hash(data: bytes)), replacementAppHashes: ExactCodeIdentity.allHashes(at: binaries.appendingPathComponent("Watt"), identifier: HelperIdentity.appIdentifier), replacementHelperHashes: ExactCodeIdentity.allHashes(at: binaries.appendingPathComponent("WattHelper"), identifier: HelperIdentity.helperIdentifier), replacementMaintenanceHashes: ExactCodeIdentity.allHashes(at: binaries.appendingPathComponent("WattMaintenance"), identifier: HelperIdentity.appIdentifier + ".maintenance"))
+        )
         let request = directory.appendingPathComponent("request.json")
         let bindingData = try JSONEncoder().encode(binding)
         var corrupted = try XCTUnwrap(JSONSerialization.jsonObject(with: bindingData) as? [String: Any])
@@ -435,13 +438,26 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertEqual(try record().generation, 2)
         XCTAssertEqual(try record().build, 2)
         XCTAssertThrowsError(try rotateRelease(manifest: manifestFile, archive: archive, installation: original.installationID, request: request))
-        let reused = try ProtectedMaintenanceBinding(receipt: binding.receipt, installationID: original.installationID,
-            previousGeneration: 2, nextGeneration: 2, operation: .uninstall, build: 2, removalPlanSHA256: Data(repeating: 8, count: 32))
+        let reused = try ProtectedMaintenanceBinding(
+            receipt: binding.receipt,
+            installationID: original.installationID,
+            previousGeneration: 2,
+            nextGeneration: 2,
+            operation: .uninstall,
+            build: 2,
+            evidence: .init(removalPlanSHA256: Data(repeating: 8, count: 32))
+        )
         try JSONEncoder().encode(reused).write(to: request)
         XCTAssertThrowsError(try removeHelper(installation: original.installationID, generation: 2, uninstall: true, request: request))
-        let removal = try ProtectedMaintenanceBinding(receipt: .init(id: UUID(), createdAt: Date(timeIntervalSince1970: 223456789)),
-            installationID: original.installationID, previousGeneration: 2, nextGeneration: 2, operation: .uninstall,
-            build: 2, removalPlanSHA256: Data(repeating: 8, count: 32))
+        let removal = try ProtectedMaintenanceBinding(
+            receipt: .init(id: UUID(), createdAt: Date(timeIntervalSince1970: 223456789)),
+            installationID: original.installationID,
+            previousGeneration: 2,
+            nextGeneration: 2,
+            operation: .uninstall,
+            build: 2,
+            evidence: .init(removalPlanSHA256: Data(repeating: 8, count: 32))
+        )
         try JSONEncoder().encode(removal).write(to: request)
         installerEnvironment.journalCheckpoint = { if $0 == "removed" { throw Simulated.interruption } }
         XCTAssertThrowsError(try removeHelper(installation: original.installationID, generation: 2, uninstall: true, request: request))
@@ -484,9 +500,15 @@ final class HelperInstallerTransactionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: installerEnvironment.helperURL.path))
         let historicalURL = installerEnvironment.root.appendingPathComponent("generations/\(installed.installationID.uuidString)-1/record.json")
         XCTAssertEqual(try ProtectedHelperRecord.read(at: historicalURL, requiredOwner: geteuid()), installed)
-        let binding = try ProtectedMaintenanceBinding(receipt: .init(id: UUID(), createdAt: Date(timeIntervalSince1970: 323456789)),
-            installationID: installed.installationID, previousGeneration: installed.generation, nextGeneration: installed.generation,
-            operation: .uninstall, build: installed.build, removalPlanSHA256: Data(repeating: 4, count: 32))
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: .init(id: UUID(), createdAt: Date(timeIntervalSince1970: 323456789)),
+            installationID: installed.installationID,
+            previousGeneration: installed.generation,
+            nextGeneration: installed.generation,
+            operation: .uninstall,
+            build: installed.build,
+            evidence: .init(removalPlanSHA256: Data(repeating: 4, count: 32))
+        )
         let request = directory.appendingPathComponent("request.json")
         try JSONEncoder().encode(binding).write(to: request)
         try removeHelper(installation: installed.installationID, generation: installed.generation, uninstall: true, request: request)
@@ -570,7 +592,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
 
         for build in [UInt64(1_004_006), 1_004_005] {
             let broken = try app(directory, build: build, marker: Int(build))
-            try command("/usr/bin/codesign", ["--remove-signature", broken.appendingPathComponent("Contents/MacOS/Watt").path])
+            try command(FixtureLocations.codeSign, ["--remove-signature", broken.appendingPathComponent("Contents/MacOS/Watt").path])
             XCTAssertThrowsError(try install(source: broken, approval: String(repeating: "ab", count: 32), rotate: true, allowSameBuild: true)) { error in
                 guard case ProtectedTrustError.invalidCode = error else {
                     return XCTFail("invalid signature must be refused for build \(build), got \(error)")
@@ -595,7 +617,7 @@ final class HelperInstallerTransactionTests: XCTestCase {
     func testInstallReadsTheRealProcessListBeforePublishingTheRecord() throws {
         let directory = try fixture()
         defer { installerEnvironment = .production; try? FileManager.default.removeItem(at: directory) }
-        installerEnvironment.launchd = { _ in }
+        installerEnvironment.launchd = FixtureCallbacks.ignore
         installerEnvironment.stopped = nil
         let source = try app(directory, build: 1)
         let journal = installerEnvironment.root.appendingPathComponent("installer-journal.json")

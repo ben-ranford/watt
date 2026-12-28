@@ -106,9 +106,16 @@ struct PlatinumSoftwareUpdateScreen: View {
             if case .failed = store.state { return true }
             return false
         }()
+        let title = if stopped {
+            "Download stopped"
+        } else if preparing {
+            "Preparing download…"
+        } else {
+            "Downloading Watt? \(version)…"
+        }
         return VStack(alignment: .leading, spacing: 12) {
             PlatinumStepHeader(
-                title: stopped ? "Download stopped" : (preparing ? "Preparing download…" : "Downloading Watt? \(version)…"),
+                title: title,
                 message: router.downloadProgress?.label ?? (stopped ? "Cancel to clean up before retrying." : "Preparing download…"))
             PlatinumProgressBar(fraction: preparing && !stopped ? nil : fraction)
                 .accessibilityLabel("Download progress")

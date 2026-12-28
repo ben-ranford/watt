@@ -10,7 +10,7 @@ import Security
 final class MaintenanceProcessTests: XCTestCase {
     func testRealChildIdentityAndExitWitnessRejectPIDReuseClaims() async throws {
         let child = Process()
-        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.executableURL = URL(fileURLWithPath: FixtureLocations.sleep)
         child.arguments = ["20"]
         try child.run()
         defer { if child.isRunning { child.terminate(); child.waitUntilExit() } }
@@ -75,7 +75,7 @@ final class MaintenanceProcessTests: XCTestCase {
         let waiting = Task {
             try await MaintenanceProcessWitness.waitForExit(
                 timeout: 60, hasExited: { false }, now: { start },
-                pause: { _, _ in withUnsafeCurrentTask { $0?.cancel() } })
+                pause: { _, _ in FixtureCallbacks.cancelCurrentTask() })
         }
         do {
             _ = try await waiting.value

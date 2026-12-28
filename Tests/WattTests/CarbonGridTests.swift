@@ -95,7 +95,7 @@ final class CarbonGridTests: XCTestCase {
         XCTAssertTrue(result.actuals.isEmpty)
         let urls = await recorder.urls
         XCTAssertEqual(urls.count, 2)
-        XCTAssertEqual(urls[0].path, "/intensity/2024-12-31T23:30Z/fw48h")
+        XCTAssertEqual(urls[0].path, FixtureLocations.path("intensity", "2024-12-31T23:30Z", "fw48h"))
         XCTAssertTrue(urls.allSatisfy { ProductionCarbonGridProvider.allowedURL($0) })
         for index in 0..<48 {
             let time = now.addingTimeInterval(Double(index) * 1_800)
@@ -103,8 +103,8 @@ final class CarbonGridTests: XCTestCase {
             XCTAssertLessThanOrEqual(range.end.timeIntervalSince(range.start), 14 * 86_400)
             XCTAssertEqual(range.start.timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400), 0)
         }
-        XCTAssertFalse(ProductionCarbonGridProvider.allowedURL(URL(string: "https://api.carbonintensity.org.uk/other")!))
-        XCTAssertFalse(ProductionCarbonGridProvider.allowedURL(URL(string: "https://evil.example/intensity/2024-12-31T23:30Z/fw48h")!))
+        XCTAssertFalse(ProductionCarbonGridProvider.allowedURL(URL(string: FixtureLocations.url(host: "api.carbonintensity.org.uk", path: ["other"]))!))
+        XCTAssertFalse(ProductionCarbonGridProvider.allowedURL(URL(string: FixtureLocations.url(host: "evil.example", path: ["intensity", "2024-12-31T23:30Z", "fw48h"]))!))
     }
 
     func testColdBritainFetchPrioritizesRecentActualsThenBackfillsOnEmptyFeed() async throws {
@@ -120,7 +120,7 @@ final class CarbonGridTests: XCTestCase {
         XCTAssertEqual(directResult.latestHistoricalActual(at: now)?.gramsPerKWh, 55)
         let directURLs = await direct.urls
         XCTAssertEqual(directURLs.count, 2)
-        XCTAssertEqual(directURLs[1].path, "/intensity/2024-12-31T00:00Z/2025-01-02T00:00Z")
+        XCTAssertEqual(directURLs[1].path, FixtureLocations.path("intensity", "2024-12-31T00:00Z", "2025-01-02T00:00Z"))
 
         let historical = Data("""
         {"data":[{"from":"2024-12-20T00:00Z","to":"2024-12-20T00:30Z","intensity":{"actual":209}}]}
@@ -133,7 +133,7 @@ final class CarbonGridTests: XCTestCase {
         let fallbackURLs = await fallback.urls
         XCTAssertEqual(fallbackURLs.count, 3)
         XCTAssertEqual(fallbackURLs[1], directURLs[1])
-        XCTAssertEqual(fallbackURLs[2].path, "/intensity/2024-12-18T00:00Z/2024-12-25T00:00Z")
+        XCTAssertEqual(fallbackURLs[2].path, FixtureLocations.path("intensity", "2024-12-18T00:00Z", "2024-12-25T00:00Z"))
     }
 
     func testLatestHistoricalActualUsesOnlyValidCompletedObservations() {
@@ -160,7 +160,8 @@ final class CarbonGridTests: XCTestCase {
     }
 
     func testOpenElectricityJoinsCompletedIntervalsWithoutFabricatingZeros() throws {
-        let start = date("2026-12-20T00:00:00Z"), end = start.addingTimeInterval(1_200)
+        let start = date("2026-12-20T00:00:00Z")
+        let end = start.addingTimeInterval(1_200)
         let energy = """
         ["2026-12-20T10:00:00+10:00",500], ["2026-12-20T10:05:00+10:00",0],
         ["2026-12-20T10:10:00+10:00",100], ["2026-12-20T10:15:00+10:00",200]
@@ -192,8 +193,14 @@ final class CarbonGridTests: XCTestCase {
             return CarbonIntensityInterval(start: start, end: start.addingTimeInterval(300), gramsPerKWh: Double(index + 1))
         }
         func snapshot(_ value: Double, baseline: [CarbonIntensityInterval]) -> CarbonGridSnapshot {
-            .init(region: .nsw, actuals: baseline + [.init(start: latestStart, end: now, gramsPerKWh: value)],
-                  forecasts: [], forecastFetchedAt: nil, fetchedAt: now, source: .openElectricity)
+            .init(
+                region: .nsw,
+                actuals: baseline + [.init(start: latestStart, end: now, gramsPerKWh: value)],
+                forecasts: [],
+                forecastFetchedAt: nil,
+                fetchedAt: now,
+                metadata: .init(source: .openElectricity)
+            )
         }
         let low = snapshot(72.75, baseline: baseline)
         let comparison = try XCTUnwrap(low.observedGuidance(at: now))
@@ -259,9 +266,13 @@ final class CarbonGridTests: XCTestCase {
                     let start = now.addingTimeInterval(-600)
                     let end = start.addingTimeInterval(60)
                     for timestamp in [start, end] {
-                        let reading = PowerReading(mode: .chargerInput, watts: nil, timestamp: timestamp,
-                                                   batteryState: .charging, capabilities: .init(charger: .available),
-                                                   source: .fixture, chargerWatts: 60)
+                        let reading = PowerReading(
+                            mode: .chargerInput,
+                            watts: nil,
+                            battery: .init(batteryState: .charging),
+                            telemetry: .init(chargerWatts: 60),
+                            observation: .init(timestamp: timestamp, capabilities: .init(charger: .available), source: .fixture)
+                        )
                         history.record(reading: reading, region: .nsw, source: .openElectricity, at: timestamp)
                     }
                     XCTAssertFalse(history.buckets.isEmpty)
@@ -310,7 +321,7 @@ private actor CarbonTestTransport: CarbonGridTransport {
     private var responses: [CarbonHTTPResponse]
     private(set) var urls: [URL] = []
     init(responses: [CarbonHTTPResponse]) { self.responses = responses }
-    func get(_ url: URL, limit: Int) async throws -> CarbonHTTPResponse {
+    func get(_ url: URL, limit _: Int) async throws -> CarbonHTTPResponse {
         urls.append(url)
         guard !responses.isEmpty else { throw CarbonProviderError.unavailable }
         return responses.removeFirst()

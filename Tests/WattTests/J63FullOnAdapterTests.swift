@@ -111,11 +111,14 @@ final class J63FullOnAdapterTests: XCTestCase {
                       charger: Double? = 19.8, system: Double? = 19.8,
                       timestamp: Date = PowerReading.sampleFullOnAdapter.timestamp,
                       components: [PowerComponent] = []) -> PowerReading {
-        PowerReading(mode: .charged, watts: watts, batteryPercentage: percentage,
-            components: components, timestamp: timestamp, batteryState: state,
-            capabilities: .init(battery: batteryCapability, charger: chargerCapability,
-                                systemDraw: systemCapability),
-            freshness: freshness, source: source, chargerWatts: charger, systemWatts: system)
+        PowerReading(
+            mode: .charged,
+            watts: watts,
+            battery: .init(batteryPercentage: percentage, batteryState: state),
+            telemetry: .init(components: components, chargerWatts: charger, systemWatts: system),
+            observation: .init(timestamp: timestamp, capabilities: .init(battery: batteryCapability, charger: chargerCapability,
+                                systemDraw: systemCapability), freshness: freshness, source: source)
+        )
     }
 
     func testNativeDarkHostGeometryAndFooterButtonCallbacks() throws {
@@ -161,7 +164,7 @@ final class J63FullOnAdapterTests: XCTestCase {
 
     func testNativeAccessibilityExposesThreePowerRowsWithoutComponents() throws {
         let host = NSHostingView(rootView: StatusPanelView(reading: .sampleFullOnAdapter,
-            chargerDescription: "96 W USB-C charger", onSettings: {}, onQuit: {}))
+            chargerDescription: "96 W USB-C charger", onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 265),
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -270,11 +273,11 @@ final class J63FixtureTests: XCTestCase {
         #endif
         for arguments in [[], ["--watt-fixture"], ["--watt-fixture", "J6.1/base"],
                           ["--watt-fixture", "J6.2/base"], ["--watt-fixture", "J6.3/base/extra"],
-                          ["--watt-fixture", "J6.3/"], ["--watt-fixture", "/base"],
+                          ["--watt-fixture", "J6.3/"], ["--watt-fixture", FixtureLocations.baseVariantSuffix],
                           ["--watt-fixture", "J6.3/base", "--watt-fixture", "C01/base"]] {
             XCTAssertFalse(J63FixtureLaunch.matches(arguments: arguments))
         }
-        for selector in ["J6.3/base/extra", "J6.3/", "/base", "j6.3/base"] {
+        for selector in ["J6.3/base/extra", "J6.3/", FixtureLocations.baseVariantSuffix, "j6.3/base"] {
             let arguments = ["Watt", "--watt-fixture", selector]
             XCTAssertThrowsError(try FixtureLaunchSelection.parse(arguments))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: arguments))
@@ -318,8 +321,12 @@ final class J63FixtureTests: XCTestCase {
     #endif
 
     func testInvalidStoreInitializationDoesNotFabricateFull() {
-        let invalid = PowerReading(mode: .charged, watts: .nan, batteryPercentage: 100,
-            batteryState: .full, source: .fixture)
+        let invalid = PowerReading(
+            mode: .charged,
+            watts: .nan,
+            battery: .init(batteryPercentage: 100, batteryState: .full),
+            observation: .init(source: .fixture)
+        )
         let store = PowerReadingStore(currentReading: invalid)
         XCTAssertEqual(store.failure, .invalidData)
         XCTAssertEqual(store.currentReading, .unavailable)
@@ -330,9 +337,12 @@ final class J63FixtureTests: XCTestCase {
     #if DEBUG || SWIFT_PACKAGE
     func testRejectedSampleSuppressesFullUntilValidRecovery() {
         let store = J63FixtureLaunch.makeStore()
-        let invalid = PowerReading(mode: .charged, watts: .nan, batteryPercentage: 100,
-            timestamp: PowerReading.sampleFullOnAdapter.timestamp,
-            batteryState: .full, source: .fixture)
+        let invalid = PowerReading(
+            mode: .charged,
+            watts: .nan,
+            battery: .init(batteryPercentage: 100, batteryState: .full),
+            observation: .init(timestamp: PowerReading.sampleFullOnAdapter.timestamp, source: .fixture)
+        )
         XCTAssertFalse(store.accept(invalid, generation: store.generation))
         XCTAssertEqual(store.failure, .invalidData)
         XCTAssertEqual(store.currentReading, .sampleFullOnAdapter, "Retain last sample for diagnostics")
@@ -350,10 +360,13 @@ final class J63FixtureTests: XCTestCase {
 
     func testFutureSampleSuppressesFullUntilValidRecovery() {
         let store = J63FixtureLaunch.makeStore()
-        let future = PowerReading(mode: .charged, watts: 0, batteryPercentage: 100,
-            timestamp: PowerReading.sampleFullOnAdapter.timestamp.addingTimeInterval(1),
-            batteryState: .full, capabilities: PowerReading.sampleFullOnAdapter.capabilities,
-            source: .fixture, chargerWatts: 19.8, systemWatts: 19.8)
+        let future = PowerReading(
+            mode: .charged,
+            watts: 0,
+            battery: .init(batteryPercentage: 100, batteryState: .full),
+            telemetry: .init(chargerWatts: 19.8, systemWatts: 19.8),
+            observation: .init(timestamp: PowerReading.sampleFullOnAdapter.timestamp.addingTimeInterval(1), capabilities: PowerReading.sampleFullOnAdapter.capabilities, source: .fixture)
+        )
         XCTAssertFalse(store.accept(future, generation: store.generation))
         XCTAssertEqual(store.failure, .invalidData)
         XCTAssertEqual(store.currentReading, .sampleFullOnAdapter)
@@ -376,10 +389,13 @@ final class J63FixtureTests: XCTestCase {
         XCTAssertEqual(StatusPanelModel(reading: store.statusReading).state, .noReading)
         XCTAssertNotEqual(MenuBarStatusLabel(reading: store.statusReading,
             preferences: J63FixtureLaunch.makePreferences()).text, "0.0 W")
-        let recovered = PowerReading(mode: .charged, watts: 0, batteryPercentage: 100,
-            timestamp: clock.now, batteryState: .full,
-            capabilities: PowerReading.sampleFullOnAdapter.capabilities,
-            source: .system, chargerWatts: 19.8, systemWatts: 19.8)
+        let recovered = PowerReading(
+            mode: .charged,
+            watts: 0,
+            battery: .init(batteryPercentage: 100, batteryState: .full),
+            telemetry: .init(chargerWatts: 19.8, systemWatts: 19.8),
+            observation: .init(timestamp: clock.now, capabilities: PowerReading.sampleFullOnAdapter.capabilities, source: .system)
+        )
         XCTAssertTrue(store.accept(recovered, generation: store.generation))
         XCTAssertEqual(StatusPanelModel(reading: store.statusReading).state, .fullOnAdapter)
     }

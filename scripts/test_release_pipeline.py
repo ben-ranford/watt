@@ -429,7 +429,7 @@ class ProjectTests(unittest.TestCase):
         self.assertIsNotNone(phase)
         compiled = {item.strip().strip('"') for item in phase.group(1).split(',') if item.strip()}
         expected = {build for build, ref in build_files.items() if ref in references}
-        self.assertTrue({'A5A8B1000000000000000004', 'BATTTEST0000000000000002'} <= expected)
+        self.assertLessEqual({'A5A8B1000000000000000004', 'BATTTEST0000000000000002'}, expected)
         missing = sorted(references[build_files[build]] for build in expected - compiled)
         self.assertEqual(missing, [])
 
@@ -1219,7 +1219,9 @@ class HomebrewCaskTests(unittest.TestCase):
     def test_readiness_reads_signing_authority(self):
         # `codesign -dv` omits Authority lines; the identity check needs `-dvv`.
         text = (ROOT / 'scripts/verify-release-readiness.py').read_text()
-        self.assertIn("'/usr/bin/codesign', '-dvv'", text)
+        self.assertIn("CODESIGN = '/usr/bin/codesign'", text)
+        self.assertIn("CODESIGN, '-dvv'", text)
+        self.assertNotIn("CODESIGN, '-dv'", text)
         self.assertNotIn("'/usr/bin/codesign', '-dv'", text)
 
 
@@ -2110,6 +2112,14 @@ def pull_request_body(
 
 
 class PullRequestTitleTests(unittest.TestCase):
+    def test_heading_parser_preserves_spacing_and_ignores_invalid_markers(self) -> None:
+        import check_pr_title
+
+        lines = ['## Summary ###', '##' + ' ' * 20000, '### #', '####### invalid',
+                 '##invalid', '## ', '```', '## inside fence', '```', '## Test plan']
+        self.assertEqual(check_pr_title.headings('\n'.join(lines)),
+                         [(0, 2, 'Summary'), (1, 2, ''), (2, 3, '#'), (9, 2, 'Test plan')])
+
     def test_accepts_release_please_and_version_bumps(self) -> None:
         import check_pr_title
         for title in (
@@ -2388,7 +2398,7 @@ class PullRequestTitleTests(unittest.TestCase):
         triggers = workflow.get('on', workflow.get(True))
         self.assertEqual(set(triggers), {'pull_request'})
         types = set(triggers['pull_request']['types'])
-        self.assertTrue({'opened', 'edited', 'synchronize', 'reopened'} <= types)
+        self.assertLessEqual({'opened', 'edited', 'synchronize', 'reopened'}, types)
         self.assertNotIn('pull_request_target', triggers)
         self.assertEqual(workflow['permissions'], {'contents': 'read'})
         job = workflow['jobs']['conventional-commit']
@@ -2413,6 +2423,16 @@ class PullRequestTitleTests(unittest.TestCase):
 
 
 class CIWorkflowTests(unittest.TestCase):
+    def test_release_path_regressions_run_in_ci(self) -> None:
+        import yaml
+        release = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
+        steps = release['jobs']['test']['steps']
+        commands = '\n'.join(step['run'] for step in steps if 'run' in step)
+        self.assertIn('python3 scripts/test_release_pipeline.py', commands)
+        self.assertIn('python3 scripts/test_release_paths.py', commands)
+        ci = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('(cd "${staging}" && python3 "${GITHUB_WORKSPACE}/scripts/print_release_update_settings.py" --check-plist "${staged}/Contents/Info.plist")', ci)
+
     def test_pull_requests_still_build_and_test(self) -> None:
         import yaml
         workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())

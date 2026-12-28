@@ -24,7 +24,7 @@ final class SiteScreenshotTests: XCTestCase {
 
     private func panel(reading: PowerReading, platinum: Bool, scheme: ColorScheme) -> some View {
         let tokens = platinum ? PlatinumTokens.resolve(accent: .blue, colorScheme: scheme, increaseContrast: false) : nil
-        return StatusPanelView(reading: reading, helperResponding: true, onSettings: {}, onQuit: {})
+        return StatusPanelView(reading: reading, helperResponding: true, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
             .environment(\.wattTheme, platinum ? .platinum : .standard)
             .environment(\.platinumTokens, tokens)
             .environment(\.wattPalette, tokens.map(WattPalette.platinum) ?? .standard)
@@ -110,8 +110,8 @@ final class SiteScreenshotTests: XCTestCase {
         WhatsNewView(
             version: "1.3.0",
             notes: "### Changes\n\n* Updates roll out gradually\n* What’s New appears once after you update",
-            recordAppearance: {},
-            onClose: {}
+            recordAppearance: FixtureCallbacks.ignore,
+            onClose: FixtureCallbacks.ignore
         )
     }
 
@@ -128,18 +128,10 @@ final class SiteScreenshotTests: XCTestCase {
         return PowerReading(
             mode: .charging,
             watts: 42.1,
-            batteryPercentage: 64,
-            detail: "full in about 38 min",
-            components: pair.components,
-            timestamp: started,
-            batteryState: .charging,
-            capabilities: .init(battery: .available, charger: .available, systemDraw: .available, components: .available),
-            source: .fixture,
-            chargerWatts: 65,
-            systemWatts: 22.9,
-            componentEstimate: pair,
-            adapterRatedWatts: 96,
-            chargerConnector: .usbC
+            battery: .init(batteryPercentage: 64, batteryState: .charging),
+            telemetry: .init(components: pair.components, chargerWatts: 65, systemWatts: 22.9, componentEstimate: pair),
+            observation: .init(detail: "full in about 38 min", timestamp: started, capabilities: .init(battery: .available, charger: .available, systemDraw: .available, components: .available), source: .fixture),
+            charger: .init(adapterRatedWatts: 96, chargerConnector: .usbC)
         )
     }
 

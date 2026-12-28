@@ -42,7 +42,7 @@ final class J18LivePanelTests: XCTestCase {
         XCTAssertEqual(quitCount, 1)
         let host = NSHostingView(rootView: panel)
         let withoutComponents = NSHostingView(rootView: StatusPanelView(
-            reading: .sampleCharging, componentReadingsEnabled: false, onSettings: {}, onQuit: {}))
+            reading: .sampleCharging, componentReadingsEnabled: false, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         XCTAssertEqual(host.fittingSize.width, 320, accuracy: 1)
         XCTAssertNil(StatusPanelModel(reading: .sampleCharging).panelHeight)
         XCTAssertGreaterThan(host.fittingSize.height, withoutComponents.fittingSize.height)
@@ -112,9 +112,12 @@ final class J22ComponentsOffTests: XCTestCase {
     }
 
     func testUnavailableIsNotOffAndEnablingCannotFabricateReadings() {
-        let reading = PowerReading(mode: .charging, watts: 42.1,
-            components: PowerReading.sampleCharging.components,
-            capabilities: .init(components: .permissionRequired), source: .fixture)
+        let reading = PowerReading(
+            mode: .charging,
+            watts: 42.1,
+            telemetry: .init(components: PowerReading.sampleCharging.components),
+            observation: .init(capabilities: .init(components: .permissionRequired), source: .fixture)
+        )
         let unavailable = StatusPanelModel(reading: reading, componentReadingsEnabled: true)
         XCTAssertFalse(unavailable.componentsOff)
         XCTAssertTrue(unavailable.components.isEmpty)
@@ -141,7 +144,7 @@ final class J22ComponentsOffTests: XCTestCase {
         XCTAssertFalse(PreferencesStore(storage: storage).componentReadings)
         XCTAssertEqual(preferences.displayMode, .charger)
         let hidden = NSHostingView(rootView: StatusPanelView(
-            reading: .sampleCharging, includesComponents: false, onSettings: {}, onQuit: {}))
+            reading: .sampleCharging, includesComponents: false, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         XCTAssertEqual(NSHostingView(rootView: panel).fittingSize.height, hidden.fittingSize.height, accuracy: 1)
     }
 
@@ -326,9 +329,12 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         let now = Date()
         let history = BatteryHealthHistory(fileURL: url, now: now)
-        history.record(reading: PowerReading(mode: .charging, watts: 10, timestamp: now,
-                                            batteryState: .charging, source: .system,
-                                            batteryHealth: .init(cycleCount: 120, designCapacity: 6000, fullChargeCapacity: 5800)),
+        history.record(reading: PowerReading(
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging, batteryHealth: .init(cycleCount: 120, designCapacity: 6000, fullChargeCapacity: 5800)),
+            observation: .init(timestamp: now, source: .system)
+        ),
                        now: now)
         store.attachBatteryHealthHistory(history)
         return store
@@ -376,7 +382,7 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
             func fitted(_ impact: AppEnergyImpact?) -> CGSize {
                 let view = StatusPanelView(reading: .sampleCharging, chargerDescription: "96 W USB-C charger",
                                            componentReadingsEnabled: false, appEnergyImpact: impact,
-                                           onSettings: {}, onQuit: {})
+                                           onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
                     .environment(\.wattTheme, theme)
                 let host = NSHostingController(rootView: view)
                 return host.sizeThatFits(in: CGSize(width: WattSpacing.panelWidth, height: 8_000))
@@ -396,7 +402,7 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
             func fitted(_ failure: ServiceFailure?) -> CGSize {
                 let view = StatusPanelView(reading: PowerReading.sampleCharging.presenting(nil),
                                            helperResponding: true, previousComponentEstimate: pair,
-                                           componentSampleFailure: failure, onSettings: {}, onQuit: {})
+                                           componentSampleFailure: failure, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
                     .environment(\.wattTheme, theme)
                 let host = NSHostingController(rootView: view)
                 return host.sizeThatFits(in: CGSize(width: WattSpacing.panelWidth, height: 8_000))
@@ -561,17 +567,17 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
             .unavailable
         ]
         let states = readings.map {
-            StatusPanelView(reading: $0, onSettings: {}, onQuit: {})
+            StatusPanelView(reading: $0, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         } + [
-            StatusPanelView(reading: .sampleCharging, includesComponents: false, onSettings: {}, onQuit: {}),
-            StatusPanelView(reading: .sampleCharging, setupIncomplete: true, onSettings: {}, onQuit: {}),
+            StatusPanelView(reading: .sampleCharging, includesComponents: false, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore),
+            StatusPanelView(reading: .sampleCharging, setupIncomplete: true, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore),
             StatusPanelView(reading: .sampleCharging, setupIncomplete: true, setupSaveFailed: true,
-                            onSettings: {}, onQuit: {}),
+                            onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore),
             StatusPanelView(reading: .sampleCharging, lowPowerMode: .init(active: .low, control: .ready),
-                            onSettings: {}, onQuit: {}),
+                            onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore),
             StatusPanelView(reading: .sampleCharging, lowPowerMode: .init(active: .low, control: .helperUpdateRequired,
                                                                       showsSetup: true, requestedEnabled: false),
-                            onSettings: {}, onQuit: {})
+                            onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         ]
         for theme in WattTheme.allCases {
             for (index, state) in states.enumerated() {
@@ -616,31 +622,35 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         let view = StatusPanelView(reading: reading, chargerDescription: "96 W USB-C charger",
                                    componentReadingsEnabled: componentReadingsEnabled,
                                    includesComponents: includesComponents,
-                                   onSettings: {}, onQuit: {})
+                                   onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         let host = NSHostingView(rootView: view)
         host.layoutSubtreeIfNeeded()
         return host
     }
 
     private func reading(count: Int) -> PowerReading {
-        PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64, detail: "full in about 38 min",
-                     components: (0..<count).map { PowerComponent(name: "Part \($0)", watts: Double($0) + 1) },
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .charging,
-                     capabilities: .init(battery: .available, charger: .available,
-                                         systemDraw: .available, components: .available),
-                     source: .fixture, chargerWatts: 65, systemWatts: 22.9)
+        PowerReading(
+            mode: .charging,
+            watts: 42.1,
+            battery: .init(batteryPercentage: 64, batteryState: .charging),
+            telemetry: .init(components: (0..<count).map { PowerComponent(name: "Part \($0)", watts: Double($0) + 1) }, chargerWatts: 65, systemWatts: 22.9),
+            observation: .init(detail: "full in about 38 min", timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available,
+                                         systemDraw: .available, components: .available), source: .fixture)
+        )
     }
 
     private var desktopReading: PowerReading {
-        PowerReading(mode: .systemDraw, watts: nil, detail: "No battery, so it’s all draw",
-                     components: [PowerComponent(id: "cpu", name: "CPU", watts: 14.6),
+        PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            telemetry: .init(components: [PowerComponent(id: "cpu", name: "CPU", watts: 14.6),
                                   PowerComponent(id: "gpu", name: "GPU", watts: 11.2),
                                   PowerComponent(id: "ssd", name: "SSD", watts: 1.9),
-                                  PowerComponent(id: "other", name: "Other", watts: 10.5)],
-                     timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .noBattery,
-                     capabilities: .init(battery: .unsupported, charger: .unsupported,
-                                         systemDraw: .available, components: .available),
-                     source: .fixture, systemWatts: 38.2)
+                                  PowerComponent(id: "other", name: "Other", watts: 10.5)], systemWatts: 38.2),
+            observation: .init(detail: "No battery, so it’s all draw", timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported,
+                                         systemDraw: .available, components: .available), source: .fixture)
+        )
     }
 
     private func assertDoesNotScroll(_ host: NSView) {

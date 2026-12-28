@@ -27,7 +27,7 @@ def main() -> None:
         print('BUILD=' + str(info['build']))
         print('MARKETING=' + str(info['marketing']))
         print('MINIMUM=' + str(info['minimum']))
-    except (release_lib.ReleaseError, OSError, ValueError) as error:
+    except (OSError, ValueError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

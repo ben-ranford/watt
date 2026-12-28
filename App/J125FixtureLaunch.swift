@@ -40,7 +40,7 @@ enum J125FixtureLaunch {
         }
         // Preserve the All Set route but display only the requested Settings reference.
         let present = router.present
-        router.present = { _ in }
+        router.present = { _ in /* Keep captured fixture windows isolated from normal presentation. */ }
         await prompt.discover()
         if let intent = prompt.intent { await prompt.perform(.reconnect, intent: intent) }
         router.present = present

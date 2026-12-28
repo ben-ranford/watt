@@ -56,9 +56,12 @@ final class J81NoReadingTests: XCTestCase {
     #endif
 
     func testStatusOnlyTelemetryDoesNotPretendToMeasureWatts() {
-        let sample = PowerReading(mode: .charging, watts: nil, batteryPercentage: 64,
-            detail: "Power source: AC", batteryState: .charging,
-            capabilities: .init(battery: .available), source: .system)
+        let sample = PowerReading(
+            mode: .charging,
+            watts: nil,
+            battery: .init(batteryPercentage: 64, batteryState: .charging),
+            observation: .init(detail: "Power source: AC", capabilities: .init(battery: .available), source: .system)
+        )
         let model = StatusPanelModel(reading: sample)
         XCTAssertEqual(model.state, .noReading)
         XCTAssertEqual(model.headlineValue, "− − W")
@@ -430,7 +433,7 @@ final class J81NoReadingTests: XCTestCase {
     func testRetryDisabledDuringRefreshAndNativeAppearanceOwnsMetrics() async throws {
         for appearance in [NSAppearance.Name.darkAqua, .accessibilityHighContrastDarkAqua] {
             let host = NSHostingView(rootView: StatusPanelView(reading: .unavailable,
-                isRetrying: true, onSettings: {}, onQuit: {}))
+                isRetrying: true, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
             host.appearance = NSAppearance(named: appearance)
             let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 320, height: 195),
                 styleMask: [.titled], backing: .buffered, defer: false)
@@ -442,7 +445,7 @@ final class J81NoReadingTests: XCTestCase {
             XCTAssertGreaterThan(host.fittingSize.height, 100)
             XCTAssertLessThan(host.fittingSize.height, 400)
             XCTAssertEqual(host.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), .darkAqua)
-            let panel = StatusPanelView(reading: .unavailable, isRetrying: true, onSettings: {}, onQuit: {})
+            let panel = StatusPanelView(reading: .unavailable, isRetrying: true, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
             XCTAssertTrue(panel.isRetrying)
             let source = try source("Features/MenuBar/Views/StatusPanelView.swift")
             XCTAssertTrue(source.contains(".disabled(isRetrying)"))
@@ -453,7 +456,8 @@ final class J81NoReadingTests: XCTestCase {
 
     #if DEBUG || SWIFT_PACKAGE
     func testFixtureIsolationFrozenClockAndRetryRemainUnavailable() async {
-        let first = J81FixtureLaunch.makePreferences(), second = J81FixtureLaunch.makePreferences()
+        let first = J81FixtureLaunch.makePreferences()
+        let second = J81FixtureLaunch.makePreferences()
         XCTAssertFalse(first === second)
         XCTAssertEqual(second.onboarding, .init(checkpoint: .livePanel, completed: true, helperOptIn: true))
         XCTAssertTrue(second.componentReadings)
@@ -463,7 +467,8 @@ final class J81NoReadingTests: XCTestCase {
         first.displayMode = .iconOnly
         XCTAssertTrue(second.onboarding.completed)
         XCTAssertEqual(second.displayMode, .delta)
-        let store = J81FixtureLaunch.makeStore(), other = J81FixtureLaunch.makeStore()
+        let store = J81FixtureLaunch.makeStore()
+        let other = J81FixtureLaunch.makeStore()
         XCTAssertFalse(store === other)
         XCTAssertNotEqual(store.generation, other.generation)
         XCTAssertFalse(store.observesSystemWake)
@@ -612,10 +617,13 @@ final class J81NoReadingTests: XCTestCase {
                          percentage: Int = 64, capability: Capability = .available,
                          timestamp: Date = Date(timeIntervalSince1970: 1_700_000_000),
                          chargerWatts: Double? = 65, systemWatts: Double? = 22.9) -> PowerReading {
-        PowerReading(mode: mode, watts: watts, batteryPercentage: percentage,
-            timestamp: timestamp, batteryState: .charging,
-            capabilities: .init(battery: capability, charger: capability, systemDraw: capability),
-            freshness: freshness, source: source, chargerWatts: chargerWatts, systemWatts: systemWatts)
+        PowerReading(
+            mode: mode,
+            watts: watts,
+            battery: .init(batteryPercentage: percentage, batteryState: .charging),
+            telemetry: .init(chargerWatts: chargerWatts, systemWatts: systemWatts),
+            observation: .init(timestamp: timestamp, capabilities: .init(battery: capability, charger: capability, systemDraw: capability), freshness: freshness, source: source)
+        )
     }
 
     private func nativeButtons(in view: NSView) -> [NSButton] {

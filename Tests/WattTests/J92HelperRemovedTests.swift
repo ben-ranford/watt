@@ -285,13 +285,13 @@ final class J92HelperRemovedTests: XCTestCase {
 private final class ApprovalService: HelperService {
     var status: HelperReconciliation = .absent
     var registrations = 0
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation { status }
-    func register(receipt: OperationReceipt) async -> ServiceOutcome<HelperState> {
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation { status }
+    func register(receipt _: OperationReceipt) async -> ServiceOutcome<HelperState> {
         registrations += 1
         status = .pending
         return .success(.awaitingApproval)
     }
-    func remove(receipt: OperationReceipt) async -> RemovalOutcome { .cancelled }
+    func remove(receipt _: OperationReceipt) async -> RemovalOutcome { .cancelled }
 }
 
 
@@ -301,15 +301,15 @@ private final class J92RegistrationDriver: HelperLifecycleDriver {
     let peer = HelperPeer(identifier: "test.helper", team: "TEST", protocolVersion: 1)
     func status() async throws -> HelperRegistrationStatus { current }
     func verifyCandidate() throws -> HelperPeer { peer }
-    func register(receipt: OperationReceipt) async throws { current = .requiresApproval }
-    func update(receipt: OperationReceipt) async throws { }
-    func unregister(receipt: OperationReceipt) async throws { current = .absent }
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { false }
+    func register(receipt _: OperationReceipt) async throws { current = .requiresApproval }
+    func update(receipt _: OperationReceipt) async throws { () }
+    func unregister(receipt _: OperationReceipt) async throws { current = .absent }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { false }
 }
 
 @MainActor
 private final class J92DisconnectedTransport: HelperIPCTransport {
     func connect() async throws -> HelperPeer { throw ServiceFailure.disconnected }
-    func send(_ request: HelperMessage) async throws -> HelperMessage { throw ServiceFailure.disconnected }
-    func invalidate() { }
+    func send(_ _: HelperMessage) async throws -> HelperMessage { throw ServiceFailure.disconnected }
+    func invalidate() { () }
 }

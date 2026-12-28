@@ -43,10 +43,10 @@ final class MaintenanceContinuationTests: XCTestCase {
         let app = root.appendingPathComponent("Fixture.app")
         let executable = app.appendingPathComponent("Contents/MacOS/Fixture")
         try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: executable)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: FixtureLocations.sleep), to: executable)
         // A unique ad-hoc identity keeps each independently moved fixture distinct from
         // Apple's platform binary and from Security's cached identity for prior fixtures.
-        let signer = Process(); signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        let signer = Process(); signer.executableURL = URL(fileURLWithPath: FixtureLocations.codeSign)
         signer.arguments = ["--force", "--sign", "-", "--identifier", "test.watt.recovery." + UUID().uuidString, executable.path]
         try signer.run(); signer.waitUntilExit()
         guard signer.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
@@ -87,7 +87,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
         var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
-        do { try await session!.finish(timeout: 0.01); XCTFail("live parent") } catch {}
+        await assertAsyncFailure(try await session!.finish(timeout: 0.01), "live parent")
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .interrupted)
         XCTAssertFalse(try plan.isAbsent())
         session = nil
@@ -101,7 +101,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let foreign = root.appendingPathComponent("Fixture.app/foreign")
         try addForeignFile(at: foreign)
         process.terminate(); process.waitUntilExit()
-        do { try await session.finish(timeout: 1); XCTFail("foreign addition") } catch {}
+        await assertAsyncFailure(try await session.finish(timeout: 1), "foreign addition")
         XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path))
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .interrupted)
     }
@@ -160,9 +160,9 @@ final class MaintenanceContinuationTests: XCTestCase {
         defer { if process.isRunning { process.terminate(); process.waitUntilExit() }; try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("journal")
         var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
-        do { try await session!.finish(timeout: 0.01); XCTFail("live parent") } catch {}
+        await assertAsyncFailure(try await session!.finish(timeout: 0.01), "live parent")
         session = nil
-        let outsider = Process(); outsider.executableURL = URL(fileURLWithPath: "/bin/sleep"); outsider.arguments = ["30"]
+        let outsider = Process(); outsider.executableURL = URL(fileURLWithPath: FixtureLocations.sleep); outsider.arguments = ["30"]
         try outsider.run()
         defer { if outsider.isRunning { outsider.terminate(); outsider.waitUntilExit() } }
         let unrelated = try observeReady(outsider.processIdentifier)
@@ -188,7 +188,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let foreignBackup = root.appendingPathComponent(".Fixture.app.watt-removal-" + request.receipt.id.uuidString)
         try Data("foreign backup".utf8).write(to: foreignBackup)
         process.terminate(); process.waitUntilExit()
-        do { try await session!.finish(timeout: 1); XCTFail("existing backup must refuse app move") } catch {}
+        await assertAsyncFailure(try await session!.finish(timeout: 1), "existing backup must refuse app move")
         session = nil
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .interrupted)
         XCTAssertFalse(FileManager.default.fileExists(atPath: preferences.path))
@@ -221,7 +221,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         var session: MaintenanceRemovalSession? = try fixtureSession(directory: directory, request: request, plan: plan)
         try Data("foreign backup".utf8).write(to: root.appendingPathComponent(".Fixture.app.watt-removal-" + request.receipt.id.uuidString))
         process.terminate(); process.waitUntilExit()
-        do { try await session!.finish(timeout: 1); XCTFail("existing backup") } catch {}
+        await assertAsyncFailure(try await session!.finish(timeout: 1), "existing backup")
         session = nil
         try Data("intervening preferences".utf8).write(to: preferences)
         let recovery = Process(); recovery.executableURL = root.appendingPathComponent("Fixture.app/Contents/MacOS/Fixture")
@@ -251,7 +251,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         try FileManager.default.moveItem(at: directory, to: root.appendingPathComponent("original-journal"))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         process.terminate(); process.waitUntilExit()
-        do { try await session.finish(timeout: 1); XCTFail("swapped directory") } catch {}
+        await assertAsyncFailure(try await session.finish(timeout: 1), "swapped directory")
         XCTAssertTrue(FileManager.default.fileExists(atPath: plan.applicationPath))
     }
 
@@ -264,7 +264,7 @@ final class MaintenanceContinuationTests: XCTestCase {
             helperAbsence: { presence.absent })
         presence.absent = false
         process.terminate(); process.waitUntilExit()
-        do { try await session.finish(timeout: 1); XCTFail("new helper must prevent removal") } catch {}
+        await assertAsyncFailure(try await session.finish(timeout: 1), "new helper must prevent removal")
         XCTAssertTrue(FileManager.default.fileExists(atPath: plan.applicationPath))
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .interrupted)
     }
@@ -277,7 +277,7 @@ final class MaintenanceContinuationTests: XCTestCase {
         let session = try MaintenanceRemovalSession(directory: directory, request: request, plan: plan,
             helperAbsence: { presence.checks += 1; return presence.checks == 1 })
         process.terminate(); process.waitUntilExit()
-        do { try await session.finish(timeout: 1); XCTFail("new helper must prevent terminal success") } catch {}
+        await assertAsyncFailure(try await session.finish(timeout: 1), "new helper must prevent terminal success")
         XCTAssertTrue(try plan.isAbsent())
         XCTAssertEqual(presence.checks, 2)
         XCTAssertEqual(try MaintenanceRemovalSession.read(directory: directory).phase, .interrupted)

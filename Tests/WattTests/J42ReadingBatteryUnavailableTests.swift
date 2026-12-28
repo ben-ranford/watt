@@ -41,10 +41,14 @@ final class J42ReadingBatteryUnavailableTests: XCTestCase {
             picker.availableSelection.wrappedValue = mode
             XCTAssertEqual(selection, .draw)
         }
-        let connected = PowerReading(mode: .systemDraw, watts: nil, batteryState: .noBattery,
-                                     capabilities: .init(battery: .unsupported, charger: .unsupported,
-                                                         systemDraw: .available, components: .available),
-                                     source: .helper, systemWatts: 38.2)
+        let connected = PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            telemetry: .init(systemWatts: 38.2),
+            observation: .init(capabilities: .init(battery: .unsupported, charger: .unsupported,
+                                                         systemDraw: .available, components: .available), source: .helper)
+        )
         XCTAssertEqual(ChooseMenuReadingView.unavailableModes(reading: connected), [.delta, .charger])
         let preferences = PreferencesStore(storage: InMemoryStorage())
         preferences.onboarding.checkpoint = .picker

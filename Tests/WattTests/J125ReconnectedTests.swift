@@ -21,7 +21,8 @@ final class J125ReconnectedTests: XCTestCase {
     #endif
 
     func testDurableSuccessRoutesAllSetAndReflectsConnectionOnce() async throws {
-        let storage = InMemoryStorage(), id = UUID()
+        let storage = InMemoryStorage()
+        let id = UUID()
         let preferences = PreferencesStore(storage: storage)
         let router = AppRouter()
         var destinations: [AppDestination] = []
@@ -53,7 +54,8 @@ final class J125ReconnectedTests: XCTestCase {
         let storage = InMemoryStorage()
         let prompt = LeftoverHelperPrompt(storage: storage, installationID: UUID())
         prompt.detect = { true }
-        var calls = 0, completions = 0
+        var calls = 0
+        var completions = 0
         prompt.reconnect = { calls += 1; storage.failWrites = true; return .connected }
         prompt.onCompleted = { _ in completions += 1 }
         await prompt.discover()
@@ -108,7 +110,8 @@ final class J125ReconnectedTests: XCTestCase {
     }
 
     func testUndeliveredContinuationSurvivesRelaunchWithoutRepeatingReconnect() async throws {
-        let storage = InMemoryStorage(), id = UUID()
+        let storage = InMemoryStorage()
+        let id = UUID()
         let first = LeftoverHelperPrompt(storage: storage, installationID: id)
         first.detect = { true }
         first.reconnect = { .connected }

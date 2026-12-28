@@ -125,54 +125,81 @@ def apply_action(rollout: dict, action: str, now: int, percent: int | None = Non
         raise RolloutError('rollout clock is invalid')
     current = canonical(rollout)
     if action == 'sync':
-        if current['halted'] or current['paused'] or current['critical']:
-            return current, False
-        scheduled = share(current, now)
-        if scheduled == current['percent']:
-            return current, False
-        updated = dict(current)
-        updated['percent'] = scheduled
-        return canonical(updated), True
+        return _sync(current, now)
     if action == 'pause':
-        frozen = current['percent'] if percent is None else percent
-        if percent is None and not current['halted']:
-            frozen = share(current, now)
-        updated = dict(current)
-        updated['paused'] = True
-        updated['halted'] = False
-        updated['critical'] = False
-        updated['percent'] = frozen
-        updated = canonical(updated)
-        return updated, updated != current
+        return _pause(current, now, percent)
     if action == 'halt':
-        updated = canonical({**current, 'paused': True, 'halted': True, 'critical': False, 'percent': 0})
-        return updated, updated != current
+        return _halt(current)
     if action == 'resume':
-        if not current['paused'] and not current['halted']:
-            return current, False
-        return _rebase(current, now, _resume_percent(current), clear_critical=True), True
+        return _resume(current, now)
     if action == 'advance':
-        if not current['paused'] and not current['halted'] and share(current, now) == current['steps'][-1]:
-            return current, False
-        effective = current['percent'] if current['paused'] or current['halted'] else share(current, now)
-        nxt = current['steps'][-1]
-        for step in current['steps']:
-            if step > effective:
-                nxt = step
-                break
-        changed = _rebase(current, now, nxt, clear_critical=True)
-        return changed, changed != current
+        return _advance(current, now)
     if action == 'finish':
-        if not current['paused'] and not current['halted'] and share(current, now) == 100 and current['percent'] == 100:
-            return current, False
-        return _rebase(current, now, 100, clear_critical=True), True
+        return _finish(current, now)
+    return _critical(current, now)
+
+
+def _sync(current: dict, now: int) -> tuple[dict, bool]:
+    if current['halted'] or current['paused'] or current['critical']:
+        return current, False
+    scheduled = share(current, now)
+    if scheduled == current['percent']:
+        return current, False
+    updated = dict(current)
+    updated['percent'] = scheduled
+    return canonical(updated), True
+
+
+def _pause(current: dict, now: int, percent: int | None) -> tuple[dict, bool]:
+    frozen = current['percent'] if percent is None else percent
+    if percent is None and not current['halted']:
+        frozen = share(current, now)
+    updated = dict(current)
+    updated['paused'] = True
+    updated['halted'] = False
+    updated['critical'] = False
+    updated['percent'] = frozen
+    updated = canonical(updated)
+    return updated, updated != current
+
+
+def _halt(current: dict) -> tuple[dict, bool]:
+    updated = canonical({**current, 'paused': True, 'halted': True, 'critical': False, 'percent': 0})
+    return updated, updated != current
+
+
+def _resume(current: dict, now: int) -> tuple[dict, bool]:
+    if not current['paused'] and not current['halted']:
+        return current, False
+    return _rebase(current, now, _resume_percent(current), clear_critical=True), True
+
+
+def _advance(current: dict, now: int) -> tuple[dict, bool]:
+    if not current['paused'] and not current['halted'] and share(current, now) == current['steps'][-1]:
+        return current, False
+    effective = current['percent'] if current['paused'] or current['halted'] else share(current, now)
+    nxt = current['steps'][-1]
+    for step in current['steps']:
+        if step > effective:
+            nxt = step
+            break
+    changed = _rebase(current, now, nxt, clear_critical=True)
+    return changed, changed != current
+
+
+def _finish(current: dict, now: int) -> tuple[dict, bool]:
+    if not current['paused'] and not current['halted'] and share(current, now) == 100 and current['percent'] == 100:
+        return current, False
+    return _rebase(current, now, 100, clear_critical=True), True
+
+
+def _critical(current: dict, now: int) -> tuple[dict, bool]:
     if current['critical'] and not current['paused'] and not current['halted'] and current['percent'] == 100:
         return current, False
     updated = _rebase(current, now, 100, clear_critical=True)
     updated['critical'] = True
     updated = canonical(updated)
     return updated, updated != current
-
 
 def _resume_percent(rollout: dict) -> int:
     if rollout['percent'] <= 0:

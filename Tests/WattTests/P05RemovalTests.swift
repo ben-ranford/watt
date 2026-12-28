@@ -23,7 +23,7 @@ private final class RemovalMemoryDriver: OwnedRemovalDriver {
     var noRestore = false
     var suspended: CheckedContinuation<Void, Never>?
     var suspend = false
-    let sentinel = "/fixture/unrelated/sentinel"
+    let sentinel = FixtureLocations.path("fixture", "unrelated", "sentinel")
     init(_ manifest: RemovalManifest) {
         self.manifest = manifest
         files = Dictionary(uniqueKeysWithValues: manifest.resources.map { ($0.path, "owned-\($0.kind)") })
@@ -75,10 +75,10 @@ private final class RemovalHelperDriver: HelperLifecycleDriver {
     let peer = HelperPeer(identifier: "fixture.helper", team: "FIXTURE", protocolVersion: 1)
     func status() async throws -> HelperRegistrationStatus { .enabled }
     func verifyCandidate() throws -> HelperPeer { peer }
-    func register(receipt: OperationReceipt) async throws { XCTFail("must not register") }
-    func update(receipt: OperationReceipt) async throws { XCTFail("must not update") }
-    func unregister(receipt: OperationReceipt) async throws { XCTFail("owned driver owns removal") }
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { false }
+    func register(receipt _: OperationReceipt) async throws { XCTFail("must not register") }
+    func update(receipt _: OperationReceipt) async throws { XCTFail("must not update") }
+    func unregister(receipt _: OperationReceipt) async throws { XCTFail("owned driver owns removal") }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { false }
 }
 
 @MainActor
@@ -96,16 +96,16 @@ private final class RemovalTransport: HelperIPCTransport {
         badReply ? HelperMessage(requestID: UUID(), generation: request.generation,
                                  receiptID: request.receiptID, command: request.command) : request
     }
-    func invalidate() {}
+    func invalidate() { () }
 }
 
 final class P05RemovalTests: XCTestCase {
     @MainActor private func fixture() throws -> (ScopedRemovalAdapter, RemovalMemoryDriver, RemovalTransport, OperationReceipt) {
         let manifest = RemovalManifest(installationID: UUID(), resources: [
-            .init(path: "/fixture/app", kind: .application),
-            .init(path: "/fixture/config", kind: .configuration),
-            .init(path: "/fixture/helper", kind: .helper),
-            .init(path: "/fixture/login", kind: .login)
+            .init(path: FixtureLocations.path("fixture", "app"), kind: .application),
+            .init(path: FixtureLocations.path("fixture", "config"), kind: .configuration),
+            .init(path: FixtureLocations.path("fixture", "helper"), kind: .helper),
+            .init(path: FixtureLocations.path("fixture", "login"), kind: .login)
         ])
         let driver = RemovalMemoryDriver(manifest)
         let transport = RemovalTransport()
@@ -263,7 +263,7 @@ final class P05RemovalTests: XCTestCase {
         driver.fail = nil
         let retry = await restarted.removeOwnedResources(receipt: receipt)
         XCTAssertEqual(retry, .verifiedAbsent)
-        driver.files["/fixture/config"] = "reappeared"
+        driver.files[FixtureLocations.path("fixture", "config")] = "reappeared"
         let staleSuccess = await restarted.reconcile(receipt: receipt)
         XCTAssertEqual(staleSuccess, .interrupted(receipt))
     }
@@ -315,14 +315,14 @@ final class P05RemovalTests: XCTestCase {
     @MainActor func testRollbackPreservesInterveningDataInsteadOfOverwriting() async throws {
         let (adapter, driver, _, receipt) = try fixture()
         _ = await adapter.removeOwnedResources(receipt: receipt)
-        driver.files["/fixture/config"] = "another owner's data"
+        driver.files[FixtureLocations.path("fixture", "config")] = "another owner's data"
         guard case .failure(.untrustedIdentity) = await adapter.rollback(receipt: receipt) else { return XCTFail("unsafe restore") }
-        XCTAssertEqual(driver.files["/fixture/config"], "another owner's data")
+        XCTAssertEqual(driver.files[FixtureLocations.path("fixture", "config")], "another owner's data")
         XCTAssertEqual(driver.files[driver.sentinel], "DO NOT TOUCH")
     }
 
     @MainActor func testMalformedAndOverlappingManifestRejected() throws {
-        for paths in [["/"], ["relative"], ["/a/../b"], ["/a", "/a/b"], ["/a", "/a"], []] {
+        for paths in [["/"], ["relative"], [FixtureLocations.path("a", "..", "b")], [FixtureLocations.path("a"), FixtureLocations.path("a", "b")], [FixtureLocations.path("a"), FixtureLocations.path("a")], []] {
             let manifest = RemovalManifest(installationID: UUID(), resources: paths.map { .init(path: $0, kind: .helper) })
             XCTAssertThrowsError(try manifest.validate())
         }

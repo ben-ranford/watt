@@ -15,7 +15,7 @@ struct StatusItemAdapter: NSViewRepresentable {
     let openWindow: OpenWindowAction
     let openSettings: () -> Void
 
-    func makeNSView(context: Context) -> StatusAnchorView {
+    func makeNSView(context _: Context) -> StatusAnchorView {
         let view = StatusAnchorView()
         view.updateAccessibility = { [weak view] in
             view?.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
@@ -54,7 +54,7 @@ struct StatusItemAdapter: NSViewRepresentable {
             router.statusItemButton = { [weak view] in view?.statusButton }
             applicationDelegate.onTerminate = { [weak view] in
                 router.leftoverHelper?.close()
-                router.present = { _ in }
+                router.present = { _ in /* Keep captured fixture windows isolated from normal presentation. */ }
                 router.statusItemButton = { nil }
                 router.statusPanelPresented = false
                 view?.tearDown()
@@ -250,14 +250,14 @@ struct StatusItemAdapter: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: StatusAnchorView, context: Context) {
+    func updateNSView(_ nsView: StatusAnchorView, context _: Context) {
         nsView.updateAccessibility(reading: powerStore.statusReading, preferences: preferences,
                                    helperSwitchedOff: router.settingsHelperSetup.componentsHeldOff,
                                    helperResponding: router.settingsHelperSetup.helperResponding,
                                    lowerCarbonWindow: powerStore.carbonSession?.isLowerCarbonWindow == true)
     }
 
-    static func dismantleNSView(_ nsView: StatusAnchorView, coordinator: ()) {
+    static func dismantleNSView(_ nsView: StatusAnchorView, coordinator _: ()) {
         nsView.tearDown()
     }
 }
@@ -371,9 +371,75 @@ final class StatusAnchorView: NSView {
         let charger = C044FixtureLaunch.requested
         let charged = C043FixtureLaunch.requested
         let onBattery = C042FixtureLaunch.requested || lightOnBattery
-        let story = lightOnBattery ? "C04.12" : light ? "C04.11" : selected ? "C04.10" : unavailable ? "C04.9" : iconOnly ? "C04.8" : components ? "C04.7" : desktop ? "C04.6" : unplugged ? "C04.5" : charger ? "C04.4" : charged ? "C04.3" : onBattery ? "C04.2" : "C04.1"
-        let captureFlag = lightOnBattery ? "--watt-c0412-capture-directory" : light ? "--watt-c0411-capture-directory" : selected ? "--watt-c0410-capture-directory" : unavailable ? "--watt-c049-capture-directory" : iconOnly ? "--watt-c048-capture-directory" : components ? "--watt-c047-capture-directory" : desktop ? "--watt-c046-capture-directory" : unplugged ? "--watt-c045-capture-directory" : charger ? "--watt-c044-capture-directory" : charged ? "--watt-c043-capture-directory" : onBattery ? "--watt-c042-capture-directory" : "--watt-c041-capture-directory"
-        let itemRect = unavailable ? C049FixtureLaunch.itemRect : iconOnly ? C048FixtureLaunch.itemRect : components ? C047FixtureLaunch.itemRect : desktop ? C046FixtureLaunch.itemRect : unplugged ? C045FixtureLaunch.itemRect : charger ? C044FixtureLaunch.itemRect : charged ? C043FixtureLaunch.itemRect : onBattery ? C042FixtureLaunch.itemRect : C041FixtureLaunch.itemRect
+        let story = if lightOnBattery {
+            "C04.12"
+        } else if light {
+            "C04.11"
+        } else if selected {
+            "C04.10"
+        } else if unavailable {
+            "C04.9"
+        } else if iconOnly {
+            "C04.8"
+        } else if components {
+            "C04.7"
+        } else if desktop {
+            "C04.6"
+        } else if unplugged {
+            "C04.5"
+        } else if charger {
+            "C04.4"
+        } else if charged {
+            "C04.3"
+        } else if onBattery {
+            "C04.2"
+        } else {
+            "C04.1"
+        }
+        let captureFlag = if lightOnBattery {
+            "--watt-c0412-capture-directory"
+        } else if light {
+            "--watt-c0411-capture-directory"
+        } else if selected {
+            "--watt-c0410-capture-directory"
+        } else if unavailable {
+            "--watt-c049-capture-directory"
+        } else if iconOnly {
+            "--watt-c048-capture-directory"
+        } else if components {
+            "--watt-c047-capture-directory"
+        } else if desktop {
+            "--watt-c046-capture-directory"
+        } else if unplugged {
+            "--watt-c045-capture-directory"
+        } else if charger {
+            "--watt-c044-capture-directory"
+        } else if charged {
+            "--watt-c043-capture-directory"
+        } else if onBattery {
+            "--watt-c042-capture-directory"
+        } else {
+            "--watt-c041-capture-directory"
+        }
+        let itemRect = if unavailable {
+            C049FixtureLaunch.itemRect
+        } else if iconOnly {
+            C048FixtureLaunch.itemRect
+        } else if components {
+            C047FixtureLaunch.itemRect
+        } else if desktop {
+            C046FixtureLaunch.itemRect
+        } else if unplugged {
+            C045FixtureLaunch.itemRect
+        } else if charger {
+            C044FixtureLaunch.itemRect
+        } else if charged {
+            C043FixtureLaunch.itemRect
+        } else if onBattery {
+            C042FixtureLaunch.itemRect
+        } else {
+            C041FixtureLaunch.itemRect
+        }
         guard (C041FixtureLaunch.captureRequested || C042FixtureLaunch.captureRequested || C043FixtureLaunch.captureRequested || C044FixtureLaunch.captureRequested || C045FixtureLaunch.captureRequested || C046FixtureLaunch.captureRequested || C047FixtureLaunch.captureRequested || C048FixtureLaunch.captureRequested || C049FixtureLaunch.captureRequested || C0410FixtureLaunch.captureRequested || C0411FixtureLaunch.captureRequested || C0412FixtureLaunch.captureRequested), !chargingCaptureStarted,
               let index = arguments.firstIndex(of: captureFlag),
               arguments.indices.contains(index + 1) else { return }
@@ -449,7 +515,7 @@ final class StatusAnchorView: NSView {
                         }
                         try png1x.write(to: output.appendingPathComponent("actual-status-item-1x.png"))
                         var record: [String: Any] = [
-                            "fixture": story + "/base",
+                            "fixture": story + SystemFilePaths.path("base"),
                             "captureAPI": "NSView.cacheDisplay (screen-scale diagnostic); NSView.displayIgnoringOpacity(_:in:) (direct 1x)",
                             "bitmap1xPixels": [bitmap1x.pixelsWide, bitmap1x.pixelsHigh],
                             "bitmap1xPoints": [bitmap1x.size.width, bitmap1x.size.height],
@@ -592,8 +658,15 @@ final class StatusAnchorView: NSView {
                             }
                             records.append(record)
                         }
+                        let fixture = if J53FixtureLaunch.requested {
+                            "J5.3/base"
+                        } else if J21FixtureLaunch.requested {
+                            "J2.1/base"
+                        } else {
+                            "C03/base"
+                        }
                         let metadata: [String: Any] = [
-                            "fixture": J53FixtureLaunch.requested ? "J5.3/base" : J21FixtureLaunch.requested ? "J2.1/base" : "C03/base",
+                            "fixture": fixture,
                             "processIdentifier": ProcessInfo.processInfo.processIdentifier,
                             "windowOwnership": "NSApplication.shared.windows from this process",
                             "method": "app-owned NSView.cacheDisplay during native NSMenu tracking",

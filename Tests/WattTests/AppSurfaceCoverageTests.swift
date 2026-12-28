@@ -146,7 +146,7 @@ final class AppSurfaceCoverageTests: XCTestCase {
         let delegate = WattApplicationDelegate()
         let host = NSHostingView(rootView: StatusAnchorHost(
             router: router, preferences: preferences, store: store, delegate: delegate,
-            settingsOpened: {}))
+            settingsOpened: FixtureCallbacks.ignore))
         host.frame = NSRect(x: 0, y: 0, width: 80, height: 24)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -400,7 +400,7 @@ private final class ScriptedNotificationBridge: NotificationBridge {
         return .success(granted)
     }
 
-    func deliver(identifier: String, title: String, body: String) async -> ServiceOutcome<Bool> {
+    func deliver(identifier _: String, title _: String, body _: String) async -> ServiceOutcome<Bool> {
         .success(false)
     }
 }
@@ -409,5 +409,5 @@ private final class ScriptedNotificationBridge: NotificationBridge {
 @MainActor
 private final class NativeCloseTestLocation: CarbonLocationDetecting {
     func detect() async -> CarbonRegion? { .nsw }
-    func cancel() {}
+    func cancel() { () }
 }

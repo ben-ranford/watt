@@ -22,12 +22,13 @@ import re
 from pathlib import Path
 
 import rollout_manifest
+from release_paths import checked_artifact_path
 
-VERSION_RE = re.compile(r'^([1-9][0-9]*|0)\.([0-9]+)\.([0-9]+)$')
-TAG_RE = re.compile(r'^v([1-9][0-9]*|0)\.([0-9]+)\.([0-9]+)$')
+VERSION_RE = re.compile(r'^([1-9](?a:\d)*|0)\.((?a:\d)+)\.((?a:\d)+)$')
+TAG_RE = re.compile(r'^v([1-9](?a:\d)*|0)\.((?a:\d)+)\.((?a:\d)+)$')
 IDENTITY_RE = re.compile(r'^[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+$')
-BUILD_RE = re.compile(r'^[1-9][0-9]*$')
-MINIMUM_RE = re.compile(r'^[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*)){1,2}$')
+BUILD_RE = re.compile(r'^[1-9](?a:\d)*$')
+MINIMUM_RE = re.compile(r'^[1-9](?a:\d)*(?:\.(?:0|[1-9](?a:\d)*)){1,2}$')
 ED25519_SPKI_PREFIX = bytes.fromhex('302a300506032b6570032100')
 BASELINE_VERSION = '1.0.0'
 BASELINE_BUILD = 1
@@ -119,7 +120,7 @@ def validate_minimum(value: str) -> str:
 def marketing_version(root: Path) -> str:
     text = (root / 'Config/Version.xcconfig').read_text()
     match = re.search(
-        r'(?m)^MARKETING_VERSION = ([0-9]+\.[0-9]+\.[0-9]+) // x-release-please-version$',
+        r'(?m)^MARKETING_VERSION = ((?a:\d)+\.(?a:\d)+\.(?a:\d)+) // x-release-please-version$',
         text,
     )
     if match is None:
@@ -174,16 +175,16 @@ def load_update_endpoints(root: Path) -> tuple[str, str]:
 
 
 def project_build_numbers(text: str) -> list[str]:
-    quoted = re.findall(r'CURRENT_PROJECT_VERSION" = "([0-9]+)"', text)
-    unquoted = re.findall(r'CURRENT_PROJECT_VERSION = ([0-9]+);', text)
+    quoted = re.findall(r'CURRENT_PROJECT_VERSION" = "((?a:\d)+)"', text)
+    unquoted = re.findall(r'CURRENT_PROJECT_VERSION = ((?a:\d)+);', text)
     return quoted + unquoted
 
 
 def compiled_build(root: Path) -> int:
     swift = (root / 'HelperShared/HelperXPC.swift').read_text()
-    swift_builds = re.findall(r'public static let build = "([0-9]+)"', swift)
+    swift_builds = re.findall(r'public static let build = "((?a:\d)+)"', swift)
     plist = (root / 'Resources/Helper/Info.plist').read_text()
-    plist_builds = re.findall(r'<key>CFBundleVersion</key>\s*<string>([0-9]+)</string>', plist)
+    plist_builds = re.findall(r'<key>CFBundleVersion</key>\s*<string>((?a:\d)+)</string>', plist)
     project_builds = project_build_numbers((root / 'Watt.xcodeproj/project.pbxproj').read_text())
     if len(swift_builds) != 1 or len(plist_builds) != 1 or len(project_builds) < 1:
         raise ReleaseError('could not find a unique compiled build number')
@@ -208,7 +209,7 @@ def write_identity_build(root: Path, build: int) -> bool:
     swift_path = root / 'HelperShared/HelperXPC.swift'
     swift = swift_path.read_text()
     updated, count = re.subn(
-        r'(public static let build = ")[0-9]+(")',
+        r'(public static let build = ")(?a:\d)+(")',
         rf'\g<1>{build}\g<2>',
         swift,
         count=1,
@@ -220,7 +221,7 @@ def write_identity_build(root: Path, build: int) -> bool:
     plist_path = root / 'Resources/Helper/Info.plist'
     plist = plist_path.read_text()
     updated, count = re.subn(
-        r'(<key>CFBundleVersion</key>\s*<string>)[0-9]+(</string>)',
+        r'(<key>CFBundleVersion</key>\s*<string>)(?a:\d)+(</string>)',
         rf'\g<1>{build}\g<2>',
         plist,
         count=1,
@@ -235,12 +236,12 @@ def write_identity_build(root: Path, build: int) -> bool:
     if not found:
         raise ReleaseError('project has no CURRENT_PROJECT_VERSION')
     updated, quoted_count = re.subn(
-        r'(CURRENT_PROJECT_VERSION" = ")[0-9]+(")',
+        r'(CURRENT_PROJECT_VERSION" = ")(?a:\d)+(")',
         rf'\g<1>{build}\g<2>',
         project,
     )
     updated, unquoted_count = re.subn(
-        r'(CURRENT_PROJECT_VERSION = )[0-9]+(;)',
+        r'(CURRENT_PROJECT_VERSION = )(?a:\d)+(;)',
         rf'\g<1>{build}\g<2>',
         updated,
     )
@@ -370,6 +371,7 @@ def signed_update_document(payload: bytes, signature: bytes) -> bytes:
 
 
 def sha256_file(path: Path) -> bytes:
+    path = checked_artifact_path(path)
     hasher = hashlib.sha256()
     with path.open('rb') as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b''):
@@ -395,6 +397,7 @@ def decode_base64_env(value: str, path: Path) -> None:
 
 
 def read_app_info(plist_path: Path) -> dict[str, str | int]:
+    plist_path = checked_artifact_path(plist_path)
     with plist_path.open('rb') as handle:
         info = plistlib.load(handle)
     identity = validate_identity(str(info.get('CFBundleIdentifier', '')))

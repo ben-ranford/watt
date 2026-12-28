@@ -30,7 +30,13 @@ final class J71ShowInMenuBarTests: XCTestCase {
         for item in menu.items + readings.items where !item.isSeparatorItem {
             XCTAssertNil(item.view, "AppKit owns rows, highlighting and keyboard tracking")
             XCTAssertEqual(item.isEnabled, item.title != "Check for Updates…")
-            let key = item.title == "Settings…" ? "," : item.title == "Quit Watt?" ? "q" : ""
+            let key = if item.title == "Settings…" {
+                ","
+            } else if item.title == "Quit Watt?" {
+                "q"
+            } else {
+                ""
+            }
             XCTAssertEqual(item.keyEquivalent, key)
             XCTAssertEqual(item.keyEquivalentModifierMask, key.isEmpty ? [] : .command)
         }
@@ -107,8 +113,13 @@ final class J71ShowInMenuBarTests: XCTestCase {
             let menu = StatusItemContextMenu.makeMenu(router: router, preferences: preferences,
                 componentsAvailable: { true }, onAbout: { about += 1 }, onQuit: { quit += 1 })
             try invoke(try item(title, in: menu))
-            let expected: [AppDestination] = title == "Open Watt?" ? [.statusPanel] :
-                title == "Settings…" ? [.settings] : []
+            let expected: [AppDestination] = if title == "Open Watt?" {
+                [.statusPanel]
+            } else if title == "Settings…" {
+                [.settings]
+            } else {
+                []
+            }
             XCTAssertEqual(destinations, expected)
             XCTAssertEqual(about, title == "About Watt?" ? 1 : 0)
             XCTAssertEqual(quit, title == "Quit Watt?" ? 1 : 0)
@@ -152,7 +163,7 @@ final class J71ShowInMenuBarTests: XCTestCase {
         XCTAssertTrue(J71FixtureLaunch.matches(arguments: arguments))
         XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: arguments))
         #endif
-        for selector in ["J7.1/light", "J7.1/dark", "J7.1/unknown", "J7.1/base/extra", "J7.1/", "j7.1/base", "/base"] {
+        for selector in ["J7.1/light", "J7.1/dark", "J7.1/unknown", "J7.1/base/extra", "J7.1/", "j7.1/base", FixtureLocations.baseVariantSuffix] {
             let invalid = ["Watt", "--watt-fixture", selector]
             XCTAssertThrowsError(try FixtureLaunchSelection.parse(invalid))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: invalid))

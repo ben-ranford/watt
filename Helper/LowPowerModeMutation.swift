@@ -20,7 +20,7 @@ public struct FixedLowPowerModeSetter: LowPowerModeSetting {
     }
 
     public func setEnabled(_ enabled: Bool) async -> HelperCapture {
-        await run("/usr/bin/pmset", ["-a", "lowpowermode", enabled ? "1" : "0"])
+        await run(SystemFilePaths.powerManagement, ["-a", "lowpowermode", enabled ? "1" : "0"])
     }
 }
 

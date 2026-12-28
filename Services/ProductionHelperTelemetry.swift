@@ -232,7 +232,9 @@ enum AppEnergyDecoder {
                 func integer(_ offset: Int) -> UInt64 {
                     trailer[offset..<(offset + 8)].reduce(0) { ($0 << 8) | UInt64($1) }
                 }
-                let width = UInt64(trailer[6]), count = integer(8), offset = integer(24)
+                let width = UInt64(trailer[6])
+                let count = integer(8)
+                let offset = integer(24)
                 let (length, overflow) = count.multipliedReportingOverflow(by: width)
                 let (end, sumOverflow) = offset.addingReportingOverflow(length)
                 guard (1...8).contains(width), count > 0, offset >= 8,

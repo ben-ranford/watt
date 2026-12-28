@@ -39,7 +39,7 @@ def main() -> None:
                 print('BLOCKED: ' + reason, file=sys.stderr)
             sys.exit(1)
         print('PASS: compiled Info.plist contains the release settings')
-    except (OSError, plistlib.InvalidFileException, ValueError) as error:
+    except (OSError, ValueError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

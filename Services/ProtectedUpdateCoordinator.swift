@@ -78,10 +78,12 @@ final class ProtectedUpdateCoordinator: ProtectedUpdateCoordinating {
         let executable = installation.applicationURL.appendingPathComponent("Contents/MacOS/WattMaintenance")
         let hash = try ExactCodeIdentity.verify(at: executable,
             requirement: ExactCodeIdentity.requirement(hashes: installation.maintenanceHashes, identifier: HelperIdentity.appIdentifier + ".maintenance"))
-        let process = Process(), input = Pipe(), output = Pipe()
+        let process = Process()
+        let input = Pipe()
+        let output = Pipe()
         process.executableURL = executable; process.arguments = []
         process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
-        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory()]
+        process.environment = ["PATH": SystemFilePaths.executableSearchPath, "HOME": NSHomeDirectory()]
         try process.run()
         try input.fileHandleForReading.close(); try output.fileHandleForWriting.close()
         defer { try? input.fileHandleForWriting.close(); try? output.fileHandleForReading.close() }

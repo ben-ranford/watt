@@ -100,10 +100,14 @@ final class J64InsufficientChargerTests: XCTestCase {
                          systemCapability: Capability = .available,
                          timestamp: Date = PowerReading.sampleInsufficientCharger.timestamp,
                          threshold: ChargerThresholdProvenance? = PowerReading.sampleInsufficientCharger.chargerThreshold) -> PowerReading {
-        PowerReading(mode: .onBattery, watts: watts, timestamp: timestamp, batteryState: state,
-            capabilities: .init(battery: batteryCapability, charger: chargerCapability, systemDraw: systemCapability),
-            freshness: freshness, source: source, chargerWatts: charger, systemWatts: system,
-            chargerThreshold: threshold)
+        PowerReading(
+            mode: .onBattery,
+            watts: watts,
+            battery: .init(batteryState: state),
+            telemetry: .init(chargerWatts: charger, systemWatts: system),
+            observation: .init(timestamp: timestamp, capabilities: .init(battery: batteryCapability, charger: chargerCapability, systemDraw: systemCapability), freshness: freshness, source: source),
+            charger: .init(chargerThreshold: threshold)
+        )
     }
 
     func testNativeDarkHostGeometryAndFooterButtonCallbacks() throws {
@@ -149,7 +153,7 @@ final class J64InsufficientChargerTests: XCTestCase {
 
     func testNativeAccessibilityExposesThreePowerRowsWithoutComponents() throws {
         let host = NSHostingView(rootView: StatusPanelView(reading: .sampleInsufficientCharger,
-            chargerDescription: "67 W USB-C charger", onSettings: {}, onQuit: {}))
+            chargerDescription: "67 W USB-C charger", onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 279),
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -247,7 +251,7 @@ final class J64FixtureTests: XCTestCase {
             XCTAssertTrue(J64FixtureLaunch.matches(arguments: args))
             #endif
         }
-        for selector in ["J6.4/light", "J6.4/unknown", "J6.4/base/extra", "J6.4/", "/base", "j6.4/base"] {
+        for selector in ["J6.4/light", "J6.4/unknown", "J6.4/base/extra", "J6.4/", FixtureLocations.baseVariantSuffix, "j6.4/base"] {
             let args = ["Watt", "--watt-fixture", selector]
             XCTAssertThrowsError(try FixtureLaunchSelection.parse(args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -312,7 +316,14 @@ final class J64FixtureTests: XCTestCase {
             }
             let result = await PowerNotificationEffects(bridge: SystemNotificationBridge(driver: driver), preferences: preferences)
                 .handleInsufficientCharger(store: store)
-            XCTAssertEqual(result, eligible ? .failed(.unknownStatus) : preferences.chargerNotification ? .openNotificationSettings : .preferenceOff)
+            let expected: NotificationEffect = if eligible {
+                .failed(.unknownStatus)
+            } else if preferences.chargerNotification {
+                .openNotificationSettings
+            } else {
+                .preferenceOff
+            }
+            XCTAssertEqual(result, expected)
             XCTAssertEqual(preferences.onboarding, original)
             XCTAssertEqual(store.currentReading, .sampleInsufficientCharger)
             XCTAssertTrue(routes.isEmpty)
@@ -410,7 +421,7 @@ private final class J64SuspendingBridge: NotificationBridge {
         await withCheckedContinuation { continuation = $0 }
     }
     func requestAuthorization() async -> ServiceOutcome<NotificationAuthorization> { .failure(.unknownStatus) }
-    func deliver(identifier: String, title: String, body: String) async -> ServiceOutcome<Bool> {
+    func deliver(identifier _: String, title _: String, body _: String) async -> ServiceOutcome<Bool> {
         deliveries += 1
         return .failure(.unknownStatus)
     }
@@ -427,5 +438,5 @@ private final class J64SuspendingSystemDriver: NotificationSystemDriver {
         return await withCheckedContinuation { continuation = $0 }
     }
     func requestPermission() async throws { throw ServiceFailure.unknownStatus }
-    func enqueue(identifier: String, title: String, body: String) async throws { enqueues += 1 }
+    func enqueue(identifier _: String, title _: String, body _: String) async throws { enqueues += 1 }
 }

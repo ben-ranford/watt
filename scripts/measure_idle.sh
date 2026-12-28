@@ -30,7 +30,7 @@ if [[ "${MODE}" != full && "${MODE}" != closed ]]; then
 fi
 REPORT="${OUT}/report.txt"
 BIN="${APP}/Contents/MacOS/Watt"
-test -x "${BIN}"
+[[ -x "${BIN}" ]]
 : > "${REPORT}"
 log() { printf '%s\n' "$*" | tee -a "${REPORT}"; }
 
@@ -125,7 +125,8 @@ SWIFT
 swiftc -O -o "${OUT}/sample" "${OUT}/sample.swift"
 
 seed_preferences() {
-  python3 - "${BID}" "$1" <<'PY'
+  local updates="$1"
+  python3 - "${BID}" "$updates" <<'PY'
 import json, subprocess, sys
 bundle, updates = sys.argv[1], sys.argv[2] == "on"
 payload = {"displayMode":"Draw","showSymbol":True,"updateInterval":"Every 2 seconds",
@@ -140,14 +141,16 @@ subprocess.check_call(["defaults","write",bundle,"update.automatic-install.v1","
 PY
 }
 launch() {
-  seed_preferences "$1"
+  local updates="$1"
+  seed_preferences "$updates"
   launch_started="$(date '+%Y-%m-%d %H:%M:%S')"
-  "${BIN}" > "${OUT}/app-$1.log" 2>&1 &
+  "${BIN}" > "${OUT}/app-${updates}.log" 2>&1 &
   pid=$!
-  log "launch updates=$1 PID=${pid} at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  log "launch updates=${updates} PID=${pid} at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 sample() {
-  "${OUT}/sample" "${pid}" "${BIN}" "$2" > "${OUT}/$1.csv"
+  local label="$1" seconds="$2"
+  "${OUT}/sample" "${pid}" "${BIN}" "$seconds" > "${OUT}/${label}.csv"
 }
 
 # On an ordinary launch with completed onboarding, AppRouter presents Settings.
@@ -201,7 +204,8 @@ APPLESCRIPT
 }
 
 summarize() {
-  python3 - "${OUT}/$1.csv" "$1" "$2" "$3" "$4" <<'PY' | tee -a "${REPORT}"
+  local label="$1" begin="$2" end="$3" state="$4"
+  python3 - "${OUT}/${label}.csv" "$label" "$begin" "$end" "$state" <<'PY' | tee -a "${REPORT}"
 import csv, statistics, sys
 path, name, begin, end, state = sys.argv[1:]
 begin, end = int(begin), int(end)
@@ -244,7 +248,8 @@ PY
 
 benchmark_failed=0
 capture_update_evidence() {
-  /usr/bin/log show --start "${launch_started}" --style compact --predicate "processID == ${pid} AND subsystem == 'io.github.ben-ranford.watt' AND ((category == 'intents' AND eventMessage CONTAINS 'keeper pid=') OR (category == 'updates' AND (eventMessage CONTAINS 'update check start' OR eventMessage CONTAINS 'update request start' OR eventMessage CONTAINS 'update finish' OR eventMessage CONTAINS 'update check outcome')))" > "${OUT}/$1-evidence.log"
+  local label="$1"
+  /usr/bin/log show --start "${launch_started}" --style compact --predicate "processID == ${pid} AND subsystem == 'io.github.ben-ranford.watt' AND ((category == 'intents' AND eventMessage CONTAINS 'keeper pid=') OR (category == 'updates' AND (eventMessage CONTAINS 'update check start' OR eventMessage CONTAINS 'update request start' OR eventMessage CONTAINS 'update finish' OR eventMessage CONTAINS 'update check outcome')))" > "${OUT}/${label}-evidence.log"
 }
 
 sample_panel() {

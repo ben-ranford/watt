@@ -1,13 +1,24 @@
 import AppKit
 
-/// External product addresses. The app opens these with NSWorkspace.
+/// External addresses published by Watt and its carbon data providers.
 enum AppLinks {
-    static let githubSponsors: URL = {
-        guard let url = URL(string: "https://github.com/sponsors/ben-ranford") else {
-            preconditionFailure("GitHub Sponsors URL is invalid")
-        }
-        return url
-    }()
+    static func httpsURL(host: String, path: [String]) -> URL {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = host
+        guard let url = components.url else { preconditionFailure("Invalid configured product URL") }
+        return path.reduce(url) { $0.appendingPathComponent($1) }
+    }
+    static let githubSponsors = httpsURL(host: "github.com", path: ["sponsors", "ben-ranford"])
+    static let githubReleases = httpsURL(host: "github.com", path: ["ben-ranford", "watt", "releases"])
+    static let neso = httpsURL(host: "api.carbonintensity.org.uk", path: [""])
+    static let aemoIntensityIndex = httpsURL(host: "www.aemo.com.au", path: ["energy-systems", "electricity", "national-electricity-market-nem", "market-operations", "settlements-and-payments", "settlements", "carbon-dioxide-equivalent-intensity-index"])
+    static let openElectricity = httpsURL(host: "openelectricity.org.au", path: [""])
+    static let ccByNC = httpsURL(host: "creativecommons.org", path: ["licenses", "by-nc", "4.0", ""])
+    static let communityLicense = httpsURL(host: "platform.openelectricity.org.au", path: ["license"])
+    static let communityTerms = httpsURL(host: "platform.openelectricity.org.au", path: ["terms"])
+    static let aemoCSV = httpsURL(host: "www.nemweb.com.au", path: ["Reports", "Current", "CDEII", "CO2EII_SUMMARY_RESULTS.CSV"])
+    static let openElectricityNetwork = httpsURL(host: "api.openelectricity.org.au", path: ["v4", "data", "network", "NEM"])
 }
 
 /// Standard About panel. The status-item menu’s About Watt? action presents this.
@@ -23,7 +34,7 @@ enum AboutPanel {
         return url
     }()
     /// Set by the app so the credit can open the signed notes for this version.
-    static var presentWhatsNew: () -> Void = {}
+    static var presentWhatsNew: () -> Void = OptionalCallback.ignore
 
     static func show() {
         if WattThemeCenter.theme == .platinum {
@@ -127,7 +138,7 @@ enum AboutPanel {
 
 @MainActor
 private final class AboutSponsorLinkHandler: NSObject, NSTextViewDelegate {
-    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+    func textView(_ _: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
         AboutPanel.handleLinkClick(link)
     }
 }

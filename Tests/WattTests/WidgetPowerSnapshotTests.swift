@@ -38,10 +38,13 @@ final class WidgetPowerSnapshotTests: XCTestCase {
     }
 
     func testDisplayModesAndBatteryState() {
-        let reading = PowerReading(mode: .charging, watts: 5, batteryPercentage: 65,
-                                   batteryState: .charging,
-                                   capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                   source: .system, chargerWatts: 18, systemWatts: 13)
+        let reading = PowerReading(
+            mode: .charging,
+            watts: 5,
+            battery: .init(batteryPercentage: 65, batteryState: .charging),
+            telemetry: .init(chargerWatts: 18, systemWatts: 13),
+            observation: .init(capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .system)
+        )
         let delta = WidgetPowerPublisher.snapshot(reading, mode: .delta, precision: .whole)
         XCTAssertEqual(delta.value, "+5 W")
         XCTAssertEqual(delta.batteryPercentage, 65)
@@ -52,17 +55,24 @@ final class WidgetPowerSnapshotTests: XCTestCase {
     }
 
     func testBatteryAndDesktopSnapshots() {
-        let battery = PowerReading(mode: .onBattery, watts: -8, batteryPercentage: 45,
-                                   batteryState: .discharging,
-                                   capabilities: .init(battery: .available, charger: .disconnected),
-                                   source: .system)
+        let battery = PowerReading(
+            mode: .onBattery,
+            watts: -8,
+            battery: .init(batteryPercentage: 45, batteryState: .discharging),
+            observation: .init(capabilities: .init(battery: .available, charger: .disconnected), source: .system)
+        )
         let batterySnapshot = WidgetPowerPublisher.snapshot(battery, mode: .delta, precision: .whole)
         XCTAssertEqual(batterySnapshot.value, "-8 W")
         XCTAssertEqual(batterySnapshot.batteryStatus, "On battery")
         XCTAssertEqual(batterySnapshot.batteryPercentage, 45)
 
-        let desktop = PowerReading(mode: .systemDraw, watts: nil, batteryState: .noBattery,
-                                   capabilities: .init(systemDraw: .available), source: .system, systemWatts: 25)
+        let desktop = PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            telemetry: .init(systemWatts: 25),
+            observation: .init(capabilities: .init(systemDraw: .available), source: .system)
+        )
         let desktopSnapshot = WidgetPowerPublisher.snapshot(desktop, mode: .draw, precision: .whole)
         XCTAssertEqual(desktopSnapshot.value, "25 W")
         XCTAssertNil(desktopSnapshot.batteryPercentage)
@@ -70,7 +80,12 @@ final class WidgetPowerSnapshotTests: XCTestCase {
     }
 
     func testNoBatteryAndMissingMeasurementRemainAbsent() {
-        let reading = PowerReading(mode: .noReading, watts: nil, batteryState: .noBattery, source: .system)
+        let reading = PowerReading(
+            mode: .noReading,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            observation: .init(source: .system)
+        )
         let snapshot = WidgetPowerPublisher.snapshot(reading, mode: .draw, precision: .whole)
         XCTAssertNil(snapshot.value)
         XCTAssertNil(snapshot.batteryPercentage)

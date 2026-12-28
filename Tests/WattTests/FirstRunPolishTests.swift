@@ -160,7 +160,7 @@ final class FirstRunPolishTests: XCTestCase {
     /// this folder also cannot install an update. An older build keeps the
     /// quit-and-reopen message. The helper's own copy in a supported folder can check.
     func testHelperHandoverWinsOverARefusedFolderAndAnOlderCopyDoesNotOfferADowngrade() throws {
-        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
+        let managed = URL(fileURLWithPath: FixtureLocations.managedApp)
         func facts(launching: UInt64, installed: UInt64, runningPins: Bool, protectedCopy: Bool = false) -> LaunchHelperFacts {
             LaunchHelperFacts(
                 helperInstalled: true, launchingBuild: launching, installedBuild: installed,
@@ -207,20 +207,20 @@ final class FirstRunPolishTests: XCTestCase {
     }
 
     func testInstallLocationAllowsApplicationsAndRefusesOtherFolders() {
-        let home = "/Users/ada"
+        let home = FixtureLocations.adaHome
         func modes(_ entries: [String: UInt32]) -> (String) -> UInt32? { { entries[$0] } }
         let applications = modes([
-            "/Applications": 0o775,
-            "/Applications/Watt.app": 0o755,
-            "/Applications/Utilities": 0o755,
-            "/Applications/Utilities/Watt.app": 0o755,
+            FixtureLocations.path("Applications"): 0o775,
+            FixtureLocations.installedApp: 0o755,
+            FixtureLocations.path("Applications", "Utilities"): 0o755,
+            FixtureLocations.path("Applications", "Utilities", "Watt.app"): 0o755,
         ])
-        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Watt.app"), home: home, modeAtPath: applications))
-        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Utilities/Watt.app"), home: home, modeAtPath: applications))
-        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Users/ada/Applications/Watt.app"), home: home, modeAtPath: modes([
-            "/Users": 0o755, "/Users/ada": 0o755, "/Users/ada/Applications": 0o755, "/Users/ada/Applications/Watt.app": 0o755,
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.installedApp), home: home, modeAtPath: applications))
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.path("Applications", "Utilities", "Watt.app")), home: home, modeAtPath: applications))
+        XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.path("Users", "ada", "Applications", "Watt.app")), home: home, modeAtPath: modes([
+            FixtureLocations.path("Users"): 0o755, FixtureLocations.adaHome: 0o755, FixtureLocations.path("Users", "ada", "Applications"): 0o755, FixtureLocations.path("Users", "ada", "Applications", "Watt.app"): 0o755,
         ])))
-        let protected = "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app"
+        let protected = FixtureLocations.managedApp
         var protectedModes: [String: UInt32] = [:]
         var built = ""
         for part in protected.split(separator: "/").map(String.init) {
@@ -228,27 +228,27 @@ final class FirstRunPolishTests: XCTestCase {
             protectedModes[built] = 0o755
         }
         XCTAssertTrue(UpdateInstallLocation.isSupported(URL(fileURLWithPath: protected), home: home, modeAtPath: modes(protectedModes)))
-        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Watt.app"), home: home, modeAtPath: modes([
-            "/Applications": 0o777, "/Applications/Watt.app": 0o755,
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.installedApp), home: home, modeAtPath: modes([
+            FixtureLocations.path("Applications"): 0o777, FixtureLocations.installedApp: 0o755,
         ])))
-        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/Applications/Watt.app"), home: home, modeAtPath: modes([
-            "/Applications": 0o120000, "/Applications/Watt.app": 0o755,
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.installedApp), home: home, modeAtPath: modes([
+            FixtureLocations.path("Applications"): 0o120000, FixtureLocations.installedApp: 0o755,
         ])))
 
         var probed: [String] = []
         let probe: (String) -> UInt32? = { probed.append($0); return 0o755 }
-        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/tmp/Watt.app"), home: home, modeAtPath: probe))
-        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/private/tmp/Watt.app"), home: home, modeAtPath: probe))
-        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "/opt/Watt.app"), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.path("tmp", "Watt.app")), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.path("private", "tmp", "Watt.app")), home: home, modeAtPath: probe))
+        XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: FixtureLocations.path("opt", "Watt.app")), home: home, modeAtPath: probe))
         XCTAssertFalse(UpdateInstallLocation.isSupported(URL(fileURLWithPath: "\(home)/Downloads/Watt.app"), home: home, modeAtPath: probe))
         XCTAssertFalse(UpdateInstallLocation.isSupported(
-            URL(fileURLWithPath: "/private/var/folders/ab/AppTranslocation/XYZ/d/Watt.app"), home: home, modeAtPath: probe))
+            URL(fileURLWithPath: FixtureLocations.path("private", "var", "folders", "ab", "AppTranslocation", "XYZ", "d", "Watt.app")), home: home, modeAtPath: probe))
         XCTAssertTrue(probed.isEmpty)
     }
 
     func testUpdateReasonNamesTheCopyTheHelperUsesInsteadOfAMissingConfiguration() {
-        let applications = URL(fileURLWithPath: "/Applications/Watt.app")
-        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
+        let applications = URL(fileURLWithPath: FixtureLocations.installedApp)
+        let managed = URL(fileURLWithPath: FixtureLocations.managedApp)
         let elsewhere = ManagedCopyPolicy.placement(running: applications, managed: managed,
                                                     runningMatchesPins: true, managedMatchesPins: true)
         XCTAssertEqual(elsewhere, .sameBuildElsewhere(managed: managed))
@@ -274,12 +274,12 @@ final class FirstRunPolishTests: XCTestCase {
     }
 
     func testOnlyAnExactPinnedCopyElsewhereHandsLaunchToTheHelperCopy() {
-        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
-        let applications = URL(fileURLWithPath: "/Applications/Watt.app")
+        let managed = URL(fileURLWithPath: FixtureLocations.managedApp)
+        let applications = URL(fileURLWithPath: FixtureLocations.installedApp)
         XCTAssertEqual(ManagedCopyPolicy.placement(running: applications, managed: nil,
                                                    runningMatchesPins: false, managedMatchesPins: false),
                        .noProtectedInstallation)
-        XCTAssertEqual(ManagedCopyPolicy.placement(running: URL(fileURLWithPath: managed.path + "/"), managed: managed,
+        XCTAssertEqual(ManagedCopyPolicy.placement(running: URL(fileURLWithPath: managed.path + FixtureLocations.root), managed: managed,
                                                    runningMatchesPins: true, managedMatchesPins: true),
                        .managed)
         XCTAssertEqual(ManagedCopyPolicy.placement(running: applications, managed: managed,
@@ -302,7 +302,7 @@ final class FirstRunPolishTests: XCTestCase {
                                                  administrator: { commands.append($0); return .success("") })
         try await lifecycle.unregister(receipt: OperationReceipt(createdAt: time))
         XCTAssertEqual(commands, [HelperBundleInstall.Command(
-            executable: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app/Contents/MacOS/WattHelperInstaller",
+            executable: FixtureLocations.path("Library", "Application Support", "Watt", "generations", "11111111-2222-4333-8444-555555555555-2", "Watt.app", "Contents", "MacOS", "WattHelperInstaller"),
             arguments: ["--remove-helper", "--installation", "11111111-2222-4333-8444-555555555555", "--generation", "2"],
             privileged: true)])
 
@@ -476,16 +476,16 @@ final class FirstRunPolishTests: XCTestCase {
 
     func testInstallToolThatNeverFinishesIsStoppedAtTheTimeout() async {
         let started = Date()
-        let run = HelperBundleInstall.execute("/bin/sleep", ["30"], timeout: 0.5)
+        let run = HelperBundleInstall.execute(FixtureLocations.sleep, ["30"], timeout: 0.5)
         XCTAssertEqual(run, .timedOut)
         XCTAssertLessThan(Date().timeIntervalSince(started), 10)
         let direct = await Task.detached {
-            HelperBundleInstall.runDirect(.init(executable: "/bin/sleep", arguments: ["30"], privileged: false), timeout: 0.5)
+            HelperBundleInstall.runDirect(.init(executable: FixtureLocations.sleep, arguments: ["30"], privileged: false), timeout: 0.5)
         }.value
         XCTAssertEqual(direct, .failure(.timedOut))
-        XCTAssertEqual(HelperBundleInstall.execute("/bin/echo", ["Approval: ok"], timeout: 10),
+        XCTAssertEqual(HelperBundleInstall.execute(FixtureLocations.path("bin", "echo"), ["Approval: ok"], timeout: 10),
                        .exited(status: 0, output: "Approval: ok\n", errors: ""))
-        XCTAssertEqual(HelperBundleInstall.execute("/nonexistent/tool", [], timeout: 1), .launchFailed)
+        XCTAssertEqual(HelperBundleInstall.execute(FixtureLocations.path("nonexistent", "tool"), [], timeout: 1), .launchFailed)
     }
 
     func testAdministratorPromptOutcomesMapToDistinctFailures() {
@@ -508,17 +508,17 @@ final class FirstRunPolishTests: XCTestCase {
         XCTAssertNil(HelperBundleInstall.failure(inInstallerText: "execution error: interrupted (1)"))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.timedOut), .failure(.timedOut))
         XCTAssertEqual(HelperBundleInstall.privilegedOutcome(.launchFailed), .failure(.unknownStatus))
-        let prompt = HelperInstallWait.forCommand(.init(executable: "/usr/bin/osascript", arguments: [], privileged: true))
+        let prompt = HelperInstallWait.forCommand(.init(executable: FixtureLocations.path("usr", "bin", "osascript"), arguments: [], privileged: true))
         XCTAssertEqual(prompt, .untilThePersonAnswers)
         XCTAssertNil(prompt.processTimeout, "the password dialog stays up until the person answers")
         XCTAssertFalse(prompt.expired(startedAt: 0, now: 86_400))
-        XCTAssertEqual(HelperBundleInstall.execute("/bin/echo", ["ok"], timeout: nil),
+        XCTAssertEqual(HelperBundleInstall.execute(FixtureLocations.path("bin", "echo"), ["ok"], timeout: nil),
                        .exited(status: 0, output: "ok\n", errors: ""))
     }
 
     func testReviewedInstallCommandUsesThePreflightDigest() async {
-        let installer = URL(fileURLWithPath: "/Applications/Watt.app/Contents/MacOS/WattHelperInstaller")
-        let source = URL(fileURLWithPath: "/Applications/Watt.app")
+        let installer = URL(fileURLWithPath: FixtureLocations.path("Applications", "Watt.app", "Contents", "MacOS", "WattHelperInstaller"))
+        let source = URL(fileURLWithPath: FixtureLocations.installedApp)
         let digest = String(repeating: "ab", count: 32)
         var commands: [HelperBundleInstall.Command] = []
         let failure = await HelperBundleInstall.install(installer: installer, source: source, rotate: false) { command in

@@ -120,10 +120,8 @@ enum WattIntentSession {
     }
 
     private static func relayAction(_ destination: AppDestination) -> String? {
-        switch destination {
-        case .settings: return "settings"
-        default: return nil
-        }
+        if case .settings = destination { return "settings" }
+        return nil
     }
 
     private static func postRelay(_ action: String?, mode: String? = nil) {
@@ -202,10 +200,9 @@ enum WattIntentSession {
 
     private static func deliver(_ destination: AppDestination) {
         guard let router else { return }
-        switch destination {
-        case .settings:
+        if case .settings = destination {
             router.showSettings()
-        default:
+        } else {
             router.present(destination)
         }
     }
@@ -449,11 +446,14 @@ enum WattIntentSession {
         let signature = WattCodeSignature.current()
         let otherSignature = others.first.flatMap { WattCodeSignature.ofProcess($0) }
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "none"
-        WattIntentLog.notice(WattCodeSignature.launchLine(pid: getpid(), version: version,
-                                                          path: Bundle.main.bundleURL.path,
-                                                          signature: signature, others: others,
-                                                          other: otherSignature, signal: signal,
-                                                          arguments: Array(CommandLine.arguments.dropFirst().prefix(8))))
+        WattIntentLog.notice(WattCodeSignature.launchLine(
+            process: .init(pid: getpid(), version: version, path: Bundle.main.bundleURL.path),
+            signature: signature,
+            others: others,
+            other: otherSignature,
+            signal: signal,
+            arguments: Array(CommandLine.arguments.dropFirst().prefix(8))
+        ))
         if others.isEmpty {
             adoptKeeper(reason: "only instance")
             return
@@ -706,10 +706,16 @@ enum WattCodeSignature {
         return snapshot(of: guest)
     }
 
-    static func launchLine(pid: Int32, version: String, path: String, signature: Snapshot, others: [Int32],
+    struct LaunchProcess {
+        let pid: Int32
+        let version: String
+        let path: String
+    }
+
+    static func launchLine(process: LaunchProcess, signature: Snapshot, others: [Int32],
                            other: Snapshot?, signal: WattIntentLaunchSignal, arguments: [String] = []) -> String {
         let otherPIDs = others.map(String.init).joined(separator: ",")
-        var line = "launch pid=\(pid) version=\(version) path=\(path) team=\(signature.teamIdentifier) adhoc=\(signature.adhoc) cdhash=\(signature.cdhash) others=\(otherPIDs) parent=\(signal.parentPID) parentBundle=\(signal.parentBundleIdentifier ?? "none") eventSender=\(signal.eventSenderBundleIdentifier ?? "none")"
+        var line = "launch pid=\(process.pid) version=\(process.version) path=\(process.path) team=\(signature.teamIdentifier) adhoc=\(signature.adhoc) cdhash=\(signature.cdhash) others=\(otherPIDs) parent=\(signal.parentPID) parentBundle=\(signal.parentBundleIdentifier ?? "none") eventSender=\(signal.eventSenderBundleIdentifier ?? "none")"
         if let other {
             let match = signature.readable && other.readable && signature.cdhash == other.cdhash && signature.teamIdentifier == other.teamIdentifier
             line += " otherTeam=\(other.teamIdentifier) otherAdhoc=\(other.adhoc) otherCDHash=\(other.cdhash) signatureMatch=\(match)"
@@ -783,11 +789,13 @@ enum WattIntentBridge {
         chmod(pidURL.path, 0o600)
         WattIntentLog.notice("intent bridge listening pid=\(getpid())")
         WattIntentBridgeQueue.accept.async {
-            WattIntentSocket.acceptLoop(fd: fd) { requestData, respond in
-                Task { @MainActor in
-                    respond(await WattIntentBridge.handle(requestData))
-                }
-            }
+            WattIntentSocket.acceptLoop(fd: fd, onRequest: Self.respondToRequest)
+        }
+    }
+
+    nonisolated private static func respondToRequest(_ requestData: Data, _ respond: @escaping @Sendable (Data) -> Void) {
+        Task { @MainActor in
+            respond(await WattIntentBridge.handle(requestData))
         }
     }
 
@@ -1016,9 +1024,11 @@ private enum WattIntentSocket {
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
         let fits = path.withCString { strlen($0) + 1 <= capacity }
         guard fits else { return nil }
-        _ = withUnsafeMutablePointer(to: &address.sun_path) { tuple in
+        let bytes = path.utf8CString.prefix(while: { $0 != 0 })
+        withUnsafeMutablePointer(to: &address.sun_path) { tuple in
             tuple.withMemoryRebound(to: Int8.self, capacity: capacity) { buffer in
-                path.withCString { strcpy(buffer, $0) }
+                for (index, byte) in bytes.enumerated() { buffer[index] = byte }
+                buffer[bytes.count] = 0
             }
         }
         return address

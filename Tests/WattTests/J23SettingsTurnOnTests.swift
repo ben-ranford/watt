@@ -204,7 +204,8 @@ final class J23SettingsTurnOnTests: XCTestCase {
     }
 
     func testRealAdapterDisconnectAndRevocationImmediatelyRevokeOn() async {
-        let driver = J23LifecycleDriver(), transport = J23Transport()
+        let driver = J23LifecycleDriver()
+        let transport = J23Transport()
         let adapter = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: transport.peer)
         let setup = SettingsHelperSetup(service: adapter)
         await setup.turnOn(preferences: preferences())
@@ -224,7 +225,8 @@ final class J23SettingsTurnOnTests: XCTestCase {
     }
 
     func testPendingRemovalDoesNotReportDeliberateDisconnectAsSetupFailure() async {
-        let driver = J23LifecycleDriver(), transport = J23Transport()
+        let driver = J23LifecycleDriver()
+        let transport = J23Transport()
         let adapter = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: transport.peer)
         let router = AppRouter()
         let setup = router.settingsHelperSetup
@@ -259,7 +261,8 @@ final class J23SettingsTurnOnTests: XCTestCase {
     }
 
     func testDisconnectedAdapterRejectsLateAuthenticatedReply() async {
-        let driver = J23LifecycleDriver(), transport = J23Transport()
+        let driver = J23LifecycleDriver()
+        let transport = J23Transport()
         let adapter = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: transport.peer)
         let setup = SettingsHelperSetup(service: adapter)
         transport.onSend = { adapter.disconnect() }
@@ -326,7 +329,8 @@ final class J23SettingsTurnOnTests: XCTestCase {
     func testProductionRepairRouteReplacesIncompatibleHelper() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
-        let system = RepairRegistrationSystem(), transport = RepairTransport()
+        let system = RepairRegistrationSystem()
+        let transport = RepairTransport()
         transport.connected = true
         transport.protocolVersion = 99
         let peer = transport.peer
@@ -348,7 +352,8 @@ final class J23SettingsTurnOnTests: XCTestCase {
     func testAnsweringHelperKeepsReadingsAndCanUseExplicitCompatibilityUpdate() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
-        let system = RepairRegistrationSystem(), transport = RepairTransport()
+        let system = RepairRegistrationSystem()
+        let transport = RepairTransport()
         transport.connected = true
         let peer = transport.peer
         let driver = try ProductionHelperLifecycle(system: system, journalURL: url, targetBuild: "2",
@@ -374,17 +379,24 @@ final class J23SettingsTurnOnTests: XCTestCase {
             XCTAssertEqual(request.command, .diagnosticCapture)
             XCTAssertNil(request.receipt)
             return HelperReply(request: request, build: "1", daemonInstance: UUID(), status: .sourceUnvalidated,
-                capture: HelperCapture(startedAt: Date(), duration: 1, stdout: Data("source".utf8),
-                    stderr: Data(), exitStatus: 0, status: .completed, terminationConfirmed: true))
+                capture: HelperCapture(
+                    startedAt: Date(),
+                    duration: 1,
+                    stdout: Data("source".utf8),
+                    stderr: Data(),
+                    termination: .init(exitStatus: 0, status: .completed, terminationConfirmed: true)
+                ))
         })
         XCTAssertLessThan(data.count, HelperLimits.diagnosticReplyBytes)
         do {
-            _ = try await HelperDiagnosticExport.capture(connect: {}, request: { request in
+            _ = try await HelperDiagnosticExport.capture(connect: FixtureCallbacks.ignore, request: { request in
                 HelperReply(request: HelperRequest(command: request.command, generation: UUID()),
                             build: "1", daemonInstance: UUID(), status: .unavailable)
             })
             XCTFail("Uncorrelated evidence must be rejected")
-        } catch { }
+        } catch {
+            // Rejection of the mismatched reply is the expected result.
+        }
     }
 
     func testConfigurationFailureReasonsPreserveDisabledRegistration() {
@@ -426,12 +438,12 @@ final class J23SettingsTurnOnTests: XCTestCase {
 private final class SuspendedJ23Helper: HelperService {
     var continuation: CheckedContinuation<HelperReconciliation, Never>?
     var queries = 0
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation {
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation {
         queries += 1
         return await withCheckedContinuation { continuation = $0 }
     }
-    func register(receipt: OperationReceipt) async -> ServiceOutcome<HelperState> { .failure(.unknownStatus) }
-    func remove(receipt: OperationReceipt) async -> RemovalOutcome { .failed(.unknownStatus) }
+    func register(receipt _: OperationReceipt) async -> ServiceOutcome<HelperState> { .failure(.unknownStatus) }
+    func remove(receipt _: OperationReceipt) async -> RemovalOutcome { .failed(.unknownStatus) }
 }
 
 @MainActor
@@ -439,10 +451,10 @@ private final class J23LifecycleDriver: HelperLifecycleDriver {
     var statusValue: HelperRegistrationStatus = .enabled
     func status() async throws -> HelperRegistrationStatus { statusValue }
     func verifyCandidate() throws -> HelperPeer { HelperPeer(identifier: "test.helper", team: "TEST", protocolVersion: 1) }
-    func register(receipt: OperationReceipt) async throws { XCTFail("Read-only verification must not register") }
-    func update(receipt: OperationReceipt) async throws { XCTFail("Unexpected update") }
-    func unregister(receipt: OperationReceipt) async throws { XCTFail("Unexpected removal") }
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { false }
+    func register(receipt _: OperationReceipt) async throws { XCTFail("Read-only verification must not register") }
+    func update(receipt _: OperationReceipt) async throws { XCTFail("Unexpected update") }
+    func unregister(receipt _: OperationReceipt) async throws { XCTFail("Unexpected removal") }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { false }
 }
 
 @MainActor
@@ -454,7 +466,7 @@ private final class J23Transport: HelperIPCTransport {
         onSend?()
         return request
     }
-    func invalidate() {}
+    func invalidate() { () }
 
 }
 
@@ -463,7 +475,7 @@ private final class RepairRegistrationSystem: HelperRegistrationSystem {
     var unregisterInFlight = false
     var registrationStatus: SMAppService.Status = .enabled
     var failRegistration = false
-    var onRegister: () -> Void = {}
+    var onRegister: () -> Void = FixtureCallbacks.ignore
     var registrations = 0
     var removals = 0
     func register() throws {
@@ -485,5 +497,5 @@ private final class RepairTransport: HelperIPCTransport {
         return HelperPeer(identifier: peer.identifier, identity: peer.identity, protocolVersion: protocolVersion)
     }
     func send(_ request: HelperMessage) async throws -> HelperMessage { request }
-    func invalidate() {}
+    func invalidate() { () }
 }

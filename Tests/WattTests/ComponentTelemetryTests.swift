@@ -40,7 +40,8 @@ final class ComponentTelemetryTests: XCTestCase {
               cpuWatts: cpu, gpuWatts: gpu, provenance: "Test source with established units")
     }
     func testComponentFailurePreservesSystemAndNoIDs() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
         XCTAssertEqual(store.statusReading.value(for: .delta), 42.1)
@@ -48,7 +49,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertTrue(store.availableComponentIDs.isEmpty)
     }
     func testFreshPairSurvivesMissingSystemAndExpires() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         source.outcome = .success(pair(clock))
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
@@ -61,7 +63,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertTrue(store.statusReading.components.isEmpty)
     }
     func testInvalidSiblingSuppressesWholePair() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         source.outcome = .success(pair(clock, gpu: .nan))
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
@@ -71,7 +74,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertEqual(store.statusReading.value(for: .delta), 42.1)
     }
     func testReplayAndWakeDoNotResurrectPair() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         source.outcome = .success(pair(clock))
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
@@ -83,7 +87,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertTrue(store.statusReading.components.isEmpty)
     }
     func testNewCompletePairRecoversFromUnavailable() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
         clock.advance(by: 3)
@@ -93,7 +98,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertNil(store.componentFailure)
     }
     func testMergedComponentsDoNotRefreshSystemTimestamp() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock, componentTelemetry: source)
         clock.advance(by: 4)
         source.outcome = .success(pair(clock))
@@ -104,7 +110,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertEqual(store.availableComponentIDs, ["cpu", "gpu"])
     }
     func testDefaultSelectionAnnouncesBothAsEstimates() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         source.outcome = .success(pair(clock))
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
@@ -117,7 +124,8 @@ final class ComponentTelemetryTests: XCTestCase {
     }
 
     func testWakeRejectsLateInflightReply() async {
-        let clock = FakeWattClock(), source = SuspendedSource()
+        let clock = FakeWattClock()
+        let source = SuspendedSource()
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock, componentTelemetry: source)
         let request = Task { await store.refreshComponents() }
         while source.pending == nil { await Task.yield() }
@@ -128,7 +136,8 @@ final class ComponentTelemetryTests: XCTestCase {
         XCTAssertTrue(store.availableComponentIDs.isEmpty)
     }
     func testWallClockRollbackCannotExtendFreshness() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         source.outcome = .success(pair(clock))
         let store = PowerReadingStore(currentReading: .unavailable, clock: clock, componentTelemetry: source)
         await store.refreshComponents()
@@ -173,7 +182,8 @@ final class ComponentTelemetryTests: XCTestCase {
     }
 
     func testSystemFailureStillPresentsFreshPairWithoutCachedBatteryValues() async {
-        let clock = FakeWattClock(), source = Source()
+        let clock = FakeWattClock()
+        let source = Source()
         source.outcome = .success(pair(clock))
         let store = PowerReadingStore(currentReading: .sampleCharging, clock: clock,
             telemetry: FailingSystem(), componentTelemetry: source)
@@ -212,8 +222,13 @@ final class AppEnergyImpactTests: XCTestCase {
         if let isDelta { root["is_delta"] = isDelta }
         if let tasks { root["tasks"] = tasks }
         let bytes = try PropertyListSerialization.data(fromPropertyList: root, format: format, options: 0)
-        let capture = HelperCapture(startedAt: start, duration: 5.2, stdout: transform(bytes),
-                                    stderr: Data(stderr.utf8), exitStatus: 0, status: status, terminationConfirmed: true)
+        let capture = HelperCapture(
+            startedAt: start,
+            duration: 5.2,
+            stdout: transform(bytes),
+            stderr: Data(stderr.utf8),
+            termination: .init(exitStatus: 0, status: status, terminationConfirmed: true)
+        )
         return .init(request: .init(command: .appEnergySample, generation: UUID()), build: "1006000",
                      daemonInstance: UUID(), status: .sourceUnvalidated, capture: capture)
     }
@@ -483,7 +498,7 @@ final class AppEnergyImpactTests: XCTestCase {
 
     private final class UnavailableHelper: ComponentHelperTransport {
         func connect() async throws -> HelperPeer { throw ServiceFailure.disconnected }
-        func request(_ request: HelperRequest) async throws -> HelperReply {
+        func request(_ _: HelperRequest) async throws -> HelperReply {
             throw ServiceFailure.disconnected
         }
     }

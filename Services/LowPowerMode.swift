@@ -67,7 +67,7 @@ enum SystemLowPowerMode {
         // pmset checks this IOKit function independently for both profiles.
         // The symbol is exported but is absent from public SDK headers.
         typealias FeatureIsAvailable = @convention(c) (CFString, CFString) -> Bool
-        guard let kit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY | RTLD_LOCAL) else {
+        guard let kit = dlopen(SystemFilePaths.ioKit, RTLD_LAZY | RTLD_LOCAL) else {
             return (nil, nil)
         }
         defer { dlclose(kit) }
@@ -79,7 +79,7 @@ enum SystemLowPowerMode {
     }
 
     private static func output(_ arguments: [String]) async -> String? {
-        let result = await BoundedHelperProcess.capture(executable: "/usr/bin/pmset", arguments: arguments)
+        let result = await BoundedHelperProcess.capture(executable: SystemFilePaths.powerManagement, arguments: arguments)
         guard result.status == .completed, result.exitStatus == 0, result.terminationConfirmed else { return nil }
         return String(data: result.stdout, encoding: .utf8)
     }
@@ -110,11 +110,10 @@ enum SystemLowPowerMode {
             let fields = line.split(whereSeparator: \.isWhitespace)
             guard let key = fields.first, key == "powermode" || key == "lowpowermode" else { continue }
             guard fields.count == 2, let value = PowerProfileMode(rawValue: String(fields[1])) else { return nil }
-            switch key {
-            case "powermode":
+            if key == "powermode" {
                 guard modern == nil else { return nil }
                 modern = value
-            default:
+            } else {
                 guard legacy == nil, value != .high else { return nil }
                 legacy = value
             }
@@ -197,7 +196,7 @@ final class LowPowerModeModel: ObservableObject {
     private var observation = UUID()
     private var helperGeneration = UUID()
     private var requestedEnabled: Bool?
-    var onWriteFailed: () -> Void = {}
+    var onWriteFailed: () -> Void = OptionalCallback.ignore
 
     init(read: @escaping @Sendable () async -> LowPowerModeSnapshot = SystemLowPowerMode.read) {
         self.read = read

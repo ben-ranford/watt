@@ -94,11 +94,12 @@ final class WattMotionTests: XCTestCase {
     func testStructureIgnoresWattChangesAndNumbersFollowTheHeadline() {
         let charging = PowerReading.sampleCharging
         let quieter = PowerReading(
-            mode: charging.mode, watts: 3.5, batteryPercentage: charging.batteryPercentage,
-            detail: charging.detail, components: charging.components, timestamp: charging.timestamp,
-            batteryState: charging.batteryState, capabilities: charging.capabilities,
-            freshness: charging.freshness, source: charging.source, chargerWatts: 40,
-            systemWatts: 11, componentEstimate: charging.componentEstimate)
+            mode: charging.mode,
+            watts: 3.5,
+            battery: .init(batteryPercentage: charging.batteryPercentage, batteryState: charging.batteryState),
+            telemetry: .init(components: charging.components, chargerWatts: 40, systemWatts: 11, componentEstimate: charging.componentEstimate),
+            observation: .init(detail: charging.detail, timestamp: charging.timestamp, capabilities: charging.capabilities, freshness: charging.freshness, source: charging.source)
+        )
         XCTAssertEqual(StatusPanelModel(reading: charging).structure, StatusPanelModel(reading: quieter).structure)
         XCTAssertEqual(StatusPanelModel(reading: charging).headlineNumber, 42.1)
         XCTAssertEqual(StatusPanelModel(reading: quieter).headlineNumber, 3.5)
@@ -109,11 +110,12 @@ final class WattMotionTests: XCTestCase {
         XCTAssertNil(StatusPanelModel(reading: .unavailable).headlineNumber)
         let components = StatusPanelModel(reading: charging).structure
         let without = PowerReading(
-            mode: charging.mode, watts: charging.watts, batteryPercentage: charging.batteryPercentage,
-            detail: charging.detail, components: [], timestamp: charging.timestamp,
-            batteryState: charging.batteryState, capabilities: charging.capabilities,
-            freshness: charging.freshness, source: charging.source, chargerWatts: charging.chargerWatts,
-            systemWatts: charging.systemWatts)
+            mode: charging.mode,
+            watts: charging.watts,
+            battery: .init(batteryPercentage: charging.batteryPercentage, batteryState: charging.batteryState),
+            telemetry: .init(components: [], chargerWatts: charging.chargerWatts, systemWatts: charging.systemWatts),
+            observation: .init(detail: charging.detail, timestamp: charging.timestamp, capabilities: charging.capabilities, freshness: charging.freshness, source: charging.source)
+        )
         XCTAssertNotEqual(components, StatusPanelModel(reading: without).structure)
     }
 
@@ -128,7 +130,7 @@ final class WattMotionTests: XCTestCase {
 
     private func panelSize(suppressed: Bool) -> NSSize {
         let view = StatusPanelView(reading: .sampleCharging, chargerDescription: "96 W USB-C charger",
-                                   onSettings: {}, onQuit: {})
+                                   onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
             .environment(\.wattMotionSuppressed, suppressed)
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(x: 0, y: 0, width: 320, height: WattSpacing.panelHeight)

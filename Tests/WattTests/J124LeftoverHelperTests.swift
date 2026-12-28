@@ -27,7 +27,8 @@ final class J124LeftoverHelperTests: XCTestCase {
     }
     #endif
     func testReconnectConsumesConsentAndPersistsCompletion() async throws {
-        let storage = InMemoryStorage(), id = UUID()
+        let storage = InMemoryStorage()
+        let id = UUID()
         let prompt = LeftoverHelperPrompt(storage: storage, installationID: id)
         prompt.detect = { true }
         var calls = 0
@@ -135,7 +136,7 @@ final class J124LeftoverHelperTests: XCTestCase {
         await prompt.discover()
         await prompt.perform(.remove, intent: try XCTUnwrap(prompt.intent))
         XCTAssertEqual(driver.removed, [.helper])
-        XCTAssertTrue(driver.paths.contains("/owned/config"))
+        XCTAssertTrue(driver.paths.contains(FixtureLocations.path("owned", "config")))
         XCTAssertNil(prompt.failure)
     }
     func testReadFailureAndMissingHelperFailClosed() async {
@@ -152,17 +153,17 @@ final class J124LeftoverHelperTests: XCTestCase {
 @MainActor
 private final class J124Driver: OwnedRemovalDriver {
     let manifest = RemovalManifest(installationID: UUID(), resources: [
-        .init(path: "/owned/helper", kind: .helper), .init(path: "/owned/config", kind: .configuration)])
-    var paths: Set<String> = ["/owned/helper", "/owned/config"]
+        .init(path: FixtureLocations.path("owned", "helper"), kind: .helper), .init(path: FixtureLocations.path("owned", "config"), kind: .configuration)])
+    var paths: Set<String> = [FixtureLocations.path("owned", "helper"), FixtureLocations.path("owned", "config")]
     var journal: RemovalTransaction?
     var removed: [RemovalManifest.Kind] = []
-    func inventory(manifest: RemovalManifest) async throws -> RemovalInventory {
-        .init(presentPaths: paths, helperRunning: paths.contains("/owned/helper"), appRunning: true)
+    func inventory(manifest _: RemovalManifest) async throws -> RemovalInventory {
+        .init(presentPaths: paths, helperRunning: paths.contains(FixtureLocations.path("owned", "helper")), appRunning: true)
     }
     func transaction() throws -> RemovalTransaction? { journal }
     func save(_ transaction: RemovalTransaction) throws { journal = transaction }
-    func remove(_ resource: RemovalManifest.Resource, transaction: RemovalTransaction) async throws {
+    func remove(_ resource: RemovalManifest.Resource, transaction _: RemovalTransaction) async throws {
         removed.append(resource.kind); paths.remove(resource.path)
     }
-    func restore(_ resource: RemovalManifest.Resource, transaction: RemovalTransaction) async throws { paths.insert(resource.path) }
+    func restore(_ resource: RemovalManifest.Resource, transaction _: RemovalTransaction) async throws { paths.insert(resource.path) }
 }

@@ -46,11 +46,13 @@ final class StatusPanelVoiceOverSummaryTests: XCTestCase {
                               capability: Capability = .available, freshness: ReadingFreshness = .fresh,
                               watts: Double? = 65, rating: Int? = 96) -> StatusPanelModel {
         let reading = PowerReading(
-            mode: .charging, watts: 42.1, batteryState: .charging,
-            capabilities: .init(battery: .available, charger: capability, systemDraw: .available),
-            freshness: freshness, source: .fixture, chargerWatts: watts, systemWatts: 22.9,
-            adapterRatedWatts: rating, adapterName: "USB-C charger", adapterSerial: serial,
-            chargerConnector: connector, adapterSerialRatedWatts: serial == nil ? nil : rating)
+            mode: .charging,
+            watts: 42.1,
+            battery: .init(batteryState: .charging),
+            telemetry: .init(chargerWatts: watts, systemWatts: 22.9),
+            observation: .init(capabilities: .init(battery: .available, charger: capability, systemDraw: .available), freshness: freshness, source: .fixture),
+            charger: .init(adapterRatedWatts: rating, adapterName: "USB-C charger", adapterSerial: serial, chargerConnector: connector, adapterSerialRatedWatts: serial == nil ? nil : rating)
+        )
         return StatusPanelModel(reading: reading)
     }
 
@@ -81,10 +83,13 @@ final class StatusPanelVoiceOverSummaryTests: XCTestCase {
     }
 
     func testGenericHoldDoesNotAnnounceBatteryFlow() {
-        let reading = PowerReading(mode: .charged, watts: 0, batteryPercentage: 80,
-            timestamp: PowerReading.sampleChargingHold.timestamp, batteryState: .chargingHold,
-            capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-            source: .fixture, chargerWatts: 21.4, systemWatts: 21.4)
+        let reading = PowerReading(
+            mode: .charged,
+            watts: 0,
+            battery: .init(batteryPercentage: 80, batteryState: .chargingHold),
+            telemetry: .init(chargerWatts: 21.4, systemWatts: 21.4),
+            observation: .init(timestamp: PowerReading.sampleChargingHold.timestamp, capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture)
+        )
         XCTAssertEqual(StatusPanelModel(reading: reading).voiceOverSummary,
                        "Charging Paused, 0.0 W, 80%")
     }

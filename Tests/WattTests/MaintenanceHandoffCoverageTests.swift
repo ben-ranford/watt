@@ -52,7 +52,7 @@ final class MaintenanceHandoffCoverageTests: XCTestCase {
         if let enrolled = try? MaintenanceRemovalPlan.enroll(installationID: id, generation: 4, parent: parent) {
             let wrongGeneration = try MaintenanceRequest(receipt: receipt, installationID: id, generation: 4,
                                                           operation: .removeHelper, parent: parent)
-            let uninstall = await handoff.submitUninstall(wrongGeneration, plan: enrolled, releaseOwnership: {})
+            let uninstall = await handoff.submitUninstall(wrongGeneration, plan: enrolled, releaseOwnership: FixtureCallbacks.ignore)
             guard case .interrupted(let interrupted, let why) = uninstall else {
                 return XCTFail("Uninstall does not start without a removal plan for this request")
             }
