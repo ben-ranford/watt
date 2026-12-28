@@ -34,6 +34,10 @@ COPY_DIRECTORIES = (
     ('Models', ('.swift',)),
 )
 
+# The vendored IBM Plex OFL is legal text and cannot be editorially rewritten.
+# Exclude only that exact path, not the fonts directory or other text files.
+VERBATIM_THIRD_PARTY_COPY = frozenset({'docs/fonts/OFL-IBM-Plex-Sans.txt'})
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -46,7 +50,10 @@ def iter_copy_paths(root: Path) -> list[Path]:
         for path in sorted(base.rglob('*')):
             if path.is_file() and path.suffix in suffixes:
                 paths.append(path)
-    return [path for path in paths if path.is_file()]
+    return [
+        path for path in paths
+        if path.is_file() and path.relative_to(root).as_posix() not in VERBATIM_THIRD_PARTY_COPY
+    ]
 
 
 def _advance_line(char: str, line: int) -> int:
