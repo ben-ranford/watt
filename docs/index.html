@@ -78,12 +78,11 @@
         <p class="label" id="brew-label">Homebrew</p>
         <pre aria-labelledby="brew-label"><code>brew install --cask ben-ranford/tap/watt</code></pre>
         <p><a class="download" href="https://github.com/ben-ranford/watt/releases/latest">Download from GitHub Releases</a></p>
-        <p class="note">Open the zip or the disk image, move Watt into Applications, and open it. The optional helper is a choice inside Watt?, not part of the install.</p>
+        <p class="note">Open the ZIP or disk image, move Watt into Applications and launch it. Enable the optional helper in Settings for CPU and GPU estimates.</p>
       </section>
 
       <section aria-labelledby="shots-heading">
-        <h2 id="shots-heading">What it looks like</h2>
-        <p class="note">Menu bar, panel, and Settings, in light and dark.</p>
+        <h2 id="shots-heading">Screenshots</h2>
         <div class="shots">
           <figure class="shot menu">
             <img src="screenshots/menu-bar-light.png" width="296" height="56" alt="Menu bar status item in light appearance showing a charging battery, 22.9 W and 64 percent charge.">
@@ -115,35 +114,31 @@
       <section aria-labelledby="features-heading">
         <h2 id="features-heading">Features</h2>
         <ul>
-          <li>A menu-bar item for the reading you pick: system draw, battery, charger, CPU and GPU, or the icon alone.</li>
-          <li>A panel with charger input, system draw, and battery power.</li>
-          <li>CPU and GPU estimates after you allow the helper. Display, SSD, and Other are not included.</li>
-          <li>Precision, update interval, and smooth readings. Smooth readings average the last 5 seconds.</li>
-          <li>Notifications when the charger cannot keep up (5 minutes by default), when the battery is full (100% by default), and for a low battery (20% by default, off until you turn it on). Settings changes the duration and both percentages.</li>
-          <li>Update checks from the menu or from Settings. Automatic checks start on, and Settings can turn them off. Watt? does not collect usage data.</li>
-          <li>Charts in Settings for the last 6 hours and the last 7 days. Power history stays on this Mac and is not uploaded. Watt? keeps 7 days, then drops the oldest samples.</li>
+          <li>Choose system draw, battery power, charger input, CPU and GPU estimates, or just the icon for the menu bar.</li>
+          <li>See charger input, system draw and battery power together in the panel.</li>
+          <li>Set display precision and update interval, or smooth readings over five seconds.</li>
+          <li>Alerts when the charger cannot keep up (after 5 minutes by default), at full charge (100%) or low battery (20%, off by default). Adjust these in Settings.</li>
+          <li>Automatic update checks, with the option to check manually or turn them off.</li>
+          <li>Charts for the last 6 hours or 7 days. Power history stays on your Mac for 7 days. No usage data is collected.</li>
         </ul>
       </section>
 
       <section aria-labelledby="compare-heading">
-        <h2 id="compare-heading">What it is, and what it is not</h2>
+        <h2 id="compare-heading">Requirements and limits</h2>
         <div class="columns">
           <div>
-            <h3>Watt is</h3>
+            <h3>Compatibility</h3>
             <ul>
-              <li>A menu-bar app with no Dock icon. It needs macOS 13 or later.</li>
-              <li>A live view of charger input, system draw, and battery power, in watts.</li>
-              <li>A local history of those readings. It stays on this Mac.</li>
-              <li>Optional CPU and GPU estimates, after you allow the helper.</li>
-              <li>Free. The <a href="https://github.com/ben-ranford/watt">source</a> is published under the <a href="https://github.com/ben-ranford/watt/blob/main/LICENSE">MIT licence</a>. It does not limit charging.</li>
+              <li>macOS 13 or later. Watt? runs in the menu bar without a Dock icon.</li>
+              <li>CPU and GPU estimates require the optional helper.</li>
+              <li>Free and open source under the <a href="https://github.com/ben-ranford/watt/blob/main/LICENSE">MIT licence</a>. <a href="https://github.com/ben-ranford/watt">View the source</a>.</li>
             </ul>
           </div>
           <div>
-            <h3>Watt is not</h3>
+            <h3>Limits</h3>
             <ul>
-              <li>A full parts list. Display, SSD, and Other are not shown. The menu bar shows at most two components, and only CPU and GPU.</li>
-              <li>A battery-health, charge-limit, or fan-control utility.</li>
-              <li>Something the installer finishes for you. Homebrew places the app in Applications. The helper is a separate choice inside Watt?.</li>
+              <li>Component estimates cover CPU and GPU only, not the display or SSD. The menu bar can show up to two components.</li>
+              <li>No battery health, charge limits or fan controls. Watt? does not change charging speed.</li>
             </ul>
           </div>
         </div>
