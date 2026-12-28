@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Why a Mac charges slowly: the adapter, the cable, system load, Optimized Battery Charging, and heat, and how Watt? shows charger watts and time to full.">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Why is my Mac charging slowly? (Watt?)</title>
   <link rel="canonical" href="https://ben-ranford.github.io/watt/why-is-my-mac-charging-slowly.html">
   <link rel="icon" href="icon.png" type="image/png">
@@ -30,21 +30,25 @@
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
-  <div class="wrap">
-    <header>
-      <a href="./" aria-label="Watt?"><img src="icon.png" width="512" height="512" alt=""></a>
-      <div>
-        <p class="eyebrow">macOS menu bar</p>
-        <h1>Why is my Mac charging slowly?</h1>
+  <div class="site-shell">
+  <!-- include:site-header -->
+    <section class="introduction introduction--guide" aria-labelledby="page-title">
+      <div class="name-block">
+        <h1 id="page-title">Why is my Mac charging slowly?</h1>
+        <p class="name-caption">macOS menu bar.</p>
       </div>
-    </header>
-    <nav class="sitenav" aria-label="Pages">
-      <a href="./">Watt?</a>
-      <a href="why-is-my-mac-charging-slowly.html" aria-current="page">Slow charging</a>
-      <a href="compare.html">Compare</a>
+      <div class="about">
+        <span class="signal" aria-hidden="true"></span>
+        <p class="about-lead">Four ordinary reasons a Mac charges slowly, and what the watts in Watt? are telling you.</p>
+        <img class="app-icon" src="icon.png" width="512" height="512" alt="Watt app icon">
+      </div>
+    </section>
+    <nav class="links sitenav" aria-label="Pages">
+      <a class="profile-link" href="./"><span class="link-number" aria-hidden="true">01</span><span class="link-title">Watt? <span aria-hidden="true">↗</span></span><span class="link-description">Overview</span></a>
+      <a class="profile-link" href="why-is-my-mac-charging-slowly.html" aria-current="page"><span class="link-number" aria-hidden="true">02</span><span class="link-title">Slow charging <span aria-hidden="true">↗</span></span><span class="link-description">Guide</span></a>
+      <a class="profile-link" href="compare.html"><span class="link-number" aria-hidden="true">03</span><span class="link-title">Compare <span aria-hidden="true">↗</span></span><span class="link-description">Alternatives</span></a>
     </nav>
     <main id="content" class="guide">
-      <p class="pitch">Four ordinary reasons a Mac charges slowly, and what the watts in Watt? are telling you.</p>
       <p>A Mac charges slowly because the adapter or the cable is delivering fewer watts than the model can use, because the Mac is spending those watts on itself, because macOS is holding the charge on purpose, or because the machine is too hot. Watt? does not change any of that. It shows the first two as charger watts, system watts, and battery watts, and it shows macOS’s own estimate of time to full.</p>
       <p>Watt? needs macOS 13 or later, and it can show these watts only when that Mac’s battery exposes them. The practical rules are the same on the Intel USB-C MacBooks and on Apple silicon. What changes is the adapter Apple lists for the model. A desktop has no battery to charge.</p>
 
@@ -125,8 +129,8 @@
         <p>Watt? will not raise the charge rate, limit the battery, or control the fans. <a href="compare.html">Watt? compared with Stats, AlDente, coconutBattery, and iStat Menus</a> is the page for that difference.</p>
       </section>
     </main>
-    <footer>
-      <nav aria-label="Site">
+    <footer class="site-footer">
+      <nav class="colophon" aria-label="Site">
         <p><a href="./">Watt?</a> · <a href="why-is-my-mac-charging-slowly.html">Slow charging</a> · <a href="compare.html">Compare</a></p>
         <p><a href="https://github.com/ben-ranford/watt">Source</a> · <a href="https://github.com/ben-ranford/watt/releases/latest">Releases</a> · <a href="https://github.com/ben-ranford/watt/blob/main/LICENSE">MIT licence</a></p>
       </nav>

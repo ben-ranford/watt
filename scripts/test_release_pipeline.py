@@ -1508,6 +1508,13 @@ class PagesPublishTests(unittest.TestCase):
 
 
 class PagesSiteTests(unittest.TestCase):
+    FONT_ASSETS = (
+        'IBMPlexSans-Regular.woff2',
+        'IBMPlexSans-Light.woff2',
+        'IBMPlexMono-Regular.woff2',
+        'OFL-IBM-Plex-Sans.txt',
+    )
+
     def _png(self, width: int, height: int, rgb: tuple[int, int, int] = (20, 20, 22)) -> bytes:
         import struct
         import zlib
@@ -1527,9 +1534,11 @@ class PagesSiteTests(unittest.TestCase):
         docs = root / 'docs'
         shots = docs / 'screenshots'
         shots.mkdir(parents=True)
-        (docs / 'index.html').write_text('<!DOCTYPE html><title>Watt?</title><p>Native macOS menu-bar app that shows live charger, system and battery power in watts.</p>', encoding='utf-8')
-        (docs / 'why-is-my-mac-charging-slowly.html').write_text('<!DOCTYPE html><title>Slow charging</title><p>Guide</p>', encoding='utf-8')
-        (docs / 'compare.html').write_text('<!DOCTYPE html><title>Compare</title><p>Compare</p>', encoding='utf-8')
+        marker = '  <!-- include:site-header -->'
+        (docs / 'site-header.html').write_text('<header class="site-header">Fixture header</header>\n', encoding='utf-8')
+        (docs / 'index.html').write_text(f'<!DOCTYPE html><title>Watt?</title>{marker}<p>Native macOS menu-bar app that shows live charger, system and battery power in watts.</p>', encoding='utf-8')
+        (docs / 'why-is-my-mac-charging-slowly.html').write_text(f'<!DOCTYPE html><title>Slow charging</title>{marker}<p>Guide</p>', encoding='utf-8')
+        (docs / 'compare.html').write_text(f'<!DOCTYPE html><title>Compare</title>{marker}<p>Compare</p>', encoding='utf-8')
         (docs / 'robots.txt').write_text(
             'User-agent: *\nAllow: /\n\nSitemap: https://ben-ranford.github.io/watt/sitemap.xml\n',
             encoding='utf-8',
@@ -1544,6 +1553,10 @@ class PagesSiteTests(unittest.TestCase):
             encoding='utf-8',
         )
         (docs / 'site.css').write_text('body { color: #111; }\n', encoding='utf-8')
+        fonts = docs / 'fonts'
+        fonts.mkdir()
+        for name in self.FONT_ASSETS:
+            shutil.copyfile(ROOT / 'docs/fonts' / name, fonts / name)
         (docs / 'icon.png').write_bytes(self._png(8, 8))
         (docs / 'social-preview.png').write_bytes(self._png(1280, 640))
         for name in (
@@ -1584,12 +1597,66 @@ class PagesSiteTests(unittest.TestCase):
             self.assertEqual((updates / 'manifest.json').read_bytes(), manifest)
             self.assertEqual((updates / 'Watt.tar').read_bytes(), archive)
             self.assertTrue((dest / 'index.html').is_file())
+            for page in ('index.html', 'compare.html', 'why-is-my-mac-charging-slowly.html'):
+                rendered = (dest / page).read_text(encoding='utf-8')
+                self.assertIn('<header class="site-header">Fixture header</header>', rendered)
+                self.assertNotIn('include:site-header', rendered)
+            self.assertFalse((dest / 'site-header.html').exists())
+            for name in self.FONT_ASSETS:
+                self.assertEqual(
+                    (dest / 'fonts' / name).read_bytes(),
+                    (root / 'docs/fonts' / name).read_bytes(),
+                )
             checked = run(
                 ['bash', 'scripts/verify-pages-artifact.sh'],
                 env={'PAGES_DIR': str(dest), 'PAGES_REQUIRE_UPDATES': 'true'},
             )
             self.assertEqual(checked.returncode, 0, checked.stderr)
             self.assertIn('landing page', checked.stdout)
+
+    def test_stage_and_verify_require_each_local_font_asset(self) -> None:
+        for name in self.FONT_ASSETS:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self._site(root)
+                source = root / 'docs/fonts' / name
+                dest = root / 'out'
+                source.unlink()
+                staged = run(
+                    ['bash', 'scripts/stage-pages-site.sh'],
+                    env={'PAGES_SOURCE': str(root), 'PAGES_DIR': str(dest)},
+                )
+                self.assertEqual(staged.returncode, 1, staged.stdout)
+                self.assertIn(f'docs/fonts/{name}', staged.stderr)
+                shutil.copyfile(ROOT / 'docs/fonts' / name, source)
+                staged = run(
+                    ['bash', 'scripts/stage-pages-site.sh'],
+                    env={'PAGES_SOURCE': str(root), 'PAGES_DIR': str(dest)},
+                )
+                self.assertEqual(staged.returncode, 0, staged.stderr)
+                (dest / 'fonts' / name).unlink()
+                verified = run(
+                    ['bash', 'scripts/verify-pages-artifact.sh'],
+                    env={'PAGES_DIR': str(dest), 'PAGES_REQUIRE_UPDATES': 'false'},
+                )
+                self.assertEqual(verified.returncode, 1, verified.stdout)
+                self.assertIn(f'fonts/{name}', verified.stderr)
+
+    def test_stage_rejects_missing_or_duplicate_header_include(self) -> None:
+        for count in (0, 2):
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self._site(root)
+                (root / 'docs/index.html').write_text(
+                    '<title>Watt?</title>' + '  <!-- include:site-header -->' * count,
+                    encoding='utf-8',
+                )
+                staged = run(
+                    ['bash', 'scripts/stage-pages-site.sh'],
+                    env={'PAGES_SOURCE': str(root), 'PAGES_DIR': str(root / 'out')},
+                )
+                self.assertEqual(staged.returncode, 1, staged.stdout)
+                self.assertIn('exactly one shared site header include', staged.stderr)
 
     def test_site_source_cannot_carry_an_updates_directory(self) -> None:
         manifest = b'{"payload":"e30=","signature":"YQ=="}'
@@ -2972,6 +3039,20 @@ class UserFacingCopyTests(unittest.TestCase):
         )
         self.assertEqual(len(prose), 1, prose)
         self.assertIn('user-facing string', prose[0])
+
+    def test_only_exact_vendored_font_license_is_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fonts = root / 'docs/fonts'
+            fonts.mkdir(parents=True)
+            (fonts / 'OFL-IBM-Plex-Sans.txt').write_text('Legal — text', encoding='utf-8')
+            self.assertEqual(check_user_facing_copy.scan(root), [])
+            (fonts / 'notes.txt').write_text('Visible — copy', encoding='utf-8')
+            (root / 'docs/OFL-IBM-Plex-Sans.txt').write_text('Visible — copy', encoding='utf-8')
+            found = check_user_facing_copy.scan(root)
+            self.assertEqual(len(found), 2, found)
+            self.assertTrue(any('docs/fonts/notes.txt:' in item for item in found))
+            self.assertTrue(any('docs/OFL-IBM-Plex-Sans.txt:' in item for item in found))
 
     def test_repository_user_facing_copy_has_no_em_dashes(self) -> None:
         found = check_user_facing_copy.scan(ROOT)
