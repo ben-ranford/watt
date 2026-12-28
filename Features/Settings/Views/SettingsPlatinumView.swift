@@ -128,6 +128,10 @@ struct SettingsPlatinumView: View {
                         .accessibilityIdentifier("settings.batteryPercentage")
                     popupRow("Menu bar icon", selection: $preferences.menuBarIcon, options: Array(MenuBarIconChoice.allCases), label: { $0.title })
                         .accessibilityIdentifier("settings.menuBarIcon")
+                    if !menuBarExcerpt {
+                        check(PowerHistoryCopy.panelToggle, isOn: $preferences.showBatteryHistoryInPanel)
+                            .accessibilityIdentifier("settings.showBatteryHistoryInPanel")
+                    }
                 }
             }
             if !menuBarExcerpt && (!helperExcerpt || componentsExcerpt) {
@@ -160,12 +164,9 @@ struct SettingsPlatinumView: View {
                 Text("History").wattThemedFont(.headline, role: .applicationEmphasized)
                 CarbonHistorySwitcher(session: session, powerStore: powerStore)
             }
-            if powerStore.currentReading.batteryState != .noBattery,
-               powerStore.currentBatteryHealth != nil || !(powerStore.batteryHealthHistory?.samples.isEmpty ?? true) {
+            if let health = BatteryHealthView(powerStore: powerStore) {
                 Text("Battery Health").font(.headline)
-                BatteryHealthView(current: powerStore.currentBatteryHealth,
-                                  samples: powerStore.batteryHealthHistory?.samples ?? [],
-                                  failed: powerStore.batteryHealthHistory?.failed ?? false)
+                health
             }
         }
     }
