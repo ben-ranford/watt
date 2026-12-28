@@ -7,9 +7,9 @@ on:
 
 # contents: read is enough. Signing uses the system security tool and
 # notarytool in this job. No third-party action sees the signing secrets.
-# Fork pull requests do not import the keychain and stay ad-hoc.
-# Same-repo pull requests and pushes to main use Developer ID when the
-# secrets exist. The workflow is not triggered for an untrusted pull request head.
+# Fork and Dependabot pull requests do not import the keychain and stay ad-hoc.
+# Human same-repo pull requests and pushes to main retain Developer ID signing.
+# Dependabot-triggered workflows cannot access ordinary Actions signing secrets.
 permissions:
   contents: read
 
@@ -71,13 +71,13 @@ jobs:
           xcodebuild -version
           swift --version
 
-      # Trusted refs only. Fork pull requests skip this step, so the Release
+      # Trusted refs only. Fork and Dependabot pull requests skip this step, so the Release
       # build below stays ad-hoc and the job still goes green. Secrets are
       # not passed to any other step.
       - name: Import Developer ID keychain
         if: >-
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
         env:
           GITHUB_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -96,7 +96,7 @@ jobs:
           set -euo pipefail
           set +x
           # Debug stays ad-hoc so the test host can be attached. Release uses
-          # Developer ID when the temporary keychain was imported. Fork builds
+          # Developer ID when the temporary keychain was imported. Fork and dependency-bot builds
           # have no keychain and stay ad-hoc. The WattHelperSigned scheme is
           # the local Apple Development configuration; this job does not build it.
           ad_hoc_sign=(
@@ -244,11 +244,11 @@ jobs:
             --floor .github/coverage-floor.json
 
       # Same trusted-ref gate as the import step. Signs inside-out, notarises,
-      # staples, then checks codesign and spctl. Fork jobs skip this step.
+      # staples, then checks codesign and spctl. Fork and Dependabot jobs skip this step.
       - name: Notarise the Release app
         if: >-
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
         env:
           GITHUB_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -268,7 +268,7 @@ jobs:
 
       # Pull-request runs only. This is a workflow artifact for a local Mac
       # install, not a GitHub Release or a Pages publish. A trusted ref zips
-      # the stapled Developer ID app. A fork zips the ad-hoc build.
+      # the stapled Developer ID app. A fork or Dependabot PR zips the ad-hoc build.
       # Developer ID artifacts set ENABLE_TESTABILITY=NO, so they do not carry
       # get-task-allow and cannot be attached in a debugger.
       - name: Zip the Release app
