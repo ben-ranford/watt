@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Watt? compared with Stats, AlDente, coconutBattery, and iStat Menus. Free and open source, and focused on where the watts are going.">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Watt? compared with Stats, AlDente, coconutBattery, and iStat Menus</title>
   <link rel="canonical" href="https://ben-ranford.github.io/watt/compare.html">
   <link rel="icon" href="icon.png" type="image/png">
@@ -30,21 +30,32 @@
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
-  <div class="wrap">
-    <header>
-      <a href="./" aria-label="Watt?"><img src="icon.png" width="512" height="512" alt=""></a>
-      <div>
-        <p class="eyebrow">macOS menu bar</p>
-        <h1>Watt? compared</h1>
-      </div>
+  <div class="site-shell">
+    <header class="site-header">
+      <a class="wordmark" href="https://ranford.dev">ranford.dev<span class="mark-suffix"> / watt</span></a>
+      <fieldset class="theme-control"><legend>Appearance</legend>
+        <label><input type="radio" name="appearance" value="auto" checked> Auto</label>
+        <label><input type="radio" name="appearance" value="light"> Light</label>
+        <label><input type="radio" name="appearance" value="dark"> Dark</label>
+      </fieldset>
     </header>
-    <nav class="sitenav" aria-label="Pages">
-      <a href="./">Watt?</a>
-      <a href="why-is-my-mac-charging-slowly.html">Slow charging</a>
-      <a href="compare.html" aria-current="page">Compare</a>
+    <section class="introduction introduction--guide" aria-labelledby="page-title">
+      <div class="name-block">
+        <h1 id="page-title">Watt? compared</h1>
+        <p class="name-caption">macOS menu bar.</p>
+      </div>
+      <div class="about">
+        <span class="signal" aria-hidden="true"></span>
+        <p class="about-lead">Free, open source, and native. One question: where are the watts going?</p>
+        <img class="app-icon" src="icon.png" width="512" height="512" alt="Watt app icon">
+      </div>
+    </section>
+    <nav class="links sitenav" aria-label="Pages">
+      <a class="profile-link" href="./"><span class="link-number" aria-hidden="true">01</span><span class="link-title">Watt? <span aria-hidden="true">↗</span></span><span class="link-description">Overview</span></a>
+      <a class="profile-link" href="why-is-my-mac-charging-slowly.html"><span class="link-number" aria-hidden="true">02</span><span class="link-title">Slow charging <span aria-hidden="true">↗</span></span><span class="link-description">Guide</span></a>
+      <a class="profile-link" href="compare.html" aria-current="page"><span class="link-number" aria-hidden="true">03</span><span class="link-title">Compare <span aria-hidden="true">↗</span></span><span class="link-description">Alternatives</span></a>
     </nav>
     <main id="content" class="guide">
-      <p class="pitch">Free, open source, and native. One question: where are the watts going?</p>
       <p>Watt? is lighter than <a href="https://github.com/exelban/stats">Stats</a> because Stats monitors the whole Mac and Watt? does not. It is simpler than <a href="https://apphousekitchen.com/aldente-overview/">AlDente</a>, and cheaper than AlDente Pro, because it does not limit charging and it has no paid tier. AlDente’s free version is also free. This page does not guess at prices. Where an app charges, the sentence says so and points at that app’s site.</p>
       <p>Nothing here is a benchmark. There is no measurement of CPU use or memory against the other apps. Each description is limited to what that project says about itself.</p>
 
@@ -97,8 +108,8 @@
         </ul>
       </section>
     </main>
-    <footer>
-      <nav aria-label="Site">
+    <footer class="site-footer">
+      <nav class="colophon" aria-label="Site">
         <p><a href="./">Watt?</a> · <a href="why-is-my-mac-charging-slowly.html">Slow charging</a> · <a href="compare.html">Compare</a></p>
         <p><a href="https://github.com/ben-ranford/watt">Source</a> · <a href="https://github.com/ben-ranford/watt/releases/latest">Releases</a> · <a href="https://github.com/ben-ranford/watt/blob/main/LICENSE">MIT licence</a></p>
       </nav>

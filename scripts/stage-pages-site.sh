@@ -25,6 +25,12 @@ files=(
   icon.png
   social-preview.png
 )
+fonts=(
+  IBMPlexSans-Regular.woff2
+  IBMPlexSans-Light.woff2
+  IBMPlexMono-Regular.woff2
+  OFL-IBM-Plex-Sans.txt
+)
 shots=(
   menu-bar-light.png
   menu-bar-dark.png
@@ -47,7 +53,17 @@ for name in "${shots[@]}"; do
   fi
 done
 
-mkdir -p "$dest/screenshots"
+for name in "${fonts[@]}"; do
+  if [[ ! -f "$source_root/docs/fonts/$name" ]]; then
+    echo "Missing docs/fonts/$name." >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$dest/screenshots" "$dest/fonts"
+for name in "${fonts[@]}"; do
+  cp "$source_root/docs/fonts/$name" "$dest/fonts/$name"
+done
 for name in "${files[@]}"; do
   cp "$source_root/docs/$name" "$dest/$name"
 done
