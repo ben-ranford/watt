@@ -2559,12 +2559,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertNotIn('env', cleanup)
         self.assertNotIn('secrets.', cleanup['run'])
         collapsed = ' '.join(workflow_text.split())
-        signing_gate = (
-            "(github.event_name == 'push' && github.ref == 'refs/heads/main') || "
-            "(github.event_name == 'pull_request' && "
-            "github.event.pull_request.head.repo.full_name == github.repository && "
-            "github.event.pull_request.user.login != 'dependabot[bot]')"
-        )
+        signing_gate = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
         self.assertIn(signing_gate, collapsed)
         importer = next(step for step in job['steps'] if step.get('name') == 'Import Developer ID keychain')
         notarise = next(step for step in job['steps'] if step.get('name') == 'Notarise the Release app')
@@ -2734,12 +2729,13 @@ class DeveloperIDScriptTests(unittest.TestCase):
         self.assertNotIn('WATT_DEVELOPER_ID_TEAM="${WATT_DEVELOPER_ID_TEAM}"', text)
         self.assertIn('WATT_EXPECTED_TEAM="${WATT_DEVELOPER_ID_TEAM}"', text)
 
-    def test_import_refuses_forks_and_pull_request_target_without_printing_secrets(self) -> None:
+    def test_import_refuses_all_pull_requests_without_printing_secrets(self) -> None:
         secret = 'super-secret-password'
         encoded = 'Y2VydC1ieXRlcw=='
         placeholder_p8 = 'not-a-p8'
         for event, head in (
             ('pull_request', 'someone/watt'),
+            ('pull_request', 'ben-ranford/watt'),
             ('pull_request_target', 'ben-ranford/watt'),
             ('pull_request', ''),
         ):
