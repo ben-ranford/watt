@@ -88,7 +88,7 @@ The privileged helper does not trust "any caller with this bundle id". Release b
 
 People updating from an ad-hoc release should expect three one-time effects. The helper pin rotates through the updater, as above. Open at login can ask for approval again, because `SMAppService` was registered against the ad-hoc designated requirement and the Developer ID requirement is the team certificate. Notification permission can be asked again for the same reason. Watt does not request Accessibility or other TCC permissions, and it does not store keychain items. Later Developer ID updates keep the same team, so those prompts do not repeat on every release.
 
-Fork and Dependabot pull requests do not receive ordinary Actions signing secrets. Their CI artifact stays ad-hoc. Human same-repo pull requests and pushes to `main` continue to import the keychain; the import and notarisation gates explicitly exclude Dependabot PR authors. The workflow does not use `pull_request_target`.
+All pull requests build ad-hoc. Only pushes to `main` import the Developer ID keychain and perform notarisation in normal CI; the release workflow still creates the signed distribution. The helper also refuses signing-secret imports from every PR event. The workflow does not use `pull_request_target`.
 
 ## Secrets
 
@@ -118,7 +118,7 @@ Keep `watt-update.pem` offline. The workflow derives the public key and can prin
 | `ASC_ISSUER_ID` | App Store Connect issuer id. |
 | `ASC_KEY_P8_BASE64` | Base64 of the App Store Connect API key (`.p8`). `notarytool` uses it with `--key`, `--key-id`, and `--issuer`. |
 
-The release job and same-repo CI decode these only under `$RUNNER_TEMP`, inside a keychain that the job deletes afterwards. They are not uploaded, cached, or printed. A release without them fails before `xcodebuild`. Fork and Dependabot pull requests build ad-hoc.
+The release job and main-branch CI decode these only under `$RUNNER_TEMP`, inside a keychain that the job deletes afterwards. They are not uploaded, cached, or printed. A release without them fails before `xcodebuild`. All pull requests build ad-hoc.
 
 ### Homebrew tap
 

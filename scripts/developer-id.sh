@@ -46,11 +46,8 @@ refuse_untrusted() {
     push:refs/tags/*) trusted=true ;;
     *) trusted=false ;;
   esac
-  if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" && -n "${GITHUB_REPOSITORY:-}" && "${GITHUB_HEAD_REPO:-}" == "${GITHUB_REPOSITORY}" ]]; then
-    trusted=true
-  fi
   if [[ "${trusted}" != true ]]; then
-    echo "BLOCKED: Developer ID secrets are only used on push to main, tags, and same-repo pull requests." >&2
+    echo "BLOCKED: Developer ID secrets are only used on push to main or tags." >&2
     exit 1
   fi
 }
