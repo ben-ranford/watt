@@ -1532,9 +1532,11 @@ class PagesSiteTests(unittest.TestCase):
         docs = root / 'docs'
         shots = docs / 'screenshots'
         shots.mkdir(parents=True)
-        (docs / 'index.html').write_text('<!DOCTYPE html><title>Watt?</title><p>Native macOS menu-bar app that shows live charger, system and battery power in watts.</p>', encoding='utf-8')
-        (docs / 'why-is-my-mac-charging-slowly.html').write_text('<!DOCTYPE html><title>Slow charging</title><p>Guide</p>', encoding='utf-8')
-        (docs / 'compare.html').write_text('<!DOCTYPE html><title>Compare</title><p>Compare</p>', encoding='utf-8')
+        marker = '  <!-- include:site-header -->'
+        (docs / 'site-header.html').write_text('<header class="site-header">Fixture header</header>\n', encoding='utf-8')
+        (docs / 'index.html').write_text(f'<!DOCTYPE html><title>Watt?</title>{marker}<p>Native macOS menu-bar app that shows live charger, system and battery power in watts.</p>', encoding='utf-8')
+        (docs / 'why-is-my-mac-charging-slowly.html').write_text(f'<!DOCTYPE html><title>Slow charging</title>{marker}<p>Guide</p>', encoding='utf-8')
+        (docs / 'compare.html').write_text(f'<!DOCTYPE html><title>Compare</title>{marker}<p>Compare</p>', encoding='utf-8')
         (docs / 'robots.txt').write_text(
             'User-agent: *\nAllow: /\n\nSitemap: https://ben-ranford.github.io/watt/sitemap.xml\n',
             encoding='utf-8',
@@ -1593,6 +1595,11 @@ class PagesSiteTests(unittest.TestCase):
             self.assertEqual((updates / 'manifest.json').read_bytes(), manifest)
             self.assertEqual((updates / 'Watt.tar').read_bytes(), archive)
             self.assertTrue((dest / 'index.html').is_file())
+            for page in ('index.html', 'compare.html', 'why-is-my-mac-charging-slowly.html'):
+                rendered = (dest / page).read_text(encoding='utf-8')
+                self.assertIn('<header class="site-header">Fixture header</header>', rendered)
+                self.assertNotIn('include:site-header', rendered)
+            self.assertFalse((dest / 'site-header.html').exists())
             for name in self.FONT_ASSETS:
                 self.assertEqual(
                     (dest / 'fonts' / name).read_bytes(),
@@ -1632,6 +1639,22 @@ class PagesSiteTests(unittest.TestCase):
                 )
                 self.assertEqual(verified.returncode, 1, verified.stdout)
                 self.assertIn(f'fonts/{name}', verified.stderr)
+
+    def test_stage_rejects_missing_or_duplicate_header_include(self) -> None:
+        for count in (0, 2):
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self._site(root)
+                (root / 'docs/index.html').write_text(
+                    '<title>Watt?</title>' + '  <!-- include:site-header -->' * count,
+                    encoding='utf-8',
+                )
+                staged = run(
+                    ['bash', 'scripts/stage-pages-site.sh'],
+                    env={'PAGES_SOURCE': str(root), 'PAGES_DIR': str(root / 'out')},
+                )
+                self.assertEqual(staged.returncode, 1, staged.stdout)
+                self.assertIn('exactly one shared site header include', staged.stderr)
 
     def test_site_source_cannot_carry_an_updates_directory(self) -> None:
         manifest = b'{"payload":"e30=","signature":"YQ=="}'

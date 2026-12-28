@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copy the static landing page into a Pages artifact.
+# Stage static landing pages into a Pages artifact, expanding the shared masthead.
 # This script never creates, deletes, or replaces updates/.
 set -euo pipefail
 
@@ -60,16 +60,40 @@ for name in "${fonts[@]}"; do
   fi
 done
 
+if [[ ! -s "$source_root/docs/site-header.html" ]]; then
+  echo "Missing docs/site-header.html." >&2
+  exit 1
+fi
+
 mkdir -p "$dest/screenshots" "$dest/fonts"
 for name in "${fonts[@]}"; do
   cp "$source_root/docs/fonts/$name" "$dest/fonts/$name"
 done
 for name in "${files[@]}"; do
-  cp "$source_root/docs/$name" "$dest/$name"
+  case "$name" in
+    *.html) ;;
+    *) cp "$source_root/docs/$name" "$dest/$name" ;;
+  esac
 done
 for name in "${shots[@]}"; do
   cp "$source_root/docs/screenshots/$name" "$dest/screenshots/$name"
 done
+
+# Resolve exactly one static include per page at build time; the deployed
+# artifact stays plain HTML and does not carry source partials or scripts.
+python3 - "$source_root/docs" "$dest" <<'RENDER'
+from pathlib import Path
+import sys
+
+source, dest = map(Path, sys.argv[1:])
+header = (source / 'site-header.html').read_text(encoding='utf-8').rstrip('\n')
+marker = '  <!-- include:site-header -->'
+for page in ('index.html', 'why-is-my-mac-charging-slowly.html', 'compare.html'):
+    html = (source / page).read_text(encoding='utf-8')
+    if html.count(marker) != 1:
+        raise SystemExit(f'{page} requires exactly one shared site header include.')
+    (dest / page).write_text(html.replace(marker, header), encoding='utf-8')
+RENDER
 
 if [[ -e "$dest/updates/index.html" ]]; then
   echo "updates/index.html would hide the update manifest directory." >&2
