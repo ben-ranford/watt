@@ -54,7 +54,7 @@ These checks run on every pull request, including every pull request into `main`
 
 | Check | Workflow | What it runs |
 | --- | --- | --- |
-| `macOS` | Build and test | Debug and Release `xcodebuild` builds, `xcodebuild test` for `WattTests`, and `swift test`. That `xcodebuild test` records line coverage and compares the app and helper targets with `.github/coverage-floor.json`. While `enforce` is false the job warns; while `enforce` is true it fails. A pull request also uploads the Release `Watt.app` as the `Watt-app-pr` workflow artifact for 7 days. Same-repo pull requests sign that app with Developer ID and notarise it. Fork pull requests, which cannot read the signing secrets, upload an ad-hoc build instead. That Release build compiles the public update URLs from `Resources/ReleaseIdentity.json` and the public key in `Resources/UpdatePublicKey.txt`. |
+| `macOS` | Build and test | Debug and Release `xcodebuild` builds, `xcodebuild test` for `WattTests`, and `swift test`. That `xcodebuild test` records line coverage and compares the app and helper targets with `.github/coverage-floor.json`. While `enforce` is false the job warns; while `enforce` is true it fails. A pull request also uploads the Release `Watt.app` as the `Watt-app-pr` workflow artifact for 7 days. Human same-repo pull requests sign that app with Developer ID and notarise it. Fork and Dependabot pull requests, which cannot read the signing secrets, upload an ad-hoc build instead. That Release build compiles the public update URLs from `Resources/ReleaseIdentity.json` and the public key in `Resources/UpdatePublicKey.txt`. |
 | `Release config` | Release | `python3 scripts/test_release_pipeline.py`, including `scripts/check_user_facing_copy.py`, which fails if an em dash appears in user-facing copy. |
 | `gitleaks` | Secret scan | Working-tree secret scan. The same scanner is the optional pre-commit hook in `.pre-commit-config.yaml`. |
 | `Conventional commit` | PR title | The pull request title is a Conventional Commit, and the description follows the template. Release Please is title-only. Editing the description re-runs this check. |
@@ -140,7 +140,7 @@ Gatekeeper accepts that download. There is no Control-click step, and the README
 
 The Homebrew cask does not remove `com.apple.quarantine`. A stapled notarised app launches with that attribute set. A cask published from an older ad-hoc release still has that step until the signed release replaces it.
 
-Local Debug builds stay ad-hoc (`CODE_SIGN_IDENTITY=-`) so they can be built without the Developer ID certificate. The HelperSigned configuration is still the local Apple Development setup. Fork pull requests cannot read the signing secrets and upload an ad-hoc Release artifact. Same-repo pull requests and `main` notarise the Release app.
+Local Debug builds stay ad-hoc (`CODE_SIGN_IDENTITY=-`) so they can be built without the Developer ID certificate. The HelperSigned configuration is still the local Apple Development setup. Fork and Dependabot pull requests cannot read the signing secrets and upload an ad-hoc Release artifact. Human same-repo pull requests and `main` notarise the Release app.
 
 The release flow is described in [RELEASING.md](RELEASING.md).
 

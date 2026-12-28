@@ -628,7 +628,7 @@ class WorkflowTests(unittest.TestCase):
             seen,
             {
                 '3d3c42e5aac5ba805825da76410c181273ba90b1',
-                '551209b7dd10cb61b2fbcdce28aa097d1e689759',
+                '27f1e904f8f8f51ba798e71484ab92895a74d0dc',
                 'fc324d3547104276b827a68afc52ff2a11cc49c9',
                 '368f82528645a54fb793d4d04e342629a3f51346',
             },
@@ -2385,14 +2385,17 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertNotIn('env', cleanup)
         self.assertNotIn('secrets.', cleanup['run'])
         collapsed = ' '.join(workflow_text.split())
-        self.assertIn(
+        signing_gate = (
             "(github.event_name == 'push' && github.ref == 'refs/heads/main') || "
             "(github.event_name == 'pull_request' && "
-            "github.event.pull_request.head.repo.full_name == github.repository)",
-            collapsed,
+            "github.event.pull_request.head.repo.full_name == github.repository && "
+            "github.event.pull_request.user.login != 'dependabot[bot]')"
         )
+        self.assertIn(signing_gate, collapsed)
         importer = next(step for step in job['steps'] if step.get('name') == 'Import Developer ID keychain')
         notarise = next(step for step in job['steps'] if step.get('name') == 'Notarise the Release app')
+        self.assertEqual(importer['if'], signing_gate)
+        self.assertEqual(notarise['if'], signing_gate)
         for name in release_plan.DEVELOPER_ID_SECRET_NAMES:
             self.assertEqual(importer['env'][name], '${{ secrets.%s }}' % name)
         self.assertNotIn('DEVELOPER_ID_P12_BASE64', notarise['env'])

@@ -6,7 +6,7 @@ Watt? is a menu-bar app with no Dock icon (`LSUIElement`). Each action runs agai
 
 Set Menu Bar Display stays in the background and finishes with its result. Get Power Reading stays in the background and returns its sentence. Open Status Panel and Open Settings present that existing UI themselves, then return. None of them ask Shortcuts to launch a foreground copy of the app. None of them start a sampler, and none of them start an update check. A reading taken before the first sample is Unavailable.
 
-`.github/workflows/ci.yml` signs the Release app with Developer ID for team `GUT4TJFVQ2` and notarises it on a same-repo pull request, when the Developer ID secrets are present. That job uploads the stapled app as `Watt-app-pr`. A fork pull request skips the keychain and uploads an ad-hoc build instead. LinkDaemon routes an App Intent only when `TeamIdentifier` is set. An ad-hoc build (`TeamIdentifier` not set, or `Signature=adhoc`) can list the actions and still never call `perform()`. Do not use a local ad-hoc build for this check. The launch log line records the team id, the ad-hoc flag, and the cdhash.
+`.github/workflows/ci.yml` signs the Release app with Developer ID for team `GUT4TJFVQ2` and notarises it on a human same-repo pull request, when the Developer ID secrets are present. That job uploads the stapled app as `Watt-app-pr`. A fork or Dependabot pull request skips the keychain and uploads an ad-hoc build instead. LinkDaemon routes an App Intent only when `TeamIdentifier` is set. An ad-hoc build (`TeamIdentifier` not set, or `Signature=adhoc`) can list the actions and still never call `perform()`. Do not use a local ad-hoc build for this check. The launch log line records the team id, the ad-hoc flag, and the cdhash.
 
 ## Known limitation
 
@@ -14,7 +14,7 @@ Set Menu Bar Display stays in the background and finishes with its result. Get P
 
 ## Signed build check
 
-Use the `Watt-app-pr` zip from the green macOS job on a same-repo pull request. Confirm the zip itself before it replaces the installed app.
+Use the `Watt-app-pr` zip from the green macOS job on a human same-repo pull request. Confirm the zip itself before it replaces the installed app.
 
 1. Download `Watt-app-pr` and expand it somewhere other than `/Applications`:
 
@@ -31,7 +31,7 @@ Use the `Watt-app-pr` zip from the green macOS job on a same-repo pull request. 
    - the signature flags do not include `adhoc`
    - `spctl` reports `source=Notarized Developer ID`
 
-   Stop if `Signature=adhoc` or `TeamIdentifier` is not set. That zip is the fork artifact, or the keychain import did not run. The four actions will be listed and will not call `perform()`.
+   Stop if `Signature=adhoc` or `TeamIdentifier` is not set. That zip is a fork or Dependabot artifact, or the keychain import did not run. The four actions will be listed and will not call `perform()`.
 
 2. Quit every running Watt?, including one left over from Homebrew. Confirm none remain:
 
