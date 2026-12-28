@@ -1535,10 +1535,11 @@ class PagesSiteTests(unittest.TestCase):
         shots = docs / 'screenshots'
         shots.mkdir(parents=True)
         marker = '  <!-- include:site-header -->'
+        css_link = '<link rel="stylesheet" href="site.css">'
         (docs / 'site-header.html').write_text('<header class="site-header">Fixture header</header>\n', encoding='utf-8')
-        (docs / 'index.html').write_text(f'<!DOCTYPE html><title>Watt?</title>{marker}<p>Native macOS menu-bar app that shows live charger, system and battery power in watts.</p>', encoding='utf-8')
-        (docs / 'why-is-my-mac-charging-slowly.html').write_text(f'<!DOCTYPE html><title>Slow charging</title>{marker}<p>Guide</p>', encoding='utf-8')
-        (docs / 'compare.html').write_text(f'<!DOCTYPE html><title>Compare</title>{marker}<p>Compare</p>', encoding='utf-8')
+        (docs / 'index.html').write_text(f'<!DOCTYPE html><title>Watt?</title>{css_link}{marker}<p>Native macOS menu-bar app that shows live charger, system and battery power in watts.</p>', encoding='utf-8')
+        (docs / 'why-is-my-mac-charging-slowly.html').write_text(f'<!DOCTYPE html><title>Slow charging</title>{css_link}{marker}<p>Guide</p>', encoding='utf-8')
+        (docs / 'compare.html').write_text(f'<!DOCTYPE html><title>Compare</title>{css_link}{marker}<p>Compare</p>', encoding='utf-8')
         (docs / 'robots.txt').write_text(
             'User-agent: *\nAllow: /\n\nSitemap: https://ben-ranford.github.io/watt/sitemap.xml\n',
             encoding='utf-8',
@@ -1597,10 +1598,16 @@ class PagesSiteTests(unittest.TestCase):
             self.assertEqual((updates / 'manifest.json').read_bytes(), manifest)
             self.assertEqual((updates / 'Watt.tar').read_bytes(), archive)
             self.assertTrue((dest / 'index.html').is_file())
+            css = (root / 'docs/site.css').read_bytes()
+            css_name = 'site-' + hashlib.sha256(css).hexdigest() + '.css'
+            self.assertEqual((dest / 'site.css').read_bytes(), css)
+            self.assertEqual((dest / css_name).read_bytes(), css)
             for page in ('index.html', 'compare.html', 'why-is-my-mac-charging-slowly.html'):
                 rendered = (dest / page).read_text(encoding='utf-8')
                 self.assertIn('<header class="site-header">Fixture header</header>', rendered)
                 self.assertNotIn('include:site-header', rendered)
+                self.assertIn(f'href="{css_name}"', rendered)
+                self.assertNotIn('href="site.css"', rendered)
             self.assertFalse((dest / 'site-header.html').exists())
             for name in self.FONT_ASSETS:
                 self.assertEqual(
@@ -1613,6 +1620,44 @@ class PagesSiteTests(unittest.TestCase):
             )
             self.assertEqual(checked.returncode, 0, checked.stderr)
             self.assertIn('landing page', checked.stdout)
+
+    def test_changed_stylesheet_gets_a_new_url_and_verifier_rejects_stale_html(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._site(root)
+            source_css = root / 'docs/site.css'
+            old_name = 'site-' + hashlib.sha256(source_css.read_bytes()).hexdigest() + '.css'
+            source_css.write_text('body { color: #222; }\n', encoding='utf-8')
+            new_name = 'site-' + hashlib.sha256(source_css.read_bytes()).hexdigest() + '.css'
+            self.assertNotEqual(old_name, new_name)
+            dest = root / 'out'
+            staged = run(
+                ['bash', 'scripts/stage-pages-site.sh'],
+                env={'PAGES_SOURCE': str(root), 'PAGES_DIR': str(dest)},
+            )
+            self.assertEqual(staged.returncode, 0, staged.stderr)
+            self.assertFalse((dest / old_name).exists())
+            verified = run(
+                ['bash', 'scripts/verify-pages-artifact.sh'],
+                env={'PAGES_DIR': str(dest), 'PAGES_REQUIRE_UPDATES': 'false'},
+            )
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            (dest / new_name).write_text('stale bytes', encoding='utf-8')
+            verified = run(
+                ['bash', 'scripts/verify-pages-artifact.sh'],
+                env={'PAGES_DIR': str(dest), 'PAGES_REQUIRE_UPDATES': 'false'},
+            )
+            self.assertNotEqual(verified.returncode, 0)
+            self.assertIn('content-addressed stylesheet', verified.stderr)
+            shutil.copyfile(source_css, dest / new_name)
+            html = dest / 'compare.html'
+            html.write_text(html.read_text().replace(new_name, old_name))
+            verified = run(
+                ['bash', 'scripts/verify-pages-artifact.sh'],
+                env={'PAGES_DIR': str(dest), 'PAGES_REQUIRE_UPDATES': 'false'},
+            )
+            self.assertNotEqual(verified.returncode, 0)
+            self.assertIn('does not reference the exact content-addressed stylesheet', verified.stderr)
 
     def test_stage_and_verify_require_each_local_font_asset(self) -> None:
         for name in self.FONT_ASSETS:
