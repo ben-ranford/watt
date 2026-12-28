@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.8.1](https://github.com/ben-ranford/watt/compare/v1.8.0...v1.8.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ci:** validate dependency updates without signing credentials ([#173](https://github.com/ben-ranford/watt/issues/173)) ([726800e](https://github.com/ben-ranford/watt/commit/726800ed196d579865808c45d14a4f9be1f07867))
+* **pages:** prevent stale stylesheet cache breaking new markup ([#179](https://github.com/ben-ranford/watt/issues/179)) ([80c1e61](https://github.com/ben-ranford/watt/commit/80c1e61fd0d63a742f0cf720029b52d06319753b))
+* **watt:** resolve Sonar quality findings ([#180](https://github.com/ben-ranford/watt/issues/180)) ([d06c8dc](https://github.com/ben-ranford/watt/commit/d06c8dc9647ca18abbbc4a86270309aeaae9b3a8))
+
 ## [1.8.0](https://github.com/ben-ranford/watt/compare/v1.7.0...v1.8.0) (2026-12-28)
 
 
