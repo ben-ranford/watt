@@ -28,6 +28,15 @@ do
     exit 1
   fi
 done
+for name in \
+  IBMPlexSans-Regular.woff2 IBMPlexSans-Light.woff2 \
+  IBMPlexMono-Regular.woff2 OFL-IBM-Plex-Sans.txt
+do
+  if [[ ! -s "$dest/fonts/$name" ]]; then
+    echo "Pages artifact is missing fonts/$name." >&2
+    exit 1
+  fi
+done
 if [[ -e "$dest/updates/index.html" ]]; then
   echo "Pages artifact has updates/index.html." >&2
   exit 1
@@ -69,7 +78,10 @@ pages = (
     'compare.html',
 )
 for name in pages:
-    reject_remote_html((dest / name).read_text(encoding='utf-8'), name)
+    html = (dest / name).read_text(encoding='utf-8')
+    reject_remote_html(html, name)
+    if 'include:site-header' in html or html.count('class="site-header"') != 1:
+        raise SystemExit(f'{name} has an unexpanded or duplicate site header.')
 
 robots = (dest / 'robots.txt').read_text(encoding='utf-8')
 if 'User-agent: *' not in robots or '\nAllow: /\n' not in f'\n{robots}\n':
