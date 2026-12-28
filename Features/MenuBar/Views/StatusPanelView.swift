@@ -368,6 +368,81 @@ struct StatusPanelLowPowerModePresentation {
     }
 }
 
+struct BatteryHistoryPanelSection: View {
+    let samples: [PowerHistorySample]
+    let failure: ServiceFailure?
+    let health: BatteryHealthView?
+    @Binding var window: PowerHistoryWindow
+    @Binding var showingHealth: Bool
+    @Environment(\.wattTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: WattSpacing.sm) {
+            if showingHealth, let health {
+                health
+            } else {
+                PowerHistoryControls(samples: samples, failure: failure, window: $window,
+                                     accessibilityPrefix: "panel.history")
+            }
+            if health != nil {
+                Group {
+                    if theme == .platinum {
+                        PlatinumSegmentedControl(selection: $showingHealth, options: [false, true]) {
+                            $0 ? BatteryHistoryPicker.healthTitle : BatteryHistoryPicker.chargeTitle
+                        }
+                        .accessibilityLabel("Battery history")
+                    } else {
+                        BatteryHistoryPicker(showingHealth: $showingHealth)
+                    }
+                }
+                .accessibilityIdentifier("panel.history.metric")
+            } else {
+                Text("Battery History")
+                    .wattThemedFont(.subheadline, role: .applicationEmphasized)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.history")
+    }
+}
+
+/// SwiftUI's segmented picker hugs its labels and keeps the system accent.
+private struct BatteryHistoryPicker: NSViewRepresentable {
+    @Binding var showingHealth: Bool
+    static let chargeTitle = "Charge History"
+    static let healthTitle = "Battery Health"
+
+    func makeCoordinator() -> Coordinator { Coordinator(showingHealth: $showingHealth) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let picker = NSSegmentedControl(labels: [Self.chargeTitle, Self.healthTitle], trackingMode: .selectOne,
+                                        target: context.coordinator, action: #selector(Coordinator.selectPage(_:)))
+        picker.segmentDistribution = .fillEqually
+        picker.selectedSegmentBezelColor = .systemGray
+        picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        picker.setAccessibilityLabel("Battery history")
+        return picker
+    }
+
+    func updateNSView(_ picker: NSSegmentedControl, context: Context) {
+        context.coordinator.showingHealth = $showingHealth
+        picker.selectedSegment = showingHealth ? 1 : 0
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var showingHealth: Binding<Bool>
+
+        init(showingHealth: Binding<Bool>) { self.showingHealth = showingHealth }
+
+        @objc func selectPage(_ sender: NSSegmentedControl) {
+            showingHealth.wrappedValue = sender.selectedSegment == 1
+        }
+    }
+}
+
 struct StatusPanelView: View {
     let reading: PowerReading
     var chargerDescription: String? = nil
@@ -376,6 +451,7 @@ struct StatusPanelView: View {
     var helperResponding = false
     var includesComponents = true
     var appEnergyImpact: AppEnergyImpact? = nil
+    var batteryHistory: BatteryHistoryPanelSection? = nil
     var previousComponentEstimate: ComponentEstimatePair? = nil
     var componentSampleFailure: ServiceFailure? = nil
     var setupIncomplete = false
@@ -443,8 +519,16 @@ struct StatusPanelView: View {
         return nil
     }
 
+    private var needsScrollFallback: Bool {
+        batteryHistory != nil || carbonSession?.enabled == true
+    }
+
+    private var usesIntrinsicPowerTableHeight: Bool {
+        model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil || needsScrollFallback
+    }
+
     var body: some View {
-        if carbonSession?.enabled == true {
+        if needsScrollFallback {
             ViewThatFits(in: .vertical) {
                 panelContents.fixedSize(horizontal: false, vertical: true)
                 ScrollView { panelContents }
@@ -459,6 +543,7 @@ struct StatusPanelView: View {
         if theme == .platinum {
             PlatinumStatusPanel(model: model, reading: reading, accessibilityPrefix: accessibilityPrefix,
                                 lowPowerMode: lowPowerPresentation, appEnergyImpact: appEnergyImpact,
+                                batteryHistory: batteryHistory,
                                 onContinueSetup: onContinueSetup, onRetry: onRetry, isRetrying: isRetrying,
                                 onInstallHelper: onInstallHelper, onSettings: onSettings, onQuit: onQuit)
         } else {
@@ -469,7 +554,7 @@ struct StatusPanelView: View {
     private var standardBody: some View {
         column
             .wattAnimate(.settle, value: model.structure, enabled: motionEnabled)
-            .frame(width: WattSpacing.panelWidth, height: appEnergyImpact == nil && carbonSession?.enabled != true ? model.panelHeight.map {
+            .frame(width: WattSpacing.panelWidth, height: appEnergyImpact == nil && !needsScrollFallback ? model.panelHeight.map {
                 $0 + (modeOn ? 18 : 0) + (recovery == nil ? 0 : 83)
             } : nil)
             .wattObserveSurface($surfaceVisible)
@@ -668,12 +753,17 @@ struct StatusPanelView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .scrollDisabled(model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil || carbonSession?.enabled == true)
-            .fixedSize(horizontal: false, vertical: model.usesIntrinsicPowerTableHeight || appEnergyImpact != nil || carbonSession?.enabled == true)
+            .scrollDisabled(usesIntrinsicPowerTableHeight)
+            .fixedSize(horizontal: false, vertical: usesIntrinsicPowerTableHeight)
 
             if let appEnergyImpact {
                 AppEnergyImpactView(impact: appEnergyImpact)
                     .padding(.horizontal, WattSpacing.xl)
+            }
+            if let batteryHistory {
+                batteryHistory
+                    .padding(.horizontal, WattSpacing.xl)
+                    .accessibilitySortPriority(1.5)
             }
             if let session = carbonSession, session.enabled {
                 CarbonPanelSection(session: session).padding(.horizontal, WattSpacing.xl)

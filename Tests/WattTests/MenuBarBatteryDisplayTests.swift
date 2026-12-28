@@ -13,6 +13,7 @@ final class MenuBarBatteryDisplayTests: XCTestCase {
         let preferences = PreferencesStore(storage: InMemoryStorage())
         XCTAssertEqual(preferences.batteryPercentageStyle, .off)
         XCTAssertEqual(preferences.menuBarIcon, .bolt)
+        XCTAssertFalse(preferences.showBatteryHistoryInPanel)
         XCTAssertEqual(MenuBarBatteryPercentageStyle.allCases.map(\.title), ["Off", "With the reading", "On its own"])
         XCTAssertEqual(MenuBarIconChoice.allCases.map(\.title), ["Bolt", "Battery"])
 
@@ -36,6 +37,7 @@ final class MenuBarBatteryDisplayTests: XCTestCase {
         XCTAssertEqual(restored.displayMode, .draw)
         XCTAssertEqual(restored.batteryPercentageStyle, .off)
         XCTAssertEqual(restored.menuBarIcon, .bolt)
+        XCTAssertFalse(restored.showBatteryHistoryInPanel)
     }
 
     func testBatteryMenuChoicesRoundTrip() {
@@ -43,16 +45,20 @@ final class MenuBarBatteryDisplayTests: XCTestCase {
         let first = PreferencesStore(storage: storage)
         first.batteryPercentageStyle = .alone
         first.menuBarIcon = .battery
+        first.showBatteryHistoryInPanel = true
         let restored = PreferencesStore(storage: storage)
         XCTAssertEqual(restored.batteryPercentageStyle, .alone)
         XCTAssertEqual(restored.menuBarIcon, .battery)
+        XCTAssertTrue(restored.showBatteryHistoryInPanel)
         XCTAssertNil(restored.persistenceFailure)
 
         restored.batteryPercentageStyle = .off
         restored.menuBarIcon = .bolt
+        restored.showBatteryHistoryInPanel = false
         let cleared = PreferencesStore(storage: storage)
         XCTAssertEqual(cleared.batteryPercentageStyle, .off)
         XCTAssertEqual(cleared.menuBarIcon, .bolt)
+        XCTAssertFalse(cleared.showBatteryHistoryInPanel)
     }
 
     func testPercentageAppendsToTheReading() {

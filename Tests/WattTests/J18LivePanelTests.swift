@@ -157,21 +157,10 @@ final class J22ComponentsOffTests: XCTestCase {
         for token in ["Text(\"Off\")", "J2.2.turnOn"] {
             XCTAssertFalse(source.contains(token), token)
         }
-        // Ordinary panels retain the original unscrolled body. Only an enabled
-        // carbon panel may use the vertical fallback when its added rows exceed the available space.
+        // Ordinary panels retain the original unscrolled body.
         XCTAssertEqual(source.components(separatedBy: "ScrollView").count, 2)
-        let carbonBody = """
-                if carbonSession?.enabled == true {
-                    ViewThatFits(in: .vertical) {
-                        panelContents.fixedSize(horizontal: false, vertical: true)
-                        ScrollView { panelContents }
-                            .frame(width: WattSpacing.panelWidth)
-                    }
-                } else {
-                    panelContents
-                }
-        """
-        XCTAssertTrue(source.contains(carbonBody))
+        XCTAssertTrue(source.contains("ViewThatFits(in: .vertical)"))
+        XCTAssertTrue(source.contains("ScrollView { panelContents }"))
         for token in ["RoundedRectangle", "LinearGradient", ".shadow(", ".tint("] {
             XCTAssertFalse(source.contains(token), token)
         }
@@ -220,6 +209,164 @@ final class StatusPanelComponentsLayoutTests: XCTestCase {
         assertDoesNotScroll(onHost)
         assertDoesNotScroll(offHost)
         assertDoesNotScroll(desktopOn)
+    }
+
+    func testBatteryHistoryRespectsPreferenceAndBatteryInBothThemes() {
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+        for theme in WattTheme.allCases {
+            let preferences = PreferencesStore()
+            preferences.onboarding.completed = true
+            preferences.theme = theme
+            let router = AppRouter()
+            let laptop = PowerReadingStore.preview
+            let desktop = PowerReadingStore(currentReading: desktopReading, clock: FakeWattClock())
+
+            func fitted(_ store: PowerReadingStore, height: CGFloat = 8_000) -> CGSize {
+                let host = NSHostingController(rootView: menu(preferences: preferences, store: store, router: router))
+                return host.sizeThatFits(in: CGSize(width: WattSpacing.panelWidth, height: height))
+            }
+
+            let compact = fitted(laptop)
+            let withoutBattery = fitted(desktop)
+            preferences.showBatteryHistoryInPanel = true
+            let expanded = fitted(laptop)
+            XCTAssertEqual(expanded.width, WattSpacing.panelWidth, accuracy: 1)
+            XCTAssertGreaterThan(expanded.height, compact.height + 100)
+            XCTAssertLessThanOrEqual(fitted(laptop, height: 300).height, 300)
+            XCTAssertEqual(fitted(desktop), withoutBattery)
+            preferences.showBatteryHistoryInPanel = false
+            XCTAssertEqual(fitted(laptop), compact)
+        }
+    }
+
+    func testHistoryPickerFillsTheChartWidthAndSwitchesPages() throws {
+        let store = historyPickerStore()
+        let preferences = PreferencesStore()
+        preferences.onboarding.completed = true
+        preferences.showBatteryHistoryInPanel = true
+        let host = NSHostingController(rootView: menu(preferences: preferences, store: store, router: AppRouter()))
+        let initial = try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: host))
+        host.view.frame = NSRect(origin: .zero, size: initial)
+        host.view.layoutSubtreeIfNeeded()
+
+        func picker(in view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl { return control }
+            return view.subviews.lazy.compactMap { picker(in: $0) }.first
+        }
+        let control = try XCTUnwrap(picker(in: host.view))
+        XCTAssertEqual(control.frame.width, WattSpacing.panelWidth - 2 * WattSpacing.xl, accuracy: 1)
+        XCTAssertEqual(control.selectedSegmentBezelColor, .systemGray)
+        XCTAssertEqual(control.segmentDistribution, .fillEqually)
+        XCTAssertEqual(control.selectedSegment, 0)
+        control.selectedSegment = 1
+        XCTAssertTrue(control.sendAction(control.action, to: control.target))
+        flushLayout()
+        let expanded = try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: host))
+        XCTAssertGreaterThan(expanded.height, initial.height)
+    }
+
+    func testPlatinumHistoryPickerFillsTheChartWidthAndSwitchesPages() throws {
+        let store = historyPickerStore()
+        let originalTheme = WattThemeCenter.theme
+        let originalAccent = WattThemeCenter.accent
+        defer { WattThemeCenter.apply(theme: originalTheme, accent: originalAccent) }
+        let preferences = PreferencesStore()
+        preferences.onboarding.completed = true
+        preferences.showBatteryHistoryInPanel = true
+        preferences.theme = .platinum
+        let host = NSHostingController(rootView: menu(preferences: preferences, store: store, router: AppRouter()))
+        let initial = try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: host))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: initial),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host.view
+        window.orderFrontRegardless()
+        flushLayout()
+        host.view.layoutSubtreeIfNeeded()
+
+        func option(_ title: String) throws -> any NSAccessibilityProtocol {
+            var seen = Set<ObjectIdentifier>()
+            func collect(_ object: Any) -> [any NSAccessibilityProtocol] {
+                guard let element = object as? any NSAccessibilityProtocol,
+                      seen.insert(ObjectIdentifier(element as AnyObject)).inserted else { return [] }
+                return [element] + (element.accessibilityChildren() ?? []).flatMap(collect)
+                    + ((object as? NSView)?.subviews ?? []).flatMap(collect)
+            }
+            let elements = collect(host.view)
+            try XCTSkipIf(!elements.contains { $0.accessibilityLabel() != nil },
+                          "Test host did not expose native accessibility labels.")
+            return try XCTUnwrap(elements.first {
+                $0.accessibilityLabel() == title && $0.accessibilityRole() == .button
+            })
+        }
+
+        let charge = try option("Charge History")
+        let health = try option("Battery Health")
+        XCTAssertTrue(charge.isAccessibilitySelected())
+        XCTAssertFalse(health.isAccessibilitySelected())
+        XCTAssertEqual(charge.accessibilityFrame().width, 147, accuracy: 1)
+        XCTAssertEqual(health.accessibilityFrame().width, 147, accuracy: 1)
+        XCTAssertEqual(charge.accessibilityFrame().maxX, health.accessibilityFrame().minX, accuracy: 1)
+        XCTAssertTrue(health.accessibilityPerformPress())
+        flushLayout()
+        XCTAssertTrue(try option("Battery Health").isAccessibilitySelected())
+        XCTAssertGreaterThan(try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: host)).height, initial.height)
+        XCTAssertTrue(try option("Charge History").accessibilityPerformPress())
+        flushLayout()
+        XCTAssertTrue(try option("Charge History").isAccessibilitySelected())
+        XCTAssertEqual(try XCTUnwrap(StatusPanelMetrics.fittedContentSize(of: host)).height, initial.height, accuracy: 1)
+    }
+
+    private func historyPickerStore() -> PowerReadingStore {
+        let store = PowerReadingStore.preview
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let now = Date()
+        let history = BatteryHealthHistory(fileURL: url, now: now)
+        history.record(reading: PowerReading(mode: .charging, watts: 10, timestamp: now,
+                                            batteryState: .charging, source: .system,
+                                            batteryHealth: .init(cycleCount: 120, designCapacity: 6000, fullChargeCapacity: 5800)),
+                       now: now)
+        store.attachBatteryHealthHistory(history)
+        return store
+    }
+
+    func testPlatinumHistoryPickerRespondsToClicks() throws {
+        var showingHealth = false
+        let binding = Binding(get: { showingHealth }, set: { showingHealth = $0 })
+        let view = PlatinumSegmentedControl(selection: binding, options: [false, true]) {
+            $0 ? "Battery Health" : "Charge History"
+        }
+        .frame(width: 296)
+        let host = NSHostingView(rootView: view)
+        XCTAssertEqual(host.fittingSize, CGSize(width: 296, height: 24))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 296, height: 24),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        window.orderFrontRegardless()
+        flushLayout()
+        host.layoutSubtreeIfNeeded()
+
+        func click(_ x: CGFloat) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: 12), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+                ))
+                window.sendEvent(event)
+            }
+            flushLayout()
+        }
+        try click(222)
+        XCTAssertTrue(showingHealth)
+        try click(74)
+        XCTAssertFalse(showingHealth)
     }
 
     func testAppEnergyRankingGrowsThePanelInBothThemes() {

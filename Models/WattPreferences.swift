@@ -169,6 +169,7 @@ private struct StoredPreferences: Codable {
     // Optional so a preferences file written before the battery menu-bar options still decodes.
     var batteryPercentageStyle: MenuBarBatteryPercentageStyle? = nil
     var menuBarIcon: MenuBarIconChoice? = nil
+    var showBatteryHistoryInPanel: Bool? = nil
     // Optional so a preferences file written before themes still decodes.
     var theme: WattTheme? = nil
     var platinumAccent: PlatinumAccent? = nil
@@ -186,6 +187,7 @@ final class PreferencesStore: ObservableObject {
     @Published var showSymbol = true { didSet { save() } }
     @Published var batteryPercentageStyle: MenuBarBatteryPercentageStyle = .off { didSet { save() } }
     @Published var menuBarIcon: MenuBarIconChoice = .bolt { didSet { save() } }
+    @Published var showBatteryHistoryInPanel = false { didSet { save() } }
     @Published var theme: WattTheme = .standard { didSet { WattThemeCenter.apply(theme: theme, accent: platinumAccent); save() } }
     @Published var platinumAccent: PlatinumAccent = .blue { didSet { WattThemeCenter.apply(theme: theme, accent: platinumAccent); save() } }
     @Published var updateInterval = "Every 2 seconds" { didSet { save() } }
@@ -310,6 +312,7 @@ final class PreferencesStore: ObservableObject {
             displayMode = p.displayMode; showSymbol = p.showSymbol; updateInterval = p.updateInterval
             batteryPercentageStyle = p.batteryPercentageStyle ?? .off
             menuBarIcon = p.menuBarIcon ?? .bolt
+            showBatteryHistoryInPanel = p.showBatteryHistoryInPanel ?? false
             theme = p.theme ?? .standard
             platinumAccent = p.platinumAccent ?? .blue
             WattThemeCenter.apply(theme: theme, accent: platinumAccent)
@@ -373,6 +376,7 @@ final class PreferencesStore: ObservableObject {
                                   openAtLogin: openAtLogin, checkForUpdatesAutomatically: checkForUpdatesAutomatically,
                                   selectedComponents: selectedComponents, onboarding: onboarding,
                                   batteryPercentageStyle: batteryPercentageStyle, menuBarIcon: menuBarIcon,
+                                  showBatteryHistoryInPanel: showBatteryHistoryInPanel,
                                   theme: theme, platinumAccent: platinumAccent, carbon: carbon)
     }
 
