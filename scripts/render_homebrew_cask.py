@@ -122,8 +122,8 @@ def main() -> None:
             bundle_id=str(info['identity']),
             minimum_system_version=str(info['minimum']),
         )
-        args.output.parent.mkdir(parents=True, exist_ok=True)
         output = checked_artifact_path(args.output)
+        output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(text)
     except (ValueError, OSError, zipfile.BadZipFile) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)

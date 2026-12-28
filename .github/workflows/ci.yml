@@ -386,7 +386,7 @@ jobs:
             cmp "${source}/Contents/MacOS/Watt" "${staged}/Contents/MacOS/Watt"
             cmp "${source}/Contents/Info.plist" "${staged}/Contents/Info.plist"
             shasum -a 256 "${staged}/Contents/MacOS/Watt" "${staged}/Contents/Info.plist" > "${out}/${label}-staged-sha256.txt"
-            python3 scripts/print_release_update_settings.py --check-plist "${staged}/Contents/Info.plist"
+            (cd "${staging}" && python3 "${GITHUB_WORKSPACE}/scripts/print_release_update_settings.py" --check-plist "${staged}/Contents/Info.plist")
           done
 
           # Alternate the order to reduce drift from the runner's temperature and load.

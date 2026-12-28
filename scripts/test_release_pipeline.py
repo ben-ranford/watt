@@ -2378,6 +2378,16 @@ class PullRequestTitleTests(unittest.TestCase):
 
 
 class CIWorkflowTests(unittest.TestCase):
+    def test_release_path_regressions_run_in_ci(self) -> None:
+        import yaml
+        release = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
+        steps = release['jobs']['test']['steps']
+        commands = '\n'.join(step['run'] for step in steps if 'run' in step)
+        self.assertIn('python3 scripts/test_release_pipeline.py', commands)
+        self.assertIn('python3 scripts/test_release_paths.py', commands)
+        ci = (ROOT / '.github/workflows/ci.yml').read_text()
+        self.assertIn('(cd "${staging}" && python3 "${GITHUB_WORKSPACE}/scripts/print_release_update_settings.py" --check-plist "${staged}/Contents/Info.plist")', ci)
+
     def test_pull_requests_still_build_and_test(self) -> None:
         import yaml
         workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
