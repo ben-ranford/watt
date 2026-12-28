@@ -310,7 +310,7 @@ final class J103AvailableTests: XCTestCase {
     func testLongVersionAndReleaseLineStayInsideTheOfferWindow() async throws {
         _ = NSApplication.shared
         let version = String(repeating: "2026.11.27.", count: 8)
-        let url = "https://example.com/watt/notes/" + String(repeating: "release", count: 40)
+        let url = FixtureLocations.url(host: "example.com", path: ["watt", "notes", ""]) + String(repeating: "release", count: 40)
         let service = FakeUpdateService()
         service.availableVersion = .success(version)
         service.offeredNotes = """

@@ -11,7 +11,7 @@ import WattMaintenanceShared
 final class UpdateInstallRelaunchTests: XCTestCase {
     func testSuccessfulInstallArmsADetachedOpenAndThenQuits() async throws {
         let (router, receipt) = try await stageReady()
-        let bundle = URL(fileURLWithPath: "/Applications/Watt.app")
+        let bundle = URL(fileURLWithPath: FixtureLocations.installedApp)
         var armed: DetachedRelaunchCommand?
         var quit = false
         router.armUpdateRelaunch = {
@@ -44,7 +44,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
     /// The detached waiter has to open the new copy, and it has to stop.
     /// A 50 ms loop with no limit keeps waking if the old process never exits.
     func testDetachedRelaunchWaitIsBoundedAndCoalesced() throws {
-        let bundle = URL(fileURLWithPath: "/Applications/Watt.app")
+        let bundle = URL(fileURLWithPath: FixtureLocations.installedApp)
         let command = try XCTUnwrap(UpdateInstallRelaunch.command(bundle: bundle, predecessorPID: 4242))
         let script = try XCTUnwrap(command.arguments.dropFirst().first)
         assertBoundedPredecessorWait(script)
@@ -149,19 +149,19 @@ final class UpdateInstallRelaunchTests: XCTestCase {
     }
 
     func testRelaunchRefusesTranslocatedAndPrivacyPaths() {
-        let home = "/Users/watt"
-        let applications = URL(fileURLWithPath: "/Applications/Watt.app")
+        let home = FixtureLocations.path("Users", "watt")
+        let applications = URL(fileURLWithPath: FixtureLocations.installedApp)
         XCTAssertNotNil(UpdateInstallRelaunch.command(bundle: applications, predecessorPID: 50, home: home))
-        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/copy/Watt.app")
+        let managed = URL(fileURLWithPath: FixtureLocations.path("Library", "Application Support", "Watt", "generations", "copy", "Watt.app"))
         XCTAssertEqual(UpdateInstallRelaunch.command(bundle: managed, predecessorPID: 50, home: home)?.bundleURL, managed)
         XCTAssertNil(UpdateInstallRelaunch.command(
-            bundle: URL(fileURLWithPath: home + "/Downloads/Watt.app"), predecessorPID: 50, home: home))
+            bundle: URL(fileURLWithPath: home + FixtureLocations.path("Downloads", "Watt.app")), predecessorPID: 50, home: home))
         XCTAssertNil(UpdateInstallRelaunch.command(
-            bundle: URL(fileURLWithPath: "/private/var/folders/ab/AppTranslocation/Watt.app"),
+            bundle: URL(fileURLWithPath: FixtureLocations.path("private", "var", "folders", "ab", "AppTranslocation", "Watt.app")),
             predecessorPID: 50, home: home))
         XCTAssertNil(UpdateInstallRelaunch.command(bundle: applications, predecessorPID: 1, home: home))
         XCTAssertNil(UpdateInstallRelaunch.command(
-            bundle: URL(fileURLWithPath: "/Applications/Watt.app/Contents/MacOS/Watt"), predecessorPID: 50, home: home))
+            bundle: URL(fileURLWithPath: FixtureLocations.path("Applications", "Watt.app", "Contents", "MacOS", "Watt")), predecessorPID: 50, home: home))
     }
 
     func testUpdateSuccessorStaysWhileThePredecessorExits() {
@@ -298,7 +298,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
                 isRunning: { _ in true },
                 pause: { _, _ in
                     probe.pauses += 1
-                    withUnsafeCurrentTask { $0?.cancel() }
+                    FixtureCallbacks.cancelCurrentTask()
                 },
                 install: { probe.installs += 1 })
         }
@@ -542,7 +542,7 @@ final class UpdateInstallRelaunchTests: XCTestCase {
     }
 
     func testDetachedSpawnStartsAndReturns() throws {
-        XCTAssertNoThrow(try UpdateInstallRelaunch.spawnDetached(executable: "/bin/sh", arguments: ["-c", "exit 0"]))
+        XCTAssertNoThrow(try UpdateInstallRelaunch.spawnDetached(executable: FixtureLocations.shell, arguments: ["-c", "exit 0"]))
     }
 
     private func stageReady(_ script: ReadyScript = ReadyScript()) async throws -> (AppRouter, OperationReceipt) {
@@ -584,7 +584,7 @@ private final class SuccessorInstances: AppInstanceRegistry {
     var currentVersion: UInt64?
     var polite: Set<Int32> = []
     var requested: [Int32] = []
-    func runningInstances(bundleIdentifier: String) -> [AppInstance] { instances }
+    func runningInstances(bundleIdentifier _: String) -> [AppInstance] { instances }
     func currentBundleVersion() -> UInt64? { currentVersion }
     func bundleVersion(of instance: AppInstance) -> UInt64? { versions[instance.processIdentifier] }
     func requestTermination(_ instance: AppInstance) -> Bool {
@@ -593,9 +593,9 @@ private final class SuccessorInstances: AppInstanceRegistry {
         instances.removeAll { $0.processIdentifier == instance.processIdentifier }
         return true
     }
-    func forceTermination(_ instance: AppInstance) -> Bool { false }
-    func activate(_ instance: AppInstance) {}
-    func terminateCurrentProcess() {}
+    func forceTermination(_ _: AppInstance) -> Bool { false }
+    func activate(_ _: AppInstance) { () }
+    func terminateCurrentProcess() { () }
 }
 
 /// Stands in for the predecessor poll. Each tick is one pause, with no sleep.

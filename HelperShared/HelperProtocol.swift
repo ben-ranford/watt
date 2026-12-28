@@ -92,17 +92,28 @@ public struct HelperCapture: Codable, Equatable, Sendable {
     public let status: HelperCaptureStatus
     public let terminationConfirmed: Bool
 
+    public struct Termination: Sendable {
+        public let exitStatus: Int32?
+        public let status: HelperCaptureStatus
+        public let terminationConfirmed: Bool
+
+        public init(exitStatus: Int32?, status: HelperCaptureStatus, terminationConfirmed: Bool) {
+            self.exitStatus = exitStatus
+            self.status = status
+            self.terminationConfirmed = terminationConfirmed
+        }
+    }
+
     public init(acquisitionID: UUID = UUID(), startedAt: Date, duration: TimeInterval,
-                stdout: Data, stderr: Data, exitStatus: Int32?, status: HelperCaptureStatus,
-                terminationConfirmed: Bool) {
+                stdout: Data, stderr: Data, termination: Termination) {
         self.acquisitionID = acquisitionID
         self.startedAt = startedAt
         self.duration = duration
         self.stdout = stdout
         self.stderr = stderr
-        self.exitStatus = exitStatus
-        self.status = status
-        self.terminationConfirmed = terminationConfirmed
+        self.exitStatus = termination.exitStatus
+        self.status = termination.status
+        self.terminationConfirmed = termination.terminationConfirmed
     }
 }
 

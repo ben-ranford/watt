@@ -278,8 +278,8 @@ final class SoftwareUpdateSizeRelay: ObservableObject {
 /// download and install swap content inside the same host.
 private struct SoftwareUpdateWindowSizer: NSViewRepresentable {
     @ObservedObject var relay: SoftwareUpdateSizeRelay
-    func makeNSView(context: Context) -> NSView { Marker() }
-    func updateNSView(_ view: NSView, context: Context) {
+    func makeNSView(context _: Context) -> NSView { Marker() }
+    func updateNSView(_ view: NSView, context _: Context) {
         guard let marker = view as? Marker else { return }
         marker.latestWidth = relay.width
         relay.onChange = { [weak marker, weak relay] in
@@ -424,8 +424,8 @@ private struct SoftwareUpdateTerminalReset: View {
 }
 
 private struct SoftwareUpdateWindowCloser: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
+    func makeNSView(context _: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context _: Context) {
         DispatchQueue.main.async {
             guard let window = view.window, window.identifier == SoftwareUpdateWindowMetrics.identifier else { return }
             window.close()
@@ -536,7 +536,7 @@ struct ReleaseNotesBlock: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .opacity(motionSuppressed ? 1 : (revealed ? 1 : 0))
+        .opacity(motionSuppressed || revealed ? 1 : 0)
         .accessibilityHidden(!motionSuppressed && !revealed)
         .wattAnimate(.reveal, value: revealed, enabled: !motionSuppressed)
         .onAppear { revealed = true }
@@ -776,7 +776,7 @@ private struct UpToDatePresentation: NSViewRepresentable {
         var attempts = 0
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context _: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         guard router.upToDatePresented, !context.coordinator.scheduled else { return }
         context.coordinator.scheduled = true
@@ -858,7 +858,7 @@ private struct CouldntCheckPresentation: NSViewRepresentable {
         var attempts = 0
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context _: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         guard router.couldntCheckPresented, let token = router.checkFailurePresentation,
               !context.coordinator.scheduled else { return }
@@ -1074,7 +1074,7 @@ enum J105FixtureLaunch {
 
 @MainActor
 private final class DownloadingFixtureService: CheckingFixtureService {
-    override func download(version: String, receipt: OperationReceipt,
+    override func download(version _: String, receipt _: OperationReceipt,
                            progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
         progress(UpdateDownloadProgress(received: 2_100_000, total: 4_200_000))
         _ = await check()
@@ -1092,14 +1092,14 @@ private class CheckingFixtureService: UpdateService {
             while true { try await Task.sleep(nanoseconds: 60_000_000_000) }
         } catch { return .failure(.cancelled) }
     }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func download(version _: String, receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
     func download(version: String, receipt: OperationReceipt,
-                  progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
+                  progress _: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
         await download(version: version, receipt: receipt)
     }
-    func install(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func cancel(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func discard(receipt: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.unknownStatus) }
+    func install(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func cancel(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func discard(receipt _: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.unknownStatus) }
 }
 #endif

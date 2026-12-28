@@ -124,7 +124,7 @@ final class J73ChooseComponentsTests: XCTestCase {
         XCTAssertTrue(preferences.toggleComponent("CPU", availableIDs: ["CPU", "GPU"]))
         XCTAssertEqual(published, [["GPU"]])
         XCTAssertEqual(PreferencesStore(storage: storage).selectedComponents, ["GPU"])
-        withExtendedLifetime(observation) {}
+        withExtendedLifetime(observation) { /* The lifetime extension itself is the operation under test. */ }
     }
 
     func testInvalidPersistedSelectionIsNotLoaded() throws {
@@ -165,14 +165,16 @@ final class J73ChooseComponentsTests: XCTestCase {
     }
 
     func testFixtureIsolationAndFrozenState() async {
-        let first = J73FixtureLaunch.makePreferences(), second = J73FixtureLaunch.makePreferences()
+        let first = J73FixtureLaunch.makePreferences()
+        let second = J73FixtureLaunch.makePreferences()
         XCTAssertFalse(first === second)
         XCTAssertEqual(first.displayMode, .components)
         XCTAssertEqual(first.precision.rawValue, "42.1 W")
         XCTAssertEqual(first.onboarding, .init(checkpoint: .livePanel, completed: true, helperOptIn: true))
         first.selectedComponents = ["GPU"]
         XCTAssertEqual(second.selectedComponents, ["CPU", "GPU"])
-        let store = J73FixtureLaunch.makeStore(), other = J73FixtureLaunch.makeStore()
+        let store = J73FixtureLaunch.makeStore()
+        let other = J73FixtureLaunch.makeStore()
         XCTAssertFalse(store === other)
         XCTAssertNotEqual(store.generation, other.generation)
         try? await Task.sleep(nanoseconds: 10_000_000)
@@ -252,8 +254,12 @@ final class J73ChooseComponentsTests: XCTestCase {
 
     private func makeStore(capability: Capability = .available,
                            components: [PowerComponent] = PowerReading.samplePerComponent.components) -> PowerReadingStore {
-        let sample = PowerReading(mode: .perComponent, watts: nil, components: components,
-            timestamp: PowerReading.samplePerComponent.timestamp, capabilities: .init(components: capability), source: .fixture)
+        let sample = PowerReading(
+            mode: .perComponent,
+            watts: nil,
+            telemetry: .init(components: components),
+            observation: .init(timestamp: PowerReading.samplePerComponent.timestamp, capabilities: .init(components: capability), source: .fixture)
+        )
         return PowerReadingStore(currentReading: sample, clock: FakeWattClock(now: sample.timestamp))
     }
     #endif

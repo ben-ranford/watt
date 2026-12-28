@@ -30,7 +30,8 @@ python3 scripts/release_plan.py > "$workdir/plan.json"
 PLAN=$workdir/plan.json
 
 plan_field() {
-  python3 - "$PLAN" "$1" <<'PY'
+  local field="$1"
+  python3 - "$PLAN" "$field" <<'PY'
 import json
 import sys
 value = json.load(open(sys.argv[1]))[sys.argv[2]]
@@ -67,6 +68,7 @@ python3 scripts/sync-release-version.py --release
 identity_build=$(python3 -c 'import json; print(json.load(open("Resources/ReleaseIdentity.json"))["build"])')
 case "$identity_build" in
   ''|*[!0-9]*) echo "Refusing identity build." >&2; exit 1 ;;
+  *) : ;;
 esac
 
 # Same preference as .github/workflows/ci.yml. Xcode.app on the xcode-27 image
@@ -127,11 +129,13 @@ if [[ "$signing_key_present" == true ]]; then
   public_key=$(tr -d '\n' < "$SECRET_DIR/public-key.txt")
   case "$public_key" in
     ''|*[!A-Za-z0-9+/=]*) echo "Refusing derived update public key." >&2; exit 1 ;;
+    *) : ;;
   esac
 fi
 if [[ "$embed_update" == true ]]; then
   case "$manifest_url$artifact_url" in
     *[[:space:]]*) echo "Refusing update URL." >&2; exit 1 ;;
+    *) : ;;
   esac
   settings+=(
     "WATT_UPDATE_MANIFEST_URL=$manifest_url"
@@ -170,6 +174,7 @@ built=$(printf '%s\n' "$info" | sed -n 's/^BUILD=//p')
 minimum=$(printf '%s\n' "$info" | sed -n 's/^MINIMUM=//p')
 case "$identity" in
   ''|*[!A-Za-z0-9.-]*) echo "Refusing bundle identifier." >&2; exit 1 ;;
+  *) : ;;
 esac
 case "$built" in
   "$identity_build") ;;
@@ -181,6 +186,7 @@ case "$minimum" in
 esac
 case "$minimum" in
   *[!0-9.]*) echo "Refusing minimum system version." >&2; exit 1 ;;
+  *) : ;;
 esac
 
 # The signed archive must already contain the settings passed above. Distribution

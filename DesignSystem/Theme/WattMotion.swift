@@ -274,22 +274,22 @@ private struct WattPointerFeedbackModifier: ViewModifier {
 private struct WattSurfaceProbe: NSViewRepresentable {
     var onChange: (Bool) -> Void
 
-    func makeNSView(context: Context) -> Probe {
+    func makeNSView(context _: Context) -> Probe {
         let probe = Probe()
         probe.onChange = onChange
         return probe
     }
 
-    func updateNSView(_ probe: Probe, context: Context) {
+    func updateNSView(_ probe: Probe, context _: Context) {
         probe.onChange = onChange
     }
 
     final class Probe: NSView {
-        var onChange: (Bool) -> Void = { _ in }
+        var onChange: (Bool) -> Void = OptionalCallback.ignore
         private var last: Bool?
         private var pending: Bool?
         override var intrinsicContentSize: NSSize { .zero }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ _: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -310,7 +310,7 @@ private struct WattSurfaceProbe: NSViewRepresentable {
             publish(allowsMotion)
         }
 
-        @objc private func windowChanged(_ notification: Notification) {
+        @objc private func windowChanged(_ _: Notification) {
             publish(allowsMotion)
         }
 

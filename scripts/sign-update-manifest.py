@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_lib
+from release_paths import checked_artifact_path
 import rollout_manifest
 
 
@@ -71,6 +72,27 @@ def sign_payload(pem: Path, payload: bytes, directory: Path) -> bytes:
     return signature
 
 
+def _write_signed_manifest(args: argparse.Namespace, pem: Path, directory: Path) -> None:
+    digest = release_lib.sha256_file(args.archive)
+    notes = None
+    if args.changelog is not None:
+        changelog = checked_artifact_path(args.changelog)
+        notes = release_lib.changelog_notes(changelog.read_text(encoding='utf-8'), args.marketing_version)
+    rollout = None
+    if args.rollout is not None:
+        basis = int(time.time()) if args.rollout_basis is None else args.rollout_basis
+        rollout_path = checked_artifact_path(args.rollout)
+        spec = json.loads(rollout_path.read_text(encoding='utf-8'))
+        rollout = rollout_manifest.initial_rollout(spec, basis)
+    payload = release_lib.manifest_payload(
+        args.identity, int(args.build), digest, args.minimum_system_version, notes, rollout
+    )
+    signature = sign_payload(pem, payload, directory)
+    output = checked_artifact_path(args.output)
+    output.write_bytes(release_lib.signed_update_document(payload, signature) + b'\n')
+    print('Signed update manifest for build', args.build)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--public-key-out', type=Path, help='write the raw 32-byte public key as base64')
@@ -97,25 +119,12 @@ def main() -> None:
             directory = Path(temporary)
             pem = _pem_from_env(directory)
             if args.public_key_out is not None:
-                args.public_key_out.write_text(public_key_base64(pem) + '\n')
-                args.public_key_out.chmod(0o600)
+                public_key_out = checked_artifact_path(args.public_key_out)
+                public_key_out.write_text(public_key_base64(pem) + '\n')
+                public_key_out.chmod(0o600)
             if args.output is not None:
-                digest = release_lib.sha256_file(args.archive)
-                notes = None
-                if args.changelog is not None:
-                    notes = release_lib.changelog_notes(args.changelog.read_text(encoding='utf-8'), args.marketing_version)
-                rollout = None
-                if args.rollout is not None:
-                    basis = int(time.time()) if args.rollout_basis is None else args.rollout_basis
-                    spec = json.loads(args.rollout.read_text(encoding='utf-8'))
-                    rollout = rollout_manifest.initial_rollout(spec, basis)
-                payload = release_lib.manifest_payload(
-                    args.identity, int(args.build), digest, args.minimum_system_version, notes, rollout
-                )
-                signature = sign_payload(pem, payload, directory)
-                args.output.write_bytes(release_lib.signed_update_document(payload, signature) + b'\n')
-                print('Signed update manifest for build', args.build)
-    except (release_lib.ReleaseError, OSError, subprocess.CalledProcessError, ValueError) as error:
+                _write_signed_manifest(args, pem, directory)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

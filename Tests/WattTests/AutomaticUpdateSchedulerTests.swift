@@ -22,6 +22,14 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
                               initialBackoff: backoff, maximumBackoff: maximum, busyRetry: busy, minimumDelay: 0)
     }
 
+    private func assertStaged(_ state: UpdateState, _ message: String,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        guard case .staged = state else {
+            XCTFail(message, file: file, line: line)
+            return
+        }
+    }
+
     func testProductionTimingUsesADailyIntervalWithBoundedJitterAndBackoff() {
         let production = AutomaticUpdateTiming.production
         XCTAssertEqual(production.launchDelay, 125)
@@ -211,7 +219,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         dropped.isInverted = true
         let id = scheduler.schedule(after: 30) { dropped.fulfill() }
         scheduler.cancel(id)
-        let huge = scheduler.schedule(after: 86_400 * 365) {}
+        let huge = scheduler.schedule(after: 86_400 * 365) { /* The test exercises scheduling; no callback action is needed. */ }
         scheduler.cancel(huge)
         await fulfillment(of: [dropped], timeout: 0.4)
     }
@@ -467,9 +475,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertFalse(harness.relaunchQuit)
         XCTAssertFalse(harness.relaunched)
         XCTAssertTrue(harness.routes.isEmpty)
-        if case .staged = harness.router.updates.state {} else {
-            XCTFail("the download stays staged until setup closes")
-        }
+        assertStaged(harness.router.updates.state, "the download stays staged until setup closes")
 
         harness.obstructed = false
         harness.router.noteBackgroundInstallSurfaceChanged()
@@ -530,9 +536,7 @@ final class AutomaticUpdateSchedulerTests: XCTestCase {
         XCTAssertFalse(harness.relaunchQuit)
         XCTAssertFalse(harness.router.isUnattendedInstall)
         XCTAssertEqual(harness.routes, [.softwareUpdate])
-        if case .staged = harness.router.updates.state {} else {
-            XCTFail("turning automatic install off leaves the staged download for the ready window")
-        }
+        assertStaged(harness.router.updates.state, "turning automatic install off leaves the staged download for the ready window")
     }
 
     func testManualInstallDoesNotWaitForTheBackgroundGate() async throws {
@@ -736,7 +740,7 @@ private final class ScriptedUpdateService: UpdateService {
         guard !results.isEmpty else { return .success(nil) }
         return results.removeFirst()
     }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
+    func download(version _: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
         downloads += 1
         return .success(.staged(receipt))
     }
@@ -744,7 +748,7 @@ private final class ScriptedUpdateService: UpdateService {
         installs += 1
         return .success(.awaitingRelaunch(receipt))
     }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
     func cancel(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .success(.failed(.cancelled, receipt)) }
     func discard(receipt: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .success(receipt) }
 }
@@ -762,14 +766,14 @@ private final class GatedUpdateService: UpdateService {
         continuation?.resume(returning: outcome)
         continuation = nil
     }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
+    func download(version _: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
         downloads += 1
         return .success(.staged(receipt))
     }
-    func install(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.denied) }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func cancel(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func discard(receipt: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.unknownStatus) }
+    func install(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.denied) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func cancel(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func discard(receipt _: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.unknownStatus) }
 }
 
 @MainActor
@@ -802,7 +806,7 @@ private final class RigSource: UpdateSource {
     var release: SignedUpdate?
     var bytes = Data()
     func check() async throws -> SignedUpdate? { release }
-    func download(_ release: SignedUpdate) async throws -> Data { bytes }
+    func download(_ _: SignedUpdate) async throws -> Data { bytes }
 }
 
 @MainActor
@@ -835,13 +839,13 @@ private final class RigDriver: UpdateInstallationDriver {
         guard let installed, Data(SHA256.hash(data: installed)) == manifest.sha256 else { return .original }
         return .replacement
     }
-    func rollback(receipt: OperationReceipt) throws { installed = nil }
+    func rollback(receipt _: OperationReceipt) throws { installed = nil }
     func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {
         guard try placement(manifest: manifest, receipt: receipt) == .replacement else { throw ServiceFailure.untrustedIdentity }
         launchCount += 1
         running = receipt
     }
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool {
+    func launched(manifest _: UpdateManifest, receipt: OperationReceipt) throws -> Bool {
         running == receipt && installed != nil
     }
     func discard(receipt: OperationReceipt) throws { staged[receipt.id] = nil }

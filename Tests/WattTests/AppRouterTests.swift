@@ -371,12 +371,12 @@ final class SharedControlTests: XCTestCase {
     func testActionButtonsMatchNativeMetricsAcrossStylesAndAppearances() {
         for scheme in [ColorScheme.light, .dark] {
             for style in [WattActionButton.Style.bordered, .prominent, .destructive] {
-                let host = makeHost(WattActionButton(title: "Continue", style: style) {}, scheme: scheme)
+                let host = makeHost(WattActionButton(title: "Continue", style: style) { () }, scheme: scheme)
                 let native: AnyView
                 switch style {
-                case .bordered: native = AnyView(Button("Continue") {}.buttonStyle(.bordered))
-                case .prominent: native = AnyView(Button("Continue") {}.buttonStyle(.borderedProminent))
-                case .destructive: native = AnyView(Button("Continue", role: .destructive) {}.buttonStyle(.bordered))
+                case .bordered: native = AnyView(Button("Continue") { () }.buttonStyle(.bordered))
+                case .prominent: native = AnyView(Button("Continue") { () }.buttonStyle(.borderedProminent))
+                case .destructive: native = AnyView(Button("Continue", role: .destructive) { () }.buttonStyle(.bordered))
                 }
                 XCTAssertEqual(host.fittingSize, makeHost(native.controlSize(.regular), scheme: scheme).fittingSize)
             }
@@ -386,7 +386,7 @@ final class SharedControlTests: XCTestCase {
     func testDisabledButtonsRetainLayoutAcrossStylesAndAppearances() {
         for scheme in [ColorScheme.light, .dark] {
             for style in [WattActionButton.Style.bordered, .prominent, .destructive] {
-                let button = WattActionButton(title: "Continue", style: style) {}
+                let button = WattActionButton(title: "Continue", style: style) { () }
                 let enabled = makeHost(button, scheme: scheme)
                 let disabled = makeHost(button.disabled(true), scheme: scheme)
                 XCTAssertEqual(enabled.fittingSize, disabled.fittingSize, "\(scheme), \(style)")
@@ -485,9 +485,13 @@ final class F03PowerContractTests: XCTestCase {
                          capabilities: PowerCapabilities = .init(battery: .available, charger: .disconnected),
                          freshness: ReadingFreshness = .fresh,
                          source: ReadingSource = .fixture) -> PowerReading {
-        PowerReading(mode: .onBattery, watts: watts, timestamp: timestamp ?? epoch,
-                     batteryState: state, capabilities: capabilities, freshness: freshness,
-                     source: source, chargerWatts: 65, systemWatts: 20)
+        PowerReading(
+            mode: .onBattery,
+            watts: watts,
+            battery: .init(batteryState: state),
+            telemetry: .init(chargerWatts: 65, systemWatts: 20),
+            observation: .init(timestamp: timestamp ?? epoch, capabilities: capabilities, freshness: freshness, source: source)
+        )
     }
 
     func testSignedFormattingAndUnsignedInput() {
@@ -531,7 +535,7 @@ final class F03PowerContractTests: XCTestCase {
         for components in [[PowerComponent(id: "", name: "CPU", watts: 1)],
                            [PowerComponent(id: "cpu", name: "CPU", watts: 1),
                             PowerComponent(id: "cpu", name: "Other", watts: 2)]] {
-            let sample = PowerReading(mode: .perComponent, watts: nil, components: components)
+            let sample = PowerReading(mode: .perComponent, watts: nil, telemetry: .init(components: components))
             XCTAssertThrowsError(try sample.validate()) { XCTAssertEqual($0 as? ServiceFailure, .invalidData) }
         }
     }
@@ -544,8 +548,8 @@ final class F03PowerContractTests: XCTestCase {
     func testValidationRejectsInvalidPhysicalReadings() {
         let invalid = [reading(watts: 1, state: .discharging),
                        reading(watts: 0, state: .noBattery), reading(watts: .nan),
-                       PowerReading(mode: .charging, watts: 1, batteryPercentage: 101),
-                       PowerReading(mode: .chargerInput, watts: nil, chargerWatts: -1)]
+                       PowerReading(mode: .charging, watts: 1, battery: .init(batteryPercentage: 101)),
+                       PowerReading(mode: .chargerInput, watts: nil, telemetry: .init(chargerWatts: -1))]
         for sample in invalid {
             XCTAssertThrowsError(try sample.validate()) { XCTAssertEqual($0 as? ServiceFailure, .invalidData) }
         }
@@ -1412,20 +1416,20 @@ private final class P02Driver: HelperLifecycleDriver {
     var holdMutation = false
     var pendingMutation: CheckedContinuation<Void, Never>?
     var didSuspendMutation: (() -> Void)?
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { applied }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { applied }
     func status() async throws -> HelperRegistrationStatus { current }
     func verifyCandidate() throws -> HelperPeer { candidate }
-    func register(receipt: OperationReceipt) async throws {
+    func register(receipt _: OperationReceipt) async throws {
         registrations += 1
         await suspendMutationIfNeeded()
         current = .requiresApproval
     }
-    func update(receipt: OperationReceipt) async throws {
+    func update(receipt _: OperationReceipt) async throws {
         updates += 1
         await suspendMutationIfNeeded()
         if updateFails { throw ServiceFailure.interruptedUpdate }
     }
-    func unregister(receipt: OperationReceipt) async throws {
+    func unregister(receipt _: OperationReceipt) async throws {
         removals += 1
         await suspendMutationIfNeeded()
         if removalFails { throw ServiceFailure.interruptedRemoval }
@@ -1471,7 +1475,8 @@ private final class P02Transport: HelperIPCTransport {
 @MainActor
 final class P02HelperLifecycleTests: XCTestCase {
     private func fixture() -> (P02Driver, P02Transport, HelperLifecycleAdapter) {
-        let driver = P02Driver(), transport = P02Transport()
+        let driver = P02Driver()
+        let transport = P02Transport()
         return (driver, transport, HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: driver.candidate))
     }
     private var receipt: OperationReceipt { OperationReceipt(createdAt: Date(timeIntervalSince1970: 100)) }
@@ -1697,7 +1702,7 @@ private final class P03NotificationDriver: NotificationSystemDriver {
         if let failure { throw failure }
         current = requested
     }
-    func enqueue(identifier: String, title: String, body: String) async throws {
+    func enqueue(identifier: String, title _: String, body _: String) async throws {
         if let failure { throw failure }
         identifiers.append(identifier)
     }
@@ -1745,9 +1750,15 @@ final class P03NotificationLoginTests: XCTestCase {
                     driver.current = permission
                     let effects = PowerNotificationEffects(bridge: SystemNotificationBridge(driver: driver), preferences: preferences)
                     let result = await effects.handle(event, episodeID: "episode")
-                    let expected: NotificationEffect = !enabled ? .preferenceOff :
-                        permission == .authorized ? .accepted :
-                        permission == .notDetermined ? .requestPermission : .openNotificationSettings
+                    let expected: NotificationEffect = if !enabled {
+                        .preferenceOff
+                    } else if permission == .authorized {
+                        .accepted
+                    } else if permission == .notDetermined {
+                        .requestPermission
+                    } else {
+                        .openNotificationSettings
+                    }
                     XCTAssertEqual(result, expected)
                     XCTAssertEqual(driver.identifiers.count, expected == .accepted ? 1 : 0)
                     XCTAssertEqual(driver.requests, 0)

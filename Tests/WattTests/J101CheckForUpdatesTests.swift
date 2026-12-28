@@ -165,9 +165,9 @@ private final class SuspendedCheckService: UpdateService {
         continuation?.resume(returning: outcome)
         continuation = nil
     }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func install(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func cancel(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func discard(receipt: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.unknownStatus) }
+    func download(version _: String, receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func install(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func cancel(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func discard(receipt _: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.unknownStatus) }
 }

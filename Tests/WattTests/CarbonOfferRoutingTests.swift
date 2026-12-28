@@ -250,14 +250,23 @@ extension CarbonOfferRoutingTests {
             return CarbonIntensityInterval(start: start, end: start.addingTimeInterval(300),
                                            gramsPerKWh: index == 288 ? 180 : Double(220 + index))
         }
-        history.applyGrid(.init(region: .nsw, actuals: intervals, forecasts: [], forecastFetchedAt: nil,
-                                 fetchedAt: clock.now, source: .openElectricity,
-                                 reconciliationFetchedAt: clock.now), at: clock.now, matchHistory: true)
+        history.applyGrid(.init(
+            region: .nsw,
+            actuals: intervals,
+            forecasts: [],
+            forecastFetchedAt: nil,
+            fetchedAt: clock.now,
+            metadata: .init(source: .openElectricity, reconciliationFetchedAt: clock.now)
+        ), at: clock.now, matchHistory: true)
         for offset in [-300.0, -240, 0, 60] {
             let timestamp = end.addingTimeInterval(offset)
-            history.record(reading: .init(mode: .chargerInput, watts: nil, timestamp: timestamp,
-                                          batteryState: .charging, capabilities: .init(charger: .available),
-                                          source: .fixture, chargerWatts: 60),
+            history.record(reading: .init(
+                mode: .chargerInput,
+                watts: nil,
+                battery: .init(batteryState: .charging),
+                telemetry: .init(chargerWatts: 60),
+                observation: .init(timestamp: timestamp, capabilities: .init(charger: .available), source: .fixture)
+            ),
                            region: .nsw, source: .openElectricity, at: timestamp)
         }
         let preferences = PreferencesStore(storage: InMemoryStorage())
@@ -336,12 +345,12 @@ private struct CarbonSetupLayoutFixture: View {
             HStack(spacing: 12) {
                 Spacer()
                 if theme == .platinum {
-                    PlatinumPushButton(title: "Skip") {}
+                    PlatinumPushButton(title: "Skip") { () }
                     PlatinumPushButton(title: state.sourceStep ? "Enable" : "Next", prominent: true,
-                                       enabled: !state.sourceStep || state.source != .openElectricity || state.accepted) {}
+                                       enabled: !state.sourceStep || state.source != .openElectricity || state.accepted) { () }
                 } else {
-                    Button("Skip") {}.buttonStyle(.bordered)
-                    Button(state.sourceStep ? "Enable" : "Next") {}.buttonStyle(.borderedProminent)
+                    Button("Skip") { () }.buttonStyle(.bordered)
+                    Button(state.sourceStep ? "Enable" : "Next") { () }.buttonStyle(.borderedProminent)
                         .disabled(state.sourceStep && state.source == .openElectricity && !state.accepted)
                 }
             }

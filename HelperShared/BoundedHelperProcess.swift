@@ -23,7 +23,8 @@ public enum BoundedHelperProcess {
         func elapsed() -> Double { Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000 }
         var out: [Int32] = [-1, -1]
         var err: [Int32] = [-1, -1]
-        var stdout = Data(), stderr = Data()
+        var stdout = Data()
+        var stderr = Data()
         var status: HelperCaptureStatus = .launchFailed
         var exitStatus: Int32?
         var reaped = true
@@ -31,8 +32,13 @@ public enum BoundedHelperProcess {
             for fd in out + err where fd >= 0 { close(fd) }
         }
         func result() -> HelperCapture {
-            .init(startedAt: startedAt, duration: elapsed(), stdout: stdout, stderr: stderr,
-                  exitStatus: exitStatus, status: status, terminationConfirmed: reaped)
+            .init(
+                startedAt: startedAt,
+                duration: elapsed(),
+                stdout: stdout,
+                stderr: stderr,
+                termination: .init(exitStatus: exitStatus, status: status, terminationConfirmed: reaped)
+            )
         }
         guard !cancellation.isCancelled else {
             status = .cancelled
@@ -82,7 +88,8 @@ public enum BoundedHelperProcess {
         var ownsChild = true
         var terminationStarted: Double?
         var sentKill = false
-        var outEOF = false, errEOF = false
+        var outEOF = false
+        var errEOF = false
         var buffer = [UInt8](repeating: 0, count: 8192)
 
         func drain(_ fd: Int32, into data: inout Data, eof: inout Bool) {
@@ -102,7 +109,8 @@ public enum BoundedHelperProcess {
 
         while elapsed() < runtimeSeconds {
             // Use local copies to avoid Swift exclusivity conflict with total byte accounting.
-            var nextOut = Data(), nextErr = Data()
+            var nextOut = Data()
+            var nextErr = Data()
             drain(out[0], into: &nextOut, eof: &outEOF)
             stdout.append(nextOut)
             drain(err[0], into: &nextErr, eof: &errEOF)
@@ -145,7 +153,10 @@ public enum BoundedHelperProcess {
                 let unreapedPID = pid
                 DispatchQueue.global(qos: .utility).async {
                     var ignored: Int32 = 0
-                    while waitpid(unreapedPID, &ignored, 0) < 0 && errno == EINTR {}
+                    var reaped: pid_t
+                    repeat {
+                        reaped = waitpid(unreapedPID, &ignored, 0)
+                    } while reaped < 0 && errno == EINTR
                 }
             }
         }

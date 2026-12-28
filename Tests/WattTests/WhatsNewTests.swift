@@ -123,7 +123,7 @@ final class WhatsNewTests: XCTestCase {
         relaunch.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
         relaunch.showSettings()
         relaunch.showInstalledReleaseNotes()
-        WhatsNewView.finish(router: relaunch, strike: laterStrike, request: idleRequest) {}
+        WhatsNewView.finish(router: relaunch, strike: laterStrike, request: idleRequest) { () }
         XCTAssertEqual(laterLog.routes, [.settings, .whatsNew])
         XCTAssertEqual(laterStrike.plays, 0, "A normal relaunch, Settings, and About do not play the bolt")
 
@@ -132,7 +132,7 @@ final class WhatsNewTests: XCTestCase {
         let next = makeRouter(storage: storage, strike: nextStrike, log: nextLog)
         next.considerWhatsNew(version: "1.4.0", notes: notes, onboardingComplete: true)
         next.whatsNewDidAppear()
-        WhatsNewView.finish(router: next, strike: nextStrike, request: idleRequest) {}
+        WhatsNewView.finish(router: next, strike: nextStrike, request: idleRequest) { () }
         XCTAssertEqual(nextLog.routes, [.whatsNew])
         XCTAssertEqual(nextStrike.plays, 1, "The next version plays the bolt once")
     }
@@ -174,7 +174,7 @@ final class WhatsNewTests: XCTestCase {
     func testOrdinaryLaunchDoesNotPlayTheBolt() {
         let storage = seededStorage()
         let appeared = AppRouter(whatsNewStorage: storage)
-        appeared.present = { _ in }
+        appeared.present = FixtureCallbacks.ignore
         appeared.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
         appeared.whatsNewDidAppear()
 
@@ -189,14 +189,14 @@ final class WhatsNewTests: XCTestCase {
         router.applyPendingUpdateInterface()
         XCTAssertFalse(log.routes.contains(.whatsNew))
         XCTAssertEqual(strike.plays, 0)
-        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) {}
+        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) { () }
         XCTAssertEqual(strike.plays, 0, "An ordinary launch has no What's New finish to play")
     }
 
     func testFreshInstallPlaysTheSetupBoltOnceAndDoesNotPlayWhatsNew() throws {
         try XCTSkipIf(NSScreen.screens.isEmpty, "Needs a display")
         let scheduler = WhatsNewStrikeScheduler()
-        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: {})
+        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: FixtureCallbacks.ignore)
         let log = DestinationLog()
         let router = AppRouter(whatsNewStorage: InMemoryStorage())
         router.finishSetupStrike = controller
@@ -238,14 +238,14 @@ final class WhatsNewTests: XCTestCase {
         router.considerWhatsNew(version: "1.2.0", notes: notes, onboardingComplete: false)
         router.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: false)
         XCTAssertEqual(log.routes, [])
-        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) {}
+        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) { () }
         XCTAssertEqual(strike.plays, 0, "Setup is still open, so What's New does not play")
 
         router.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
         router.whatsNewDidAppear()
         XCTAssertEqual(log.routes, [.whatsNew])
         XCTAssertEqual(strike.plays, 0)
-        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) {}
+        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) { () }
         XCTAssertEqual(strike.plays, 1)
     }
 
@@ -253,9 +253,9 @@ final class WhatsNewTests: XCTestCase {
         let strike = WhatsNewRecordingStrike()
         let router = AppRouter(whatsNewStorage: InMemoryStorage())
         router.finishSetupStrike = strike
-        router.present = { _ in }
+        router.present = FixtureCallbacks.ignore
         router.showInstalledReleaseNotes()
-        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) {}
+        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) { () }
         XCTAssertEqual(strike.plays, 0)
     }
 
@@ -263,10 +263,10 @@ final class WhatsNewTests: XCTestCase {
         let strike = WhatsNewRecordingStrike()
         let router = AppRouter(whatsNewStorage: InMemoryStorage())
         router.finishSetupStrike = strike
-        router.present = { _ in }
+        router.present = FixtureCallbacks.ignore
         router.considerWhatsNew(version: "1.2.0", notes: nil, onboardingComplete: true)
         router.considerWhatsNew(version: "1.3.0", notes: "   ", onboardingComplete: true)
-        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) {}
+        WhatsNewView.finish(router: router, strike: strike, request: idleRequest) { () }
         XCTAssertEqual(strike.plays, 0)
     }
 
@@ -279,7 +279,7 @@ final class WhatsNewTests: XCTestCase {
                                                     haptics: { haptics += 1 })
         let router = AppRouter(whatsNewStorage: storage)
         router.finishSetupStrike = controller
-        router.present = { _ in }
+        router.present = FixtureCallbacks.ignore
         router.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
         router.whatsNewDidAppear()
         let host = makeHost()
@@ -326,7 +326,7 @@ final class WhatsNewTests: XCTestCase {
                                                     haptics: { haptics += 1 })
         let router = AppRouter(whatsNewStorage: storage)
         router.finishSetupStrike = controller
-        router.present = { _ in }
+        router.present = FixtureCallbacks.ignore
         router.considerWhatsNew(version: "1.3.0", notes: notes, onboardingComplete: true)
         router.whatsNewDidAppear()
         let host = makeHost()
@@ -364,7 +364,7 @@ final class WhatsNewTests: XCTestCase {
     private func seededStorage(version: String = "1.2.0") -> InMemoryStorage {
         let storage = InMemoryStorage()
         let seed = AppRouter(whatsNewStorage: storage)
-        seed.present = { _ in }
+        seed.present = FixtureCallbacks.ignore
         seed.considerWhatsNew(version: version, notes: notes, onboardingComplete: true)
         return storage
     }

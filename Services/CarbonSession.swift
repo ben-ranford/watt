@@ -58,9 +58,13 @@ final class CarbonSession: ObservableObject {
     @discardableResult
     func enable(region: CarbonRegion) -> Bool {
         let remembered = preferences.carbon
-        let selected: CarbonDataSource = region == .greatBritain ? .neso :
-            (remembered.australianSource == .openElectricity && remembered.acceptedCommunityTerms == true
-             ? .openElectricity : .aemo)
+        let selected: CarbonDataSource = if region == .greatBritain {
+            .neso
+        } else if remembered.australianSource == .openElectricity && remembered.acceptedCommunityTerms == true {
+            .openElectricity
+        } else {
+            .aemo
+        }
         return enable(region: region, source: selected,
                       acceptedCommunityTerms: remembered.acceptedCommunityTerms == true)
     }

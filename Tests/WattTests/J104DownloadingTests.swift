@@ -153,8 +153,8 @@ private final class DownloadService: UpdateService {
     var installs = 0
     var discardFailure = false
     func check() async -> ServiceOutcome<String?> { .success("1.1") }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
-    func download(version: String, receipt: OperationReceipt, progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
+    func download(version _: String, receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func download(version _: String, receipt: OperationReceipt, progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
         self.receipt = receipt; self.progress = progress
         return await withCheckedContinuation { reply = $0 }
     }
@@ -170,6 +170,6 @@ private final class DownloadService: UpdateService {
         onDiscard?()
         return discardFailure ? .failure(.persistence) : .success(receipt)
     }
-    func install(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { installs += 1; return .failure(.denied) }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func install(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { installs += 1; return .failure(.denied) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
 }

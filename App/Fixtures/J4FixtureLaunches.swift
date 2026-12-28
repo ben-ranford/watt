@@ -56,11 +56,13 @@ enum J42FixtureLaunch {
     }
 
     static let reading = PowerReading(
-        mode: .systemDraw, watts: nil, timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-        batteryState: .noBattery,
-        capabilities: .init(battery: .unsupported, charger: .unsupported,
-                            systemDraw: .available, components: .permissionRequired),
-        source: .fixture, systemWatts: 38.2)
+        mode: .systemDraw,
+        watts: nil,
+        battery: .init(batteryState: .noBattery),
+        telemetry: .init(systemWatts: 38.2),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported,
+                            systemDraw: .available, components: .permissionRequired), source: .fixture)
+    )
 
     static func makeWindow(preferences: PreferencesStore = PreferencesStore(storage: InMemoryStorage())) -> NSWindow {
         preferences.onboarding.checkpoint = .picker
@@ -102,15 +104,16 @@ enum J43FixtureLaunch {
     }
 
     static let reading = PowerReading(
-        mode: .systemDraw, watts: nil, detail: "Mac Studio · no battery, so it’s all draw",
-        components: [PowerComponent(id: "cpu", name: "CPU", watts: 14.6),
+        mode: .systemDraw,
+        watts: nil,
+        battery: .init(batteryState: .noBattery),
+        telemetry: .init(components: [PowerComponent(id: "cpu", name: "CPU", watts: 14.6),
                      PowerComponent(id: "gpu", name: "GPU", watts: 11.2),
                      PowerComponent(id: "ssd", name: "SSD", watts: 1.9),
-                     PowerComponent(id: "other", name: "Other", watts: 10.5)],
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .noBattery,
-        capabilities: .init(battery: .unsupported, charger: .unsupported,
-                            systemDraw: .available, components: .available),
-        source: .fixture, systemWatts: 38.2)
+                     PowerComponent(id: "other", name: "Other", watts: 10.5)], systemWatts: 38.2),
+        observation: .init(detail: "Mac Studio · no battery, so it’s all draw", timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported,
+                            systemDraw: .available, components: .available), source: .fixture)
+    )
 
     static func makeStore() -> PowerReadingStore {
         PowerReadingStore(currentReading: reading, clock: FakeWattClock(now: reading.timestamp))

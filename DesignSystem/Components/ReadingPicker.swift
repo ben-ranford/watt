@@ -96,7 +96,7 @@ private struct NativeReadingRadioGroup: NSViewRepresentable {
         context.coordinator.makeView()
     }
 
-    func updateNSView(_ view: NSStackView, context: Context) {
+    func updateNSView(_ _: NSStackView, context: Context) {
         context.coordinator.selection = $selection
         context.coordinator.unavailableModes = unavailableModes
         context.coordinator.options = options

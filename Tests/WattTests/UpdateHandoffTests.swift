@@ -53,7 +53,7 @@ final class UpdateHandoffTests: XCTestCase {
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1_000_001,
                                 hostSystemVersion: OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0),
                                 publicKey: key.publicKey)
-        let adapter = UpdateAdapter(source: source, driver: OfferDriver(), storage: InMemoryStorage(), trust: trust)
+        let adapter = UpdateAdapter(source: source, driver: IdleUpdateInstallationDriver(), storage: InMemoryStorage(), trust: trust)
         guard case .success("1.1.0") = await adapter.check() else {
             return XCTFail("expected marketing version, state \(adapter.state)")
         }
@@ -213,11 +213,11 @@ final class UpdateHandoffTests: XCTestCase {
     }
 
     func testHelperCopyReplacesTheSameBuildRunningFromApplications() {
-        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
+        let managed = URL(fileURLWithPath: FixtureLocations.managedApp)
         let registry = FakeInstances()
         registry.currentVersion = 1_003_001
         registry.versions = [40: 1_003_001]
-        registry.locations = [40: URL(fileURLWithPath: "/Applications/Watt.app")]
+        registry.locations = [40: URL(fileURLWithPath: FixtureLocations.installedApp)]
         registry.polite = [40]
         registry.instances = [AppInstance(processIdentifier: 40, bundleIdentifier: "io.github.ben-ranford.watt")]
         let outcome = SingleInstanceClaim.becomeOnlyInstance(bundleIdentifier: "io.github.ben-ranford.watt",
@@ -229,11 +229,11 @@ final class UpdateHandoffTests: XCTestCase {
     }
 
     func testHelperCopyStillYieldsToANewerBuildAndToItself() {
-        let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
+        let managed = URL(fileURLWithPath: FixtureLocations.managedApp)
         let newer = FakeInstances()
         newer.currentVersion = 1_003_001
         newer.versions = [41: 1_004_000]
-        newer.locations = [41: URL(fileURLWithPath: "/Applications/Watt.app")]
+        newer.locations = [41: URL(fileURLWithPath: FixtureLocations.installedApp)]
         newer.instances = [AppInstance(processIdentifier: 41, bundleIdentifier: "io.github.ben-ranford.watt")]
         let yielded = SingleInstanceClaim.becomeOnlyInstance(bundleIdentifier: "io.github.ben-ranford.watt",
                                                              currentProcessIdentifier: 99, registry: newer,
@@ -268,7 +268,7 @@ final class UpdateHandoffTests: XCTestCase {
         let registry = FakeInstances()
         registry.currentVersion = 1_003_001
         registry.versions = [44: 1_003_001]
-        registry.locations = [44: URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")]
+        registry.locations = [44: URL(fileURLWithPath: FixtureLocations.managedApp)]
         registry.instances = [AppInstance(processIdentifier: 44, bundleIdentifier: "io.github.ben-ranford.watt")]
         let outcome = SingleInstanceClaim.becomeOnlyInstance(bundleIdentifier: "io.github.ben-ranford.watt",
                                                              currentProcessIdentifier: 99, registry: registry)
@@ -334,7 +334,7 @@ final class UpdateHandoffTests: XCTestCase {
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1,
                                 hostSystemVersion: OperatingSystemVersion(majorVersion: 14, minorVersion: 0, patchVersion: 0),
                                 publicKey: key.publicKey)
-        let adapter = UpdateAdapter(source: OfferSource(), driver: OfferDriver(), storage: InMemoryStorage(), trust: trust)
+        let adapter = UpdateAdapter(source: OfferSource(), driver: IdleUpdateInstallationDriver(), storage: InMemoryStorage(), trust: trust)
         let router = AppRouter(updateService: adapter, updates: store)
         var routes: [AppDestination] = []
         router.present = { routes.append($0) }
@@ -469,36 +469,29 @@ private final class FakeInstances: AppInstanceRegistry {
 private final class OfferSource: UpdateSource {
     var release: SignedUpdate?
     func check() async throws -> SignedUpdate? { release }
-    func download(_ release: SignedUpdate) async throws -> Data { Data() }
+    func download(_ _: SignedUpdate) async throws -> Data { Data() }
 }
 
-@MainActor
-private final class OfferDriver: UpdateInstallationDriver {
-    func stage(_ bytes: Data, manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func verifyStaged(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func replace(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement { .original }
-    func rollback(receipt: OperationReceipt) throws {}
-    func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { false }
-    func discard(receipt: OperationReceipt) throws {}
-    func stagingAbsent(receipt: OperationReceipt) throws -> Bool { true }
-}
+
 
 @MainActor
 final class LaunchHelperUpdateTests: XCTestCase {
-    private let managed = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app")
-    private let updatedCopy = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-3/Watt.app")
-    private let applications = URL(fileURLWithPath: "/Applications/Watt.app")
+    private let managed = URL(fileURLWithPath: FixtureLocations.managedApp)
+    private let updatedCopy = URL(fileURLWithPath: FixtureLocations.path("Library", "Application Support", "Watt", "generations", "11111111-2222-4333-8444-555555555555-3", "Watt.app"))
+    private let applications = URL(fileURLWithPath: FixtureLocations.installedApp)
+
+    private struct Placement {
+        var protectedCopy = false
+        var url: URL? = nil
+        var protectedPins = true
+        var runningPins = false
+    }
 
     private func facts(
         installed: Bool = true,
         launching: UInt64? = 1_003_002,
         helperBuild: UInt64? = 1_003_001,
-        protectedCopy: Bool = false,
-        url: URL? = nil,
-        protectedPins: Bool = true,
-        runningPins: Bool = false,
+        placement: Placement = .init(),
         journal: Bool = false,
         allowUpdate: Bool = true
     ) -> LaunchHelperFacts {
@@ -506,10 +499,10 @@ final class LaunchHelperUpdateTests: XCTestCase {
             helperInstalled: installed,
             launchingBuild: launching,
             installedBuild: installed ? helperBuild : nil,
-            runningIsProtectedCopy: protectedCopy,
-            protectedCopyURL: installed ? (url ?? managed) : nil,
-            protectedCopyMatchesPins: protectedPins,
-            runningMatchesPins: runningPins,
+            runningIsProtectedCopy: placement.protectedCopy,
+            protectedCopyURL: installed ? (placement.url ?? managed) : nil,
+            protectedCopyMatchesPins: placement.protectedPins,
+            runningMatchesPins: placement.runningPins,
             unfinishedInstallJournal: journal,
             automaticHelperUpdateAllowed: allowUpdate)
     }
@@ -529,25 +522,55 @@ final class LaunchHelperUpdateTests: XCTestCase {
 
     func testSameBuildKeepsTheProtectedCopyHandover() {
         expect("same pins",
-               facts(launching: 1_003_002, helperBuild: 1_003_002, protectedPins: true, runningPins: true),
+               facts(
+                   launching: 1_003_002,
+                   helperBuild: 1_003_002,
+                   placement: .init(protectedPins: true, runningPins: true)
+               ),
                .handOver(managed))
         expect("same build still hands over when a journal remains",
-               facts(launching: 1_003_002, helperBuild: 1_003_002, protectedPins: true, runningPins: true, journal: true),
+               facts(
+                   launching: 1_003_002,
+                   helperBuild: 1_003_002,
+                   placement: .init(protectedPins: true, runningPins: true),
+                   journal: true
+               ),
                .handOver(managed))
         expect("same build with different bytes does not rotate or open a mismatched copy",
-               facts(launching: 1_003_002, helperBuild: 1_003_002, protectedPins: false, runningPins: false),
+               facts(
+                   launching: 1_003_002,
+                   helperBuild: 1_003_002,
+                   placement: .init(protectedPins: false, runningPins: false)
+               ),
                .stay)
         expect("same build number does not start an automatic upgrade",
-               facts(launching: 1_004_005, helperBuild: 1_004_005, protectedPins: false, runningPins: false),
+               facts(
+                   launching: 1_004_005,
+                   helperBuild: 1_004_005,
+                   placement: .init(protectedPins: false, runningPins: false)
+               ),
                .stay)
         expect("unreadable builds still hand over when both copies match the pins",
-               facts(launching: nil, helperBuild: nil, protectedPins: true, runningPins: true),
+               facts(
+                   launching: nil,
+                   helperBuild: nil,
+                   placement: .init(protectedPins: true, runningPins: true)
+               ),
                .handOver(managed))
         expect("an unreadable launching build is not treated as newer",
-               facts(launching: nil, helperBuild: 1_003_002, protectedPins: false, runningPins: false),
+               facts(
+                   launching: nil,
+                   helperBuild: 1_003_002,
+                   placement: .init(protectedPins: false, runningPins: false)
+               ),
                .stay)
         expect("a certificate build of the same version still hands over",
-               facts(launching: 1_003_002, helperBuild: 1_003_002, protectedPins: true, runningPins: true, allowUpdate: false),
+               facts(
+                   launching: 1_003_002,
+                   helperBuild: 1_003_002,
+                   placement: .init(protectedPins: true, runningPins: true),
+                   allowUpdate: false
+               ),
                .handOver(managed))
     }
 
@@ -559,10 +582,15 @@ final class LaunchHelperUpdateTests: XCTestCase {
                facts(launching: 1_003_002, helperBuild: 1_003_001, journal: true),
                .updateInstalledHelper)
         expect("newer copy does not open a protected bundle that fails its own pins first",
-               facts(launching: 1_003_002, helperBuild: 1_003_001, protectedPins: false),
+               facts(launching: 1_003_002, helperBuild: 1_003_001, placement: .init(protectedPins: false)),
                .updateInstalledHelper)
         expect("the protected copy does not reinstall itself",
-               facts(launching: 1_003_002, helperBuild: 1_003_001, protectedCopy: true, journal: true),
+               facts(
+                   launching: 1_003_002,
+                   helperBuild: 1_003_001,
+                   placement: .init(protectedCopy: true),
+                   journal: true
+               ),
                .stay)
         expect("a certificate build does not rotate the protected helper on launch",
                facts(launching: 1_003_002, helperBuild: 1_003_001, allowUpdate: false),
@@ -571,13 +599,17 @@ final class LaunchHelperUpdateTests: XCTestCase {
 
     func testOlderLaunchNeverDowngradesAndHandsOverToTheNewerCopy() {
         expect("older copy opens the newer protected copy",
-               facts(launching: 1_003_000, helperBuild: 1_003_002, protectedPins: true, runningPins: false),
+               facts(
+                   launching: 1_003_000,
+                   helperBuild: 1_003_002,
+                   placement: .init(protectedPins: true, runningPins: false)
+               ),
                .handOver(managed))
         expect("a leftover journal does not turn an older launch into a downgrade",
                facts(launching: 1_003_000, helperBuild: 1_003_002, journal: true),
                .handOver(managed))
         expect("a protected copy that fails its own pins is never opened",
-               facts(launching: 1_003_000, helperBuild: 1_003_002, protectedPins: false),
+               facts(launching: 1_003_000, helperBuild: 1_003_002, placement: .init(protectedPins: false)),
                .stay)
         let older = facts(launching: 1_003_000, helperBuild: 1_003_002)
         let cause = LaunchHelperPolicy.updateCause(
@@ -591,10 +623,18 @@ final class LaunchHelperUpdateTests: XCTestCase {
     }
 
     func testPlacementFromFactsMatchesPinPlacement() {
-        let same = facts(launching: 1_003_002, helperBuild: 1_003_002, protectedPins: true, runningPins: true)
+        let same = facts(
+            launching: 1_003_002,
+            helperBuild: 1_003_002,
+            placement: .init(protectedPins: true, runningPins: true)
+        )
         XCTAssertEqual(LaunchHelperPolicy.placement(for: same, running: applications),
                        .sameBuildElsewhere(managed: managed))
-        let broken = facts(launching: 1_003_002, helperBuild: 1_003_001, protectedPins: false, runningPins: true)
+        let broken = facts(
+            launching: 1_003_002,
+            helperBuild: 1_003_001,
+            placement: .init(protectedPins: false, runningPins: true)
+        )
         XCTAssertEqual(LaunchHelperPolicy.placement(for: broken, running: applications),
                        .differentBuildElsewhere(managed: managed))
         XCTAssertEqual(LaunchHelperPolicy.placement(for: same, running: managed), .managed)
@@ -655,7 +695,7 @@ final class LaunchHelperUpdateTests: XCTestCase {
     }
 
     func testLaunchUpdateRotatesSoAnInterruptedInstallCanResume() async {
-        let bundle = URL(fileURLWithPath: "/Applications/Watt.app")
+        let bundle = URL(fileURLWithPath: FixtureLocations.installedApp)
         let digest = String(repeating: "ab", count: 32)
         var commands: [HelperBundleInstall.Command] = []
         let cancelled = await LaunchHelperUpdate.install(bundle: bundle, executable: { _ in true }) { command in
@@ -756,7 +796,7 @@ final class LaunchHelperUpdateWaitTests: XCTestCase {
         XCTAssertTrue(session.isWaitingOnThePerson)
         XCTAssertFalse(session.canRetry)
         let prompt = HelperInstallWait.forCommand(
-            .init(executable: "/usr/bin/osascript", arguments: ["-e", ""], privileged: true))
+            .init(executable: FixtureLocations.path("usr", "bin", "osascript"), arguments: ["-e", ""], privileged: true))
         XCTAssertEqual(prompt, .untilThePersonAnswers)
         XCTAssertNil(prompt.processTimeout)
         XCTAssertFalse(prompt.expired(startedAt: start, now: start + 86_400))
@@ -779,7 +819,7 @@ final class LaunchHelperUpdateWaitTests: XCTestCase {
         session.advance(to: limit)
         XCTAssertEqual(session.phase, .needsRetry(.timedOut))
         let direct = HelperInstallWait.forCommand(
-            .init(executable: "/Applications/Watt.app/Contents/MacOS/WattHelperInstaller",
+            .init(executable: FixtureLocations.path("Applications", "Watt.app", "Contents", "MacOS", "WattHelperInstaller"),
                   arguments: ["--preflight"], privileged: false))
         XCTAssertEqual(direct.processTimeout, limit)
         session.retry(now: limit + 1)

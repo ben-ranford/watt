@@ -599,13 +599,21 @@ enum J18FixtureLaunch {
 /// Captures only the live MenuBarExtra content after attachment to its real window.
 /// No replacement window, fabricated status item, or offscreen rendering fallback.
 struct J18PanelCaptureView: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
+    func makeNSView(context _: Context) -> NSView {
         let view = NSView()
         let arguments = ProcessInfo.processInfo.arguments
         let voiceOrder = J111FixtureLaunch.requested
         let lost = J32FixtureLaunch.requested
         let off = lost || J22FixtureLaunch.requested
-        let captureFlag = voiceOrder ? "--watt-j111-capture-directory" : lost ? "--watt-j32-capture-directory" : off ? "--watt-j22-capture-directory" : "--watt-j18-capture-directory"
+        let captureFlag = if voiceOrder {
+            "--watt-j111-capture-directory"
+        } else if lost {
+            "--watt-j32-capture-directory"
+        } else if off {
+            "--watt-j22-capture-directory"
+        } else {
+            "--watt-j18-capture-directory"
+        }
         guard let index = arguments.firstIndex(of: captureFlag),
               index + 1 < arguments.count else { return view }
         let directory = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
@@ -626,7 +634,16 @@ struct J18PanelCaptureView: NSViewRepresentable {
                 guard let png = bitmap.representation(using: .png, properties: [:]) else { throw ServiceFailure.invalidData }
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try png.write(to: directory.appendingPathComponent("actual-content.png"))
-                let metadata: [String: Any] = ["fixture": voiceOrder ? "J11.1/base" : lost ? "J3.2/base" : off ? "J2.2/base" : "J1.8/base", "width": Int(WattSpacing.panelWidth), "height": height, "appearance": voiceOrder || lost ? "darkAqua" : "aqua",
+                let fixture = if voiceOrder {
+                    "J11.1/base"
+                } else if lost {
+                    "J3.2/base"
+                } else if off {
+                    "J2.2/base"
+                } else {
+                    "J1.8/base"
+                }
+                let metadata: [String: Any] = ["fixture": fixture, "width": Int(WattSpacing.panelWidth), "height": height, "appearance": voiceOrder || lost ? "darkAqua" : "aqua",
                     "capture": "cacheDisplay of attached real MenuBarExtra content; native chrome excluded",
                     "windowNumber": window.windowNumber, "visualPass": false,
                     "storage": "InMemoryStorage; completed livePanel; fixed charging telemetry",
@@ -637,6 +654,6 @@ struct J18PanelCaptureView: NSViewRepresentable {
         }
         return view
     }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ _: NSView, context _: Context) { /* The fixture contains a fixed view with no changing state. */ }
 }
 #endif

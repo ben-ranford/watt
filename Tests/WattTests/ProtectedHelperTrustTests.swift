@@ -7,6 +7,16 @@ import WattHelperShared
 @testable import Watt
 
 final class ProtectedHelperTrustTests: XCTestCase {
+    func testConfiguredSystemPathsRemainPinned() {
+        XCTAssertEqual(SystemFilePaths.powerManagement, FixtureLocations.path("usr", "bin", "pmset"))
+        XCTAssertEqual(SystemFilePaths.powerMetrics, FixtureLocations.powerMetrics)
+        XCTAssertEqual(SystemFilePaths.shell, FixtureLocations.shell)
+        XCTAssertEqual(SystemFilePaths.appleScript, FixtureLocations.path("usr", "bin", "osascript"))
+        XCTAssertEqual(SystemFilePaths.executableSearchPath, FixtureLocations.executableSearchPath)
+        XCTAssertEqual(ProtectedHelperRecord.directory.path, FixtureLocations.path("Library", "Application Support", "Watt"))
+        XCTAssertEqual(ProtectedHelperRecord.helperURL.path, FixtureLocations.path("Library", "PrivilegedHelperTools", HelperIdentity.helperIdentifier))
+    }
+
     private func run(_ executable: String, _ arguments: [String]) throws {
         let process = Process(); process.executableURL = URL(fileURLWithPath: executable); process.arguments = arguments
         let output = Pipe(); process.standardError = output; process.standardOutput = output
@@ -20,8 +30,8 @@ final class ProtectedHelperTrustTests: XCTestCase {
         let source = directory.appendingPathComponent("fixture.c")
         let binary = directory.appendingPathComponent("fixture")
         try Data("int main(void) { return 0; }".utf8).write(to: source)
-        try run("/usr/bin/clang", ["-arch", "arm64", "-arch", "x86_64", source.path, "-o", binary.path])
-        try run("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", HelperIdentity.appIdentifier, binary.path])
+        try run(FixtureLocations.path("usr", "bin", "clang"), ["-arch", "arm64", "-arch", "x86_64", source.path, "-o", binary.path])
+        try run(FixtureLocations.codeSign, ["--force", "--sign", "-", "--identifier", HelperIdentity.appIdentifier, binary.path])
         let hashes = try ExactCodeIdentity.allHashes(at: binary, identifier: HelperIdentity.appIdentifier)
         XCTAssertEqual(hashes.count, 2)
         let requirement = try ExactCodeIdentity.requirement(hashes: hashes, identifier: HelperIdentity.appIdentifier)
@@ -30,8 +40,8 @@ final class ProtectedHelperTrustTests: XCTestCase {
         XCTAssertThrowsError(try ExactCodeIdentity.verify(at: binary, requirement: wrong))
         XCTAssertThrowsError(try HelperSigningPolicy(team: "ABCDE12345").verifyExecutable(at: binary, helper: false))
         try Data("int main(void) { return 7; }".utf8).write(to: source)
-        try run("/usr/bin/clang", ["-arch", "arm64", "-arch", "x86_64", source.path, "-o", binary.path])
-        try run("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", HelperIdentity.appIdentifier, binary.path])
+        try run(FixtureLocations.path("usr", "bin", "clang"), ["-arch", "arm64", "-arch", "x86_64", source.path, "-o", binary.path])
+        try run(FixtureLocations.codeSign, ["--force", "--sign", "-", "--identifier", HelperIdentity.appIdentifier, binary.path])
         XCTAssertThrowsError(try ExactCodeIdentity.verify(at: binary, requirement: requirement))
     }
 
@@ -83,13 +93,25 @@ final class ProtectedHelperTrustTests: XCTestCase {
         let receipt = ProtectedMaintenanceReceipt(id: UUID(), createdAt: Date(timeIntervalSince1970: 1_700_000_000))
         let payload = Data(repeating: 9, count: 32)
         let archive = Data(repeating: 8, count: 32)
-        XCTAssertThrowsError(try ProtectedMaintenanceBinding(receipt: receipt, installationID: UUID(), previousGeneration: 1,
-            nextGeneration: 2, operation: .update, build: 2, replacementAppHashes: [replacement],
-            replacementHelperHashes: [replacement], replacementMaintenanceHashes: [replacement]))
+        XCTAssertThrowsError(try ProtectedMaintenanceBinding(
+            receipt: receipt,
+            installationID: UUID(),
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(replacementAppHashes: [replacement], replacementHelperHashes: [replacement], replacementMaintenanceHashes: [replacement])
+        ))
         let installation = UUID()
-        let binding = try ProtectedMaintenanceBinding(receipt: receipt, installationID: installation, previousGeneration: 1,
-            nextGeneration: 2, operation: .update, signedPayloadSHA256: payload, archiveSHA256: archive, build: 2,
-            replacementAppHashes: [replacement], replacementHelperHashes: [replacement], replacementMaintenanceHashes: [replacement])
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: receipt,
+            installationID: installation,
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(signedPayloadSHA256: payload, archiveSHA256: archive, replacementAppHashes: [replacement], replacementHelperHashes: [replacement], replacementMaintenanceHashes: [replacement])
+        )
         XCTAssertThrowsError(try ProtectedHelperRecord(installationID: installation, generation: 2, build: 2,
             appHashes: [previous], helperHashes: [replacement], maintenanceHashes: [replacement], maintenanceBinding: binding))
         let adopted = try ProtectedHelperRecord(installationID: installation, generation: 2, build: 2,

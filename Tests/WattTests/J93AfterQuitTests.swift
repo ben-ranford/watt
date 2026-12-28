@@ -60,7 +60,7 @@ final class J93AfterQuitTests: XCTestCase {
 
     func testAnchorTeardownReleasesCallbacksAndIsRepeatable() {
         let anchor = StatusAnchorView()
-        anchor.install = {}
+        anchor.install = FixtureCallbacks.ignore
         anchor.makeMenu = { NSMenu() }
         anchor.tearDown()
         anchor.tearDown()

@@ -15,7 +15,8 @@ do {
         var status = stat()
         guard fstat(fd, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
               status.st_size >= 0, status.st_size <= BoundedUSTAR.maximumBytes else { throw MaintenanceProtocolError.oversized }
-        var bytes = Data(), buffer = [UInt8](repeating: 0, count: 65536)
+        var bytes = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
         while true {
             let count = read(fd, &buffer, buffer.count)
             if count < 0 && errno == EINTR { continue }

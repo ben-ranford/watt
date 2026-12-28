@@ -115,7 +115,7 @@ private final class OfferDownloadService: UpdateService {
     var installs = 0
     private var reply: CheckedContinuation<ServiceOutcome<UpdateState>, Never>?
     func check() async -> ServiceOutcome<String?> { .success("1.1") }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
+    func download(version _: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
         self.receipt = receipt
         return await withCheckedContinuation { reply = $0 }
     }
@@ -124,11 +124,11 @@ private final class OfferDownloadService: UpdateService {
         reply?.resume(returning: .success(.staged(receipt)))
         reply = nil
     }
-    func install(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
+    func install(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> {
         installs += 1
         return .failure(.denied)
     }
     func cancel(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .success(.failed(.cancelled, receipt)) }
     func discard(receipt: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .success(receipt) }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.unknownStatus) }
 }

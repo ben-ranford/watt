@@ -126,7 +126,7 @@ final class SystemCarbonLocationDetector: NSObject, CarbonLocationDetecting, @pr
                                              accuracy: location.horizontalAccuracy))
     }
 
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    func locationManager(_ manager: CLLocationManager, didFailWithError _: Error) {
         if self.manager === manager { cancel() }
     }
 }

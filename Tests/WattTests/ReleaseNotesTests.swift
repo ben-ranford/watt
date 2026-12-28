@@ -120,7 +120,7 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertTrue(blocks[2].inline.runs.contains {
             $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true
         })
-        XCTAssertTrue(blocks[2].inline.runs.contains { $0.link?.absoluteString == "https://example.com/notes" })
+        XCTAssertTrue(blocks[2].inline.runs.contains { $0.link?.absoluteString == FixtureLocations.url(host: "example.com", path: ["notes"]) })
         XCTAssertEqual(blocks[3].marker, "•")
         XCTAssertEqual(blocks[3].spoken, "• first item")
         XCTAssertEqual(blocks[4].plain, "second item")
@@ -214,7 +214,7 @@ final class ReleaseNotesTests: XCTestCase {
         let key = Curve25519.Signing.PrivateKey()
         let source = ReleaseNotesSource()
         let checker = trust(publicKey: key.publicKey)
-        let adapter = UpdateAdapter(source: source, driver: ReleaseNotesDriver(), storage: InMemoryStorage(), trust: checker)
+        let adapter = UpdateAdapter(source: source, driver: IdleUpdateInstallationDriver(), storage: InMemoryStorage(), trust: checker)
         let digest = Data(SHA256.hash(data: Data("archive".utf8)))
         let withNotes = UpdateManifest(identity: "test.watt", build: 2, sha256: digest, minimumSystemVersion: "13.0", notes: "### Fixes\n\n* signed")
         source.release = try signed(JSONEncoder().encode(withNotes), key: key)
@@ -260,18 +260,5 @@ final class ReleaseNotesTests: XCTestCase {
 private final class ReleaseNotesSource: UpdateSource {
     var release: SignedUpdate?
     func check() async throws -> SignedUpdate? { release }
-    func download(_ release: SignedUpdate) async throws -> Data { Data() }
-}
-
-@MainActor
-private final class ReleaseNotesDriver: UpdateInstallationDriver {
-    func stage(_ bytes: Data, manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func verifyStaged(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func replace(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement { .original }
-    func rollback(receipt: OperationReceipt) throws {}
-    func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { false }
-    func discard(receipt: OperationReceipt) throws {}
-    func stagingAbsent(receipt: OperationReceipt) throws -> Bool { true }
+    func download(_ _: SignedUpdate) async throws -> Data { Data() }
 }

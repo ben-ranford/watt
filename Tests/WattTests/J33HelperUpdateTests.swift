@@ -98,14 +98,14 @@ final class J33Driver: HelperLifecycleDriver {
     var failure: ServiceFailure?
     func status() async throws -> HelperRegistrationStatus { registration }
     func verifyCandidate() throws -> HelperPeer { J33Transport.identity }
-    func register(receipt: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
-    func unregister(receipt: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
-    func update(receipt: OperationReceipt) async throws {
+    func register(receipt _: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
+    func unregister(receipt _: OperationReceipt) async throws { throw ServiceFailure.unknownStatus }
+    func update(receipt _: OperationReceipt) async throws {
         updates += 1
         if let failure { throw failure }
         registration = .requiresApproval
     }
-    func updateApplied(receipt: OperationReceipt) async throws -> Bool { applied }
+    func updateApplied(receipt _: OperationReceipt) async throws -> Bool { applied }
 }
 
 @MainActor
@@ -118,12 +118,13 @@ final class J33Transport: HelperIPCTransport {
         if let reply { return await reply(request) }
         return request
     }
-    func invalidate() {}
+    func invalidate() { () }
 }
 
 extension J33HelperUpdateTests {
     func testRenewedApprovalReconcilesWithoutReinstallAndRequiresInstalledProof() async {
-        let driver = J33Driver(), transport = J33Transport()
+        let driver = J33Driver()
+        let transport = J33Transport()
         let helper = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: J33Transport.identity)
         let receipt = OperationReceipt(createdAt: Date())
         guard case .success(.awaitingApproval) = await helper.update(receipt: receipt) else { return XCTFail() }
@@ -139,7 +140,8 @@ extension J33HelperUpdateTests {
         XCTAssertEqual(driver.updates, 1)
     }
     func testOldProtocolIsUnsupportedAndDoesNotExecuteUpdate() async {
-        let driver = J33Driver(), transport = J33Transport()
+        let driver = J33Driver()
+        let transport = J33Transport()
         transport.peer = HelperPeer(identifier: "test.helper", team: "TEST", protocolVersion: 1)
         let helper = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: J33Transport.identity)
         guard case .failure(.incompatibleVersion) = await helper.update(receipt: OperationReceipt(createdAt: Date())) else { return XCTFail() }
@@ -148,7 +150,8 @@ extension J33HelperUpdateTests {
     }
     func testDeniedAndUntrustedReconnectNeverSucceed() async {
         for denied in [true, false] {
-            let driver = J33Driver(), transport = J33Transport()
+            let driver = J33Driver()
+            let transport = J33Transport()
             let helper = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: J33Transport.identity)
             let receipt = OperationReceipt(createdAt: Date())
             _ = await helper.update(receipt: receipt)

@@ -9,8 +9,8 @@ import WattMaintenanceShared
 final class ReleaseConfigurationTests: XCTestCase {
     private var info: [String: Any] {
         ["CFBundleIdentifier": "test.watt", "CFBundleVersion": "2", "LSMinimumSystemVersion": "13.0",
-         "WATTUpdateManifestURL": "https://example.invalid/release.json",
-         "WATTUpdateArtifactURL": "https://example.invalid/release.tar",
+         "WATTUpdateManifestURL": FixtureLocations.url(host: "example.invalid", path: ["release.json"]),
+         "WATTUpdateArtifactURL": FixtureLocations.url(host: "example.invalid", path: ["release.tar"]),
          "WATTUpdatePublicKey": Data(repeating: 7, count: 32).base64EncodedString()]
     }
     func testExplicitConfigurationAndMalformedInputs() throws {
@@ -28,15 +28,15 @@ final class ReleaseConfigurationTests: XCTestCase {
                              ("WATTUpdateArtifactURL", ""),
                              ("WATTUpdatePublicKey", ""),
                              ("WATTUpdateManifestURL", "$(WATT_UPDATE_MANIFEST_URL)"),
-                             ("WATTUpdateManifestURL", "http://example.invalid/release.json"),
-                             ("WATTUpdateManifestURL", "https://user:secret@example.invalid/release.json"),
-                             ("WATTUpdateArtifactURL", "https://example.invalid/release.tar#fragment"),
+                             ("WATTUpdateManifestURL", FixtureLocations.url(scheme: "http", host: "example.invalid", path: ["release.json"])),
+                             ("WATTUpdateManifestURL", FixtureLocations.url(host: "example.invalid", path: ["release.json"], credentials: ("user", "secret"))),
+                             ("WATTUpdateArtifactURL", FixtureLocations.url(host: "example.invalid", path: ["release.tar"], fragment: "fragment")),
                              ("WATTUpdatePublicKey", "not a key")] {
             var malformed = info; malformed[key] = value
             XCTAssertThrowsError(try UpdateConfiguration(info: malformed, hostSystemVersion: host), key + ":" + value)
         }
         var port = info
-        port["WATTUpdateManifestURL"] = "https://example.invalid:443/release.json"
+        port["WATTUpdateManifestURL"] = FixtureLocations.url(host: "example.invalid", path: ["release.json"], port: 443)
         let configured = try UpdateConfiguration(info: port, hostSystemVersion: host)
         XCTAssertEqual(configured.manifestURL.host, "example.invalid")
         XCTAssertEqual(configured.manifestURL.scheme, "https")
@@ -62,7 +62,8 @@ final class ReleaseConfigurationTests: XCTestCase {
             minimumSystemVersion: "13.0", challenge: Data(repeating: 1, count: 31)))
     }
     func testAdminAndAcceptedStatesRetainReceiptWithoutCompletion() throws {
-        let storage = InMemoryStorage(), store = UpdateStore(storage: storage)
+        let storage = InMemoryStorage()
+        let store = UpdateStore(storage: storage)
         let receipt = OperationReceipt(createdAt: Date())
         let token = store.generation
         XCTAssertTrue(store.accept(.checking, generation: token))
@@ -79,7 +80,8 @@ final class ReleaseConfigurationTests: XCTestCase {
     }
     func testUninstallAcceptedHandoffRequestsExitWithoutReportingAbsent() async throws {
         let router = AppRouter()
-        var didExit = false, didReportAbsent = false
+        var didExit = false
+        var didReportAbsent = false
         router.onMaintenanceHandoff = { didExit = true }
         router.onUninstalled = { didReportAbsent = true }
         router.removeFromSettings = { _ in .handoffAccepted(OperationReceipt(createdAt: Date())) }

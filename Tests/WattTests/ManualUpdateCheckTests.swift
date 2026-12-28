@@ -186,7 +186,7 @@ final class ManualUpdateCheckTests: XCTestCase {
         let trust = UpdateTrust(identity: "dev.watt.example", currentBuild: 1_002_000,
                                 hostSystemVersion: .init(majorVersion: 14, minorVersion: 0, patchVersion: 0),
                                 publicKey: key.publicKey)
-        let adapter = UpdateAdapter(source: source, driver: IdleDriver(), storage: InMemoryStorage(), trust: trust)
+        let adapter = UpdateAdapter(source: source, driver: IdleUpdateInstallationDriver(), storage: InMemoryStorage(), trust: trust)
         adapter.rolloutBucket = bucket
         adapter.rolloutNow = { Date(timeIntervalSince1970: 1_700_000_000) }
         return CheckRig(adapter: adapter)
@@ -232,21 +232,10 @@ private struct CheckRig {
 private final class ReadySource: UpdateSource {
     var release: SignedUpdate?
     func check() async throws -> SignedUpdate? { release }
-    func download(_ release: SignedUpdate) async throws -> Data { Data() }
+    func download(_ _: SignedUpdate) async throws -> Data { Data() }
 }
 
-@MainActor
-private final class IdleDriver: UpdateInstallationDriver {
-    func stage(_ bytes: Data, manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func verifyStaged(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func replace(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement { .original }
-    func rollback(receipt: OperationReceipt) throws {}
-    func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { false }
-    func discard(receipt: OperationReceipt) throws {}
-    func stagingAbsent(receipt: OperationReceipt) throws -> Bool { true }
-}
+
 
 /// Launch reconciliation for a persisted staged update.
 @MainActor
@@ -316,7 +305,7 @@ final class StaleUpdateSource: UpdateSource {
     var release: SignedUpdate?
     var bytes = Data()
     func check() async throws -> SignedUpdate? { release }
-    func download(_ release: SignedUpdate) async throws -> Data { bytes }
+    func download(_ _: SignedUpdate) async throws -> Data { bytes }
 }
 
 @MainActor
@@ -338,16 +327,16 @@ final class StaleUpdateDriver: UpdateInstallationDriver {
         try verifyStaged(manifest: manifest, receipt: receipt)
         installed = payloads[receipt.id]
     }
-    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement {
+    func placement(manifest: UpdateManifest, receipt _: OperationReceipt) throws -> UpdatePlacement {
         guard let installed, Data(SHA256.hash(data: installed)) == manifest.sha256 else { return .original }
         return .replacement
     }
-    func rollback(receipt: OperationReceipt) throws { installed = nil }
+    func rollback(receipt _: OperationReceipt) throws { installed = nil }
     func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {
         guard try placement(manifest: manifest, receipt: receipt) == .replacement else { throw ServiceFailure.untrustedIdentity }
         running = receipt
     }
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { running == receipt }
+    func launched(manifest _: UpdateManifest, receipt: OperationReceipt) throws -> Bool { running == receipt }
     func discard(receipt: OperationReceipt) throws { payloads[receipt.id] = nil }
     func stagingAbsent(receipt: OperationReceipt) throws -> Bool { payloads[receipt.id] == nil }
 }
@@ -513,11 +502,11 @@ final class StaleStagedUpdateTests: XCTestCase {
 @MainActor
 private final class SilentTransport: UpdateService {
     func check() async -> ServiceOutcome<String?> {
-        await withCheckedContinuation { (_: CheckedContinuation<ServiceOutcome<String?>, Never>) in }
+        await withCheckedContinuation { (_: CheckedContinuation<ServiceOutcome<String?>, Never>) in /* Leave the service suspended so the test can exercise the pending state. */ }
     }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
-    func install(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
-    func recover(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
-    func cancel(receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
-    func discard(receipt: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.timedOut) }
+    func download(version _: String, receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
+    func install(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
+    func recover(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
+    func cancel(receipt _: OperationReceipt) async -> ServiceOutcome<UpdateState> { .failure(.timedOut) }
+    func discard(receipt _: OperationReceipt) async -> ServiceOutcome<OperationReceipt> { .failure(.timedOut) }
 }

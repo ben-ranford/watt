@@ -74,10 +74,13 @@ final class F05FixtureTests: XCTestCase {
 
     func testC01UnavailableAndDisabledCapabilitiesNeverLeakValues() {
         for capability in [Capability.unknown, .unsupported, .permissionRequired, .disconnected] {
-            let reading = PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64,
-                components: [.init(name: "CPU", watts: 9.8)], batteryState: .charging,
-                capabilities: .init(battery: capability, charger: capability, systemDraw: capability, components: capability),
-                source: .fixture, chargerWatts: 65, systemWatts: 22.9)
+            let reading = PowerReading(
+                mode: .charging,
+                watts: 42.1,
+                battery: .init(batteryPercentage: 64, batteryState: .charging),
+                telemetry: .init(components: [.init(name: "CPU", watts: 9.8)], chargerWatts: 65, systemWatts: 22.9),
+                observation: .init(capabilities: .init(battery: capability, charger: capability, systemDraw: capability, components: capability), source: .fixture)
+            )
             let model = StatusPanelModel(reading: reading, chargerDescription: "96 W USB-C charger")
             XCTAssertEqual(model.battery, "—")
             XCTAssertEqual(model.charger, "—")
@@ -94,10 +97,13 @@ final class F05FixtureTests: XCTestCase {
 
     func testC01UnavailableSourceAndFreshnessOverrideAvailableCapabilities() {
         for (source, freshness) in [(ReadingSource.unavailable, ReadingFreshness.fresh), (.fixture, .unavailable)] {
-            let reading = PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64,
-                components: [.init(name: "CPU", watts: 9.8)], batteryState: .charging,
-                capabilities: .init(battery: .available, charger: .available, systemDraw: .available, components: .available),
-                freshness: freshness, source: source, chargerWatts: 65, systemWatts: 22.9)
+            let reading = PowerReading(
+                mode: .charging,
+                watts: 42.1,
+                battery: .init(batteryPercentage: 64, batteryState: .charging),
+                telemetry: .init(components: [.init(name: "CPU", watts: 9.8)], chargerWatts: 65, systemWatts: 22.9),
+                observation: .init(capabilities: .init(battery: .available, charger: .available, systemDraw: .available, components: .available), freshness: freshness, source: source)
+            )
             let model = StatusPanelModel(reading: reading)
             XCTAssertEqual(model.title, "No reading")
             XCTAssertEqual([model.battery, model.charger, model.system], ["—", "—", "—"])
@@ -172,9 +178,9 @@ final class F05FixtureTests: XCTestCase {
         let singleRowElement = #"\.accessibilityElement\(children: \.ignore\)\s+\.accessibilityLabel\(content\.label\)\s+\.accessibilityValue\(content\.spokenValue\)"#
         XCTAssertNotNil(source.range(of: singleRowElement, options: .regularExpression))
 
-        let normalPanel = StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {})
+        let normalPanel = StatusPanelView(reading: .sampleCharging, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         let lowPanel = StatusPanelView(reading: .sampleCharging,
-            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {})
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         XCTAssertEqual(normalPanel.panelAccessibilitySummary, battery.voiceOverSummary)
         XCTAssertEqual(lowPanel.panelAccessibilitySummary, battery.voiceOverSummary + ", Low Power Mode on")
     }
@@ -285,11 +291,14 @@ extension F05FixtureTests {
         for source in [ReadingSource.fixture, .unavailable] {
             for freshness in [ReadingFreshness.fresh, .unavailable] {
                 for capability in [Capability.unknown, .unsupported, .permissionRequired, .disconnected] {
-                    let reading = PowerReading(mode: .onBattery, watts: -18.4, batteryPercentage: 64,
-                        components: [.init(name: "CPU", watts: 6.2)], batteryState: .discharging,
-                        capabilities: .init(battery: capability, charger: capability,
-                                            systemDraw: capability, components: capability),
-                        freshness: freshness, source: source, systemWatts: 18.4)
+                    let reading = PowerReading(
+                        mode: .onBattery,
+                        watts: -18.4,
+                        battery: .init(batteryPercentage: 64, batteryState: .discharging),
+                        telemetry: .init(components: [.init(name: "CPU", watts: 6.2)], systemWatts: 18.4),
+                        observation: .init(capabilities: .init(battery: capability, charger: capability,
+                                            systemDraw: capability, components: capability), freshness: freshness, source: source)
+                    )
                     let model = StatusPanelModel(reading: reading)
                     XCTAssertEqual(model.battery, "—")
                     XCTAssertEqual(model.system, "—")
@@ -485,7 +494,8 @@ final class C03ContextMenuTests: XCTestCase {
         let router = AppRouter()
         var destinations: [AppDestination] = []
         router.present = { destinations.append($0) }
-        var about = 0, quit = 0
+        var about = 0
+        var quit = 0
         let menu = StatusItemContextMenu.makeMenu(router: router, preferences: preferences(), componentsAvailable: { true },
                                                 onAbout: { about += 1 }, onQuit: { quit += 1 })
         for index in [2, 3, 5, 6, 8] { menu.performActionForItem(at: index) }
@@ -636,8 +646,12 @@ final class C042StatusItemTests: XCTestCase {
         let unavailable = MenuBarStatusLabel(reading: .unavailable, preferences: preferences)
         XCTAssertEqual(unavailable.symbolName, "bolt.fill")
         XCTAssertEqual(unavailable.accessibilityReading, "No reading yet")
-        let unavailableBattery = PowerReading(mode: .onBattery, watts: -18.4,
-            batteryState: .discharging, capabilities: .init(battery: .unsupported), source: .fixture)
+        let unavailableBattery = PowerReading(
+            mode: .onBattery,
+            watts: -18.4,
+            battery: .init(batteryState: .discharging),
+            observation: .init(capabilities: .init(battery: .unsupported), source: .fixture)
+        )
         XCTAssertEqual(MenuBarStatusLabel(reading: unavailableBattery, preferences: preferences).symbolName, "bolt.fill")
     }
 
@@ -649,14 +663,14 @@ final class C042StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C042FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C042FixtureLaunch.captureRequested(arguments: args + ["--watt-c042-capture-directory", "/tmp"]))
+            XCTAssertTrue(C042FixtureLaunch.captureRequested(arguments: args + ["--watt-c042-capture-directory", FixtureLocations.temporaryDirectory]))
             #endif
-            XCTAssertFalse(C042FixtureLaunch.captureRequested(arguments: args + ["--watt-c041-capture-directory", "/tmp"]))
+            XCTAssertFalse(C042FixtureLaunch.captureRequested(arguments: args + ["--watt-c041-capture-directory", FixtureLocations.temporaryDirectory]))
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.2").story.node, "C04.2")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.3"] {
             XCTAssertFalse(C042FixtureLaunch.matches(arguments: ["--watt-fixture", sibling]))
-            XCTAssertFalse(C042FixtureLaunch.captureRequested(arguments: ["--watt-fixture", sibling, "--watt-c042-capture-directory", "/tmp"]))
+            XCTAssertFalse(C042FixtureLaunch.captureRequested(arguments: ["--watt-fixture", sibling, "--watt-c042-capture-directory", FixtureLocations.temporaryDirectory]))
         }
         for args in [["--watt-fixture=C04.2"], ["--watt-fixture", "C04.2/unknown"],
                      ["--watt-fixture", "C04.2", "--watt-fixture", "C04.1"]] {
@@ -724,8 +738,12 @@ final class C043StatusItemTests: XCTestCase {
         let unavailable = MenuBarStatusLabel(reading: .unavailable, preferences: preferences)
         XCTAssertEqual(unavailable.symbolName, "bolt.fill")
         XCTAssertEqual(unavailable.accessibilityReading, "No reading yet")
-        let unavailableBattery = PowerReading(mode: .charged, watts: 0.0,
-            batteryState: .full, capabilities: .init(battery: .unsupported, charger: .available), source: .fixture)
+        let unavailableBattery = PowerReading(
+            mode: .charged,
+            watts: 0.0,
+            battery: .init(batteryState: .full),
+            observation: .init(capabilities: .init(battery: .unsupported, charger: .available), source: .fixture)
+        )
         XCTAssertEqual(MenuBarStatusLabel(reading: unavailableBattery, preferences: preferences).symbolName, "bolt.fill")
     }
 
@@ -737,14 +755,14 @@ final class C043StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C043FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C043FixtureLaunch.captureRequested(arguments: args + ["--watt-c043-capture-directory", "/tmp"]))
+            XCTAssertTrue(C043FixtureLaunch.captureRequested(arguments: args + ["--watt-c043-capture-directory", FixtureLocations.temporaryDirectory]))
             #endif
-            XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: args + ["--watt-c041-capture-directory", "/tmp"]))
+            XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: args + ["--watt-c041-capture-directory", FixtureLocations.temporaryDirectory]))
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.3").story.node, "C04.3")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2"] {
             XCTAssertFalse(C043FixtureLaunch.matches(arguments: ["--watt-fixture", sibling]))
-            XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: ["--watt-fixture", sibling, "--watt-c043-capture-directory", "/tmp"]))
+            XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: ["--watt-fixture", sibling, "--watt-c043-capture-directory", FixtureLocations.temporaryDirectory]))
         }
         for args in [["--watt-fixture=C04.3"], ["--watt-fixture", "C04.3/unknown"],
                      ["--watt-fixture", "C04.3", "--watt-fixture", "C04.1"]] {
@@ -752,8 +770,8 @@ final class C043StatusItemTests: XCTestCase {
             XCTAssertFalse(C043FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C043FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: ["--watt-c043-capture-directory", "/tmp"]))
-        XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: ["--watt-fixture", "C04.3", "--watt-c042-capture-directory", "/tmp"]))
+        XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: ["--watt-c043-capture-directory", FixtureLocations.temporaryDirectory]))
+        XCTAssertFalse(C043FixtureLaunch.captureRequested(arguments: ["--watt-fixture", "C04.3", "--watt-c042-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -807,7 +825,7 @@ final class C044StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C044FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C044FixtureLaunch.captureRequested(arguments: args + ["--watt-c044-capture-directory", "/tmp"]))
+            XCTAssertTrue(C044FixtureLaunch.captureRequested(arguments: args + ["--watt-c044-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C044FixtureLaunch.matches(arguments: args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -816,12 +834,12 @@ final class C044StatusItemTests: XCTestCase {
             XCTAssertFalse(C043FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C044FixtureLaunch.captureRequested(arguments: args))
             for flag in ["--watt-c041-capture-directory", "--watt-c042-capture-directory", "--watt-c043-capture-directory"] {
-                XCTAssertFalse(C044FixtureLaunch.captureRequested(arguments: args + [flag, "/tmp"]))
+                XCTAssertFalse(C044FixtureLaunch.captureRequested(arguments: args + [flag, FixtureLocations.temporaryDirectory]))
             }
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.4").story.node, "C04.4")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2", "C04.3", "C04.5"] {
-            let args = ["Watt", "--watt-fixture", sibling, "--watt-c044-capture-directory", "/tmp"]
+            let args = ["Watt", "--watt-fixture", sibling, "--watt-c044-capture-directory", FixtureLocations.temporaryDirectory]
             XCTAssertFalse(C044FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C044FixtureLaunch.captureRequested(arguments: args))
         }
@@ -831,7 +849,7 @@ final class C044StatusItemTests: XCTestCase {
             XCTAssertFalse(C044FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C044FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C044FixtureLaunch.captureRequested(arguments: ["--watt-c044-capture-directory", "/tmp"]))
+        XCTAssertFalse(C044FixtureLaunch.captureRequested(arguments: ["--watt-c044-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -853,10 +871,13 @@ final class C045StatusItemTests: XCTestCase {
             for source in [ReadingSource.fixture, .unavailable] {
                 for drawCapability in [Capability.available, .disconnected, .unknown, .unsupported, .permissionRequired] {
                     for draw in [Double?.none, 18.4, 0] {
-                        let reading = PowerReading(mode: .chargerInput, watts: -12,
-                            batteryState: .discharging,
-                            capabilities: .init(battery: .available, charger: .disconnected, systemDraw: drawCapability),
-                            freshness: freshness, source: source, chargerWatts: 65, systemWatts: draw)
+                        let reading = PowerReading(
+                            mode: .chargerInput,
+                            watts: -12,
+                            battery: .init(batteryState: .discharging),
+                            telemetry: .init(chargerWatts: 65, systemWatts: draw),
+                            observation: .init(capabilities: .init(battery: .available, charger: .disconnected, systemDraw: drawCapability), freshness: freshness, source: source)
+                        )
                         let usable = source != .unavailable && freshness == .fresh
                         XCTAssertEqual(reading.value(for: .charger), usable ? -12 : nil)
                         let expected = source != .unavailable && freshness == .fresh && drawCapability == .available ? draw : nil
@@ -869,9 +890,12 @@ final class C045StatusItemTests: XCTestCase {
             }
         }
         for capability in [Capability.available, .unknown, .unsupported, .permissionRequired] {
-            let reading = PowerReading(mode: .charging, watts: 42.1,
-                capabilities: .init(battery: .available, charger: capability, systemDraw: .available),
-                source: .fixture, chargerWatts: 65, systemWatts: 18.4)
+            let reading = PowerReading(
+                mode: .charging,
+                watts: 42.1,
+                telemetry: .init(chargerWatts: 65, systemWatts: 18.4),
+                observation: .init(capabilities: .init(battery: .available, charger: capability, systemDraw: .available), source: .fixture)
+            )
             XCTAssertEqual(reading.value(for: .charger, chargerFallback: .systemDrawWhenDisconnected),
                            reading.value(for: .charger))
         }
@@ -918,7 +942,7 @@ final class C045StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C045FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C045FixtureLaunch.captureRequested(arguments: args + ["--watt-c045-capture-directory", "/tmp"]))
+            XCTAssertTrue(C045FixtureLaunch.captureRequested(arguments: args + ["--watt-c045-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C045FixtureLaunch.matches(arguments: args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -928,12 +952,12 @@ final class C045StatusItemTests: XCTestCase {
             XCTAssertFalse(C044FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C045FixtureLaunch.captureRequested(arguments: args))
             for flag in ["--watt-c041-capture-directory", "--watt-c042-capture-directory", "--watt-c043-capture-directory", "--watt-c044-capture-directory"] {
-                XCTAssertFalse(C045FixtureLaunch.captureRequested(arguments: args + [flag, "/tmp"]))
+                XCTAssertFalse(C045FixtureLaunch.captureRequested(arguments: args + [flag, FixtureLocations.temporaryDirectory]))
             }
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.5").story.node, "C04.5")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2", "C04.3", "C04.4"] {
-            let args = ["Watt", "--watt-fixture", sibling, "--watt-c045-capture-directory", "/tmp"]
+            let args = ["Watt", "--watt-fixture", sibling, "--watt-c045-capture-directory", FixtureLocations.temporaryDirectory]
             XCTAssertFalse(C045FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C045FixtureLaunch.captureRequested(arguments: args))
         }
@@ -943,7 +967,7 @@ final class C045StatusItemTests: XCTestCase {
             XCTAssertFalse(C045FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C045FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C045FixtureLaunch.captureRequested(arguments: ["--watt-c045-capture-directory", "/tmp"]))
+        XCTAssertFalse(C045FixtureLaunch.captureRequested(arguments: ["--watt-c045-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -997,7 +1021,7 @@ final class C046StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C046FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C046FixtureLaunch.captureRequested(arguments: args + ["--watt-c046-capture-directory", "/tmp"]))
+            XCTAssertTrue(C046FixtureLaunch.captureRequested(arguments: args + ["--watt-c046-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C046FixtureLaunch.matches(arguments: args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -1008,12 +1032,12 @@ final class C046StatusItemTests: XCTestCase {
             XCTAssertFalse(C045FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C046FixtureLaunch.captureRequested(arguments: args))
             for flag in ["--watt-c041-capture-directory", "--watt-c042-capture-directory", "--watt-c043-capture-directory", "--watt-c044-capture-directory", "--watt-c045-capture-directory"] {
-                XCTAssertFalse(C046FixtureLaunch.captureRequested(arguments: args + [flag, "/tmp"]))
+                XCTAssertFalse(C046FixtureLaunch.captureRequested(arguments: args + [flag, FixtureLocations.temporaryDirectory]))
             }
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.6").story.node, "C04.6")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2", "C04.3", "C04.4", "C04.5"] {
-            let args = ["Watt", "--watt-fixture", sibling, "--watt-c046-capture-directory", "/tmp"]
+            let args = ["Watt", "--watt-fixture", sibling, "--watt-c046-capture-directory", FixtureLocations.temporaryDirectory]
             XCTAssertFalse(C046FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C046FixtureLaunch.captureRequested(arguments: args))
         }
@@ -1023,7 +1047,7 @@ final class C046StatusItemTests: XCTestCase {
             XCTAssertFalse(C046FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C046FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C046FixtureLaunch.captureRequested(arguments: ["--watt-c046-capture-directory", "/tmp"]))
+        XCTAssertFalse(C046FixtureLaunch.captureRequested(arguments: ["--watt-c046-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -1080,7 +1104,7 @@ final class C047StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C047FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C047FixtureLaunch.captureRequested(arguments: args + ["--watt-c047-capture-directory", "/tmp"]))
+            XCTAssertTrue(C047FixtureLaunch.captureRequested(arguments: args + ["--watt-c047-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C047FixtureLaunch.matches(arguments: args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -1092,12 +1116,12 @@ final class C047StatusItemTests: XCTestCase {
             XCTAssertFalse(C046FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C047FixtureLaunch.captureRequested(arguments: args))
             for flag in ["--watt-c041-capture-directory", "--watt-c042-capture-directory", "--watt-c043-capture-directory", "--watt-c044-capture-directory", "--watt-c045-capture-directory", "--watt-c046-capture-directory"] {
-                XCTAssertFalse(C047FixtureLaunch.captureRequested(arguments: args + [flag, "/tmp"]))
+                XCTAssertFalse(C047FixtureLaunch.captureRequested(arguments: args + [flag, FixtureLocations.temporaryDirectory]))
             }
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.7").story.node, "C04.7")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2", "C04.3", "C04.4", "C04.5", "C04.6", "C04.8"] {
-            let args = ["Watt", "--watt-fixture", sibling, "--watt-c047-capture-directory", "/tmp"]
+            let args = ["Watt", "--watt-fixture", sibling, "--watt-c047-capture-directory", FixtureLocations.temporaryDirectory]
             XCTAssertFalse(C047FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C047FixtureLaunch.captureRequested(arguments: args))
         }
@@ -1107,7 +1131,7 @@ final class C047StatusItemTests: XCTestCase {
             XCTAssertFalse(C047FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C047FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C047FixtureLaunch.captureRequested(arguments: ["--watt-c047-capture-directory", "/tmp"]))
+        XCTAssertFalse(C047FixtureLaunch.captureRequested(arguments: ["--watt-c047-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -1152,7 +1176,7 @@ final class C048StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C048FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C048FixtureLaunch.captureRequested(arguments: args + ["--watt-c048-capture-directory", "/tmp"]))
+            XCTAssertTrue(C048FixtureLaunch.captureRequested(arguments: args + ["--watt-c048-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C048FixtureLaunch.matches(arguments: args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -1164,12 +1188,12 @@ final class C048StatusItemTests: XCTestCase {
             XCTAssertFalse(C046FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C048FixtureLaunch.captureRequested(arguments: args))
             for flag in ["--watt-c041-capture-directory", "--watt-c042-capture-directory", "--watt-c043-capture-directory", "--watt-c044-capture-directory", "--watt-c045-capture-directory", "--watt-c046-capture-directory", "--watt-c047-capture-directory"] {
-                XCTAssertFalse(C048FixtureLaunch.captureRequested(arguments: args + [flag, "/tmp"]))
+                XCTAssertFalse(C048FixtureLaunch.captureRequested(arguments: args + [flag, FixtureLocations.temporaryDirectory]))
             }
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.8").story.node, "C04.8")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2", "C04.3", "C04.4", "C04.5", "C04.6", "C04.7"] {
-            let args = ["Watt", "--watt-fixture", sibling, "--watt-c048-capture-directory", "/tmp"]
+            let args = ["Watt", "--watt-fixture", sibling, "--watt-c048-capture-directory", FixtureLocations.temporaryDirectory]
             XCTAssertFalse(C048FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C048FixtureLaunch.captureRequested(arguments: args))
         }
@@ -1179,7 +1203,7 @@ final class C048StatusItemTests: XCTestCase {
             XCTAssertFalse(C048FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C048FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C048FixtureLaunch.captureRequested(arguments: ["--watt-c048-capture-directory", "/tmp"]))
+        XCTAssertFalse(C048FixtureLaunch.captureRequested(arguments: ["--watt-c048-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -1226,7 +1250,7 @@ final class C049StatusItemTests: XCTestCase {
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C049FixtureLaunch.matches(arguments: args))
             XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
-            XCTAssertTrue(C049FixtureLaunch.captureRequested(arguments: args + ["--watt-c049-capture-directory", "/tmp"]))
+            XCTAssertTrue(C049FixtureLaunch.captureRequested(arguments: args + ["--watt-c049-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C049FixtureLaunch.matches(arguments: args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))
@@ -1238,12 +1262,12 @@ final class C049StatusItemTests: XCTestCase {
             XCTAssertFalse(C046FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C049FixtureLaunch.captureRequested(arguments: args))
             for flag in ["--watt-c041-capture-directory", "--watt-c042-capture-directory", "--watt-c043-capture-directory", "--watt-c044-capture-directory", "--watt-c045-capture-directory", "--watt-c046-capture-directory", "--watt-c047-capture-directory", "--watt-c048-capture-directory"] {
-                XCTAssertFalse(C049FixtureLaunch.captureRequested(arguments: args + [flag, "/tmp"]))
+                XCTAssertFalse(C049FixtureLaunch.captureRequested(arguments: args + [flag, FixtureLocations.temporaryDirectory]))
             }
         }
         XCTAssertEqual(try ScenarioRegistry.resolve("C04.9").story.node, "C04.9")
         for sibling in ["C01", "C02", "C03", "C04.1", "C04.2", "C04.3", "C04.4", "C04.5", "C04.6", "C04.7", "C04.8"] {
-            let args = ["Watt", "--watt-fixture", sibling, "--watt-c049-capture-directory", "/tmp"]
+            let args = ["Watt", "--watt-fixture", sibling, "--watt-c049-capture-directory", FixtureLocations.temporaryDirectory]
             XCTAssertFalse(C049FixtureLaunch.matches(arguments: args))
             XCTAssertFalse(C049FixtureLaunch.captureRequested(arguments: args))
         }
@@ -1253,7 +1277,7 @@ final class C049StatusItemTests: XCTestCase {
             XCTAssertFalse(C049FixtureLaunch.matches(arguments: args))
         }
         XCTAssertFalse(C049FixtureLaunch.matches(arguments: []))
-        XCTAssertFalse(C049FixtureLaunch.captureRequested(arguments: ["--watt-c049-capture-directory", "/tmp"]))
+        XCTAssertFalse(C049FixtureLaunch.captureRequested(arguments: ["--watt-c049-capture-directory", FixtureLocations.temporaryDirectory]))
     }
 
     func testExactReferenceGeometryAndReusedOneXBitmap() throws {
@@ -1290,20 +1314,20 @@ final class C0410StatusItemTests: XCTestCase {
             XCTAssertNoThrow(try ScenarioRegistry.resolve("C04.10").story.requireRenderTarget())
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C0410FixtureLaunch.matches(arguments: args))
-            XCTAssertTrue(C0410FixtureLaunch.captureRequested(arguments: args + ["--watt-c0410-capture-directory", "/tmp"]))
+            XCTAssertTrue(C0410FixtureLaunch.captureRequested(arguments: args + ["--watt-c0410-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C0410FixtureLaunch.matches(arguments: args))
             #endif
             XCTAssertFalse(C0410FixtureLaunch.captureRequested(arguments: args))
             for n in 1...9 {
-                XCTAssertFalse(C0410FixtureLaunch.captureRequested(arguments: args + ["--watt-c04\(n)-capture-directory", "/tmp"]))
+                XCTAssertFalse(C0410FixtureLaunch.captureRequested(arguments: args + ["--watt-c04\(n)-capture-directory", FixtureLocations.temporaryDirectory]))
             }
         }
         for story in ScenarioRegistry.stories where story.id != "C04.10" {
             XCTAssertFalse(C0410FixtureLaunch.captureRequested(arguments:
-                ["Watt", "--watt-fixture", story.id, "--watt-c0410-capture-directory", "/tmp"]))
+                ["Watt", "--watt-fixture", story.id, "--watt-c0410-capture-directory", FixtureLocations.temporaryDirectory]))
         }
-        for args in [[], ["--watt-c0410-capture-directory", "/tmp"],
+        for args in [[], ["--watt-c0410-capture-directory", FixtureLocations.temporaryDirectory],
                      ["--watt-fixture", "C04.10/unknown"],
                      ["--watt-fixture", "C04.10", "--watt-fixture", "C04.1"]] {
             XCTAssertFalse(C0410FixtureLaunch.matches(arguments: args))
@@ -1351,20 +1375,20 @@ final class C0411StatusItemTests: XCTestCase {
             XCTAssertNoThrow(try ScenarioRegistry.resolve("C04.11").story.requireRenderTarget())
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C0411FixtureLaunch.matches(arguments: args))
-            XCTAssertTrue(C0411FixtureLaunch.captureRequested(arguments: args + ["--watt-c0411-capture-directory", "/tmp"]))
+            XCTAssertTrue(C0411FixtureLaunch.captureRequested(arguments: args + ["--watt-c0411-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C0411FixtureLaunch.matches(arguments: args))
             #endif
             XCTAssertFalse(C0411FixtureLaunch.captureRequested(arguments: args))
             for n in 1...10 {
-                XCTAssertFalse(C0411FixtureLaunch.captureRequested(arguments: args + ["--watt-c04\(n)-capture-directory", "/tmp"]))
+                XCTAssertFalse(C0411FixtureLaunch.captureRequested(arguments: args + ["--watt-c04\(n)-capture-directory", FixtureLocations.temporaryDirectory]))
             }
         }
         for story in ScenarioRegistry.stories where story.id != "C04.11" {
             XCTAssertFalse(C0411FixtureLaunch.captureRequested(arguments:
-                ["Watt", "--watt-fixture", story.id, "--watt-c0411-capture-directory", "/tmp"]))
+                ["Watt", "--watt-fixture", story.id, "--watt-c0411-capture-directory", FixtureLocations.temporaryDirectory]))
         }
-        for args in [[], ["--watt-c0411-capture-directory", "/tmp"],
+        for args in [[], ["--watt-c0411-capture-directory", FixtureLocations.temporaryDirectory],
                      ["--watt-fixture", "C04.11/unknown"],
                      ["--watt-fixture", "C04.11", "--watt-fixture", "C04.1"]] {
             XCTAssertFalse(C0411FixtureLaunch.matches(arguments: args))
@@ -1411,20 +1435,20 @@ final class C0412StatusItemTests: XCTestCase {
             XCTAssertNoThrow(try ScenarioRegistry.resolve("C04.12").story.requireRenderTarget())
             #if !SWIFT_PACKAGE
             XCTAssertTrue(C0412FixtureLaunch.matches(arguments: args))
-            XCTAssertTrue(C0412FixtureLaunch.captureRequested(arguments: args + ["--watt-c0412-capture-directory", "/tmp"]))
+            XCTAssertTrue(C0412FixtureLaunch.captureRequested(arguments: args + ["--watt-c0412-capture-directory", FixtureLocations.temporaryDirectory]))
             #else
             XCTAssertFalse(C0412FixtureLaunch.matches(arguments: args))
             #endif
             XCTAssertFalse(C0412FixtureLaunch.captureRequested(arguments: args))
             for n in 1...11 {
-                XCTAssertFalse(C0412FixtureLaunch.captureRequested(arguments: args + ["--watt-c04\(n)-capture-directory", "/tmp"]))
+                XCTAssertFalse(C0412FixtureLaunch.captureRequested(arguments: args + ["--watt-c04\(n)-capture-directory", FixtureLocations.temporaryDirectory]))
             }
         }
         for story in ScenarioRegistry.stories where story.id != "C04.12" {
             XCTAssertFalse(C0412FixtureLaunch.captureRequested(arguments:
-                ["Watt", "--watt-fixture", story.id, "--watt-c0412-capture-directory", "/tmp"]))
+                ["Watt", "--watt-fixture", story.id, "--watt-c0412-capture-directory", FixtureLocations.temporaryDirectory]))
         }
-        for args in [[], ["--watt-c0412-capture-directory", "/tmp"],
+        for args in [[], ["--watt-c0412-capture-directory", FixtureLocations.temporaryDirectory],
                      ["--watt-fixture", "C04.12/unknown"],
                      ["--watt-fixture", "C04.12", "--watt-fixture", "C04.1"]] {
             XCTAssertFalse(C0412FixtureLaunch.matches(arguments: args))

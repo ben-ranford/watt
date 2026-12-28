@@ -138,7 +138,7 @@ final class HelperAdministrationTests: XCTestCase {
         let data = try HelperWire.encode(request)
         XCTAssertEqual(try HelperWire.decodeRequest(data), request)
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        object["source"] = "/tmp/not-the-protected-copy"
+        object["source"] = FixtureLocations.path("tmp", "not-the-protected-copy")
         XCTAssertThrowsError(try HelperWire.decodeRequest(try JSONSerialization.data(withJSONObject: object)))
         XCTAssertFalse(HelperRequest(command: .removeHelper, generation: UUID()).isAdmitted)
         XCTAssertFalse(HelperRequest(command: .updateHelper, generation: UUID(), authorizationForm: form(count: 31)).isAdmitted)
@@ -179,7 +179,7 @@ final class HelperAdministrationTests: XCTestCase {
 
     func testHelperBuildsInstallerArgumentsFromTheRecordOnly() async throws {
         let installed = try record()
-        let executable = "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app/Contents/MacOS/WattHelperInstaller"
+        let executable = FixtureLocations.path("Library", "Application Support", "Watt", "generations", "11111111-2222-4333-8444-555555555555-2", "Watt.app", "Contents", "MacOS", "WattHelperInstaller")
         XCTAssertEqual(HelperAdministrationArguments.installerExecutable(record: installed), executable)
         let remove = HelperAdministrationArguments.remove(record: installed)
         XCTAssertEqual(remove.executable, executable)
@@ -258,7 +258,7 @@ final class HelperAdministrationTests: XCTestCase {
     func testProtectedRemovalKeepsOsascriptForTheFallbackAndSkipsItWhenTheHelperFinishes() async throws {
         let installed = try record()
         let expected = HelperBundleInstall.Command(
-            executable: "/Library/Application Support/Watt/generations/11111111-2222-4333-8444-555555555555-2/Watt.app/Contents/MacOS/WattHelperInstaller",
+            executable: FixtureLocations.path("Library", "Application Support", "Watt", "generations", "11111111-2222-4333-8444-555555555555-2", "Watt.app", "Contents", "MacOS", "WattHelperInstaller"),
             arguments: ["--remove-helper", "--installation", "11111111-2222-4333-8444-555555555555", "--generation", "2"],
             privileged: true)
         var commands: [HelperBundleInstall.Command] = []
@@ -304,7 +304,7 @@ final class HelperAdministrationTests: XCTestCase {
     }
 
     func testLaunchUpdateUsesTheHelperOnlyForThePinnedCopy() async {
-        let bundle = URL(fileURLWithPath: "/Applications/Watt.app")
+        let bundle = URL(fileURLWithPath: FixtureLocations.installedApp)
         let pinned = HelperAdministrationRouteFacts(protectedRecordExists: true, helperAnswersPing: true, runningAppIsPinnedCopy: true)
         let unpinned = HelperAdministrationRouteFacts(protectedRecordExists: true, helperAnswersPing: true, runningAppIsPinnedCopy: false)
         let counts = AdministrationCounts()

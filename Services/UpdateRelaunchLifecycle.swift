@@ -55,7 +55,7 @@ protocol AppInstanceRegistry {
 }
 
 extension AppInstanceRegistry {
-    func bundleURL(of instance: AppInstance) -> URL? { nil }
+    func bundleURL(of _: AppInstance) -> URL? { nil }
 }
 
 /// A new Watt replaces only an older copy of the same bundle id.

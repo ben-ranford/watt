@@ -12,6 +12,7 @@ import base64
 import json
 import sys
 from pathlib import Path
+from release_paths import checked_artifact_path
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,6 +36,7 @@ def settings(root: Path = ROOT) -> list[tuple[str, str]]:
 
 def check_plist(path: Path, root: Path = ROOT) -> None:
     import plistlib
+    path = checked_artifact_path(path)
     info = plistlib.loads(path.read_bytes())
     expected = dict(settings(root))
     compiled = {
@@ -57,7 +59,7 @@ def main() -> None:
             raise ValueError('usage: print_release_update_settings.py [--check-plist Info.plist]')
         for name, value in settings():
             print(name + '=' + value)
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, KeyError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

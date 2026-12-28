@@ -66,7 +66,8 @@ public enum ProtectedUpdatePackage {
               info.st_nlink == 1, info.st_mode & 0o077 == 0, info.st_size >= 0, info.st_size <= limit else {
             throw MaintenanceProtocolError.invalidRequest
         }
-        var bytes = Data(), buffer = [UInt8](repeating: 0, count: 65536)
+        var bytes = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
         while true {
             let count = Darwin.read(fd, &buffer, buffer.count)
             if count < 0 && errno == EINTR { continue }
@@ -122,9 +123,11 @@ public final class SharedUpdateProcessLauncher {
         }
         let requirement = try ExactCodeIdentity.requirement(hashes: allowedHashes, identifier: request.identity)
         let hash = try ExactCodeIdentity.verify(at: application, requirement: requirement)
-        let child = Process(), input = Pipe(), output = Pipe()
+        let child = Process()
+        let input = Pipe()
+        let output = Pipe()
         child.executableURL = executable; child.arguments = ["--watt-update-handshake"]
-        child.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory()]
+        child.environment = ["PATH": SystemFilePaths.executableSearchPath, "HOME": NSHomeDirectory()]
         child.standardInput = input; child.standardOutput = output; child.standardError = FileHandle.nullDevice
         try child.run()
         try input.fileHandleForReading.close(); try output.fileHandleForWriting.close()
@@ -181,8 +184,8 @@ public struct DetachedRelaunchCommand: Equatable, Sendable {
 public enum UpdateInstallRelaunch {
     public static let argument = "--watt-update-relaunch"
     public static let predecessorArgument = "--watt-predecessor-pid"
-    public static let shell = "/bin/sh"
-    public static let open = "/usr/bin/open"
+    public static let shell = SystemFilePaths.shell
+    public static let open = SystemFilePaths.open
     /// Gap between checks that the process being replaced has exited.
     /// A 50 ms sleep cannot coalesce, so the waiter wakes twenty times a second.
     public static let predecessorWaitInterval: TimeInterval = 0.25
@@ -306,7 +309,8 @@ public final class ProtectedUpdateSession {
         parent = try MaintenanceProcessWitness.observeLive(pid: envelope.request.parent.pid)
         let root = environment.directory
         let journal = try ProtectedUpdatePackage.privateDirectory(root.appendingPathComponent("update-journal"))
-        var descriptors = [journal], acquired: [Int32] = []
+        var descriptors = [journal]
+        var acquired: [Int32] = []
         var staging: Int32 = -1
         do {
             staging = try ProtectedUpdatePackage.privateDirectory(root.appendingPathComponent("update-staging")); descriptors.append(staging)
@@ -396,7 +400,10 @@ public final class ProtectedUpdateSession {
             guard index < locks.count else { throw MaintenanceProtocolError.invalidRequest }
             let visible = try ProtectedUpdatePackage.privateDirectory(environment.directory.appendingPathComponent(item.1))
             defer { close(visible) }
-            var held = stat(), current = stat(), heldLock = stat(), currentLock = stat()
+            var held = stat()
+            var current = stat()
+            var heldLock = stat()
+            var currentLock = stat()
             guard fstat(item.0, &held) == 0, fstat(visible, &current) == 0,
                   held.st_dev == current.st_dev, held.st_ino == current.st_ino,
                   fstat(locks[index], &heldLock) == 0,
@@ -405,7 +412,8 @@ public final class ProtectedUpdateSession {
                 throw MaintenanceProtocolError.invalidRequest
             }
         }
-        let bytes = try JSONEncoder().encode(record), temporary = ".protected-update-" + UUID().uuidString
+        let bytes = try JSONEncoder().encode(record)
+        let temporary = ".protected-update-" + UUID().uuidString
         guard bytes.count <= 65536 else { throw MaintenanceProtocolError.oversized }
         let fd = openat(journal, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw MaintenanceProtocolError.invalidRequest }; defer { close(fd); unlinkat(journal, temporary, 0) }

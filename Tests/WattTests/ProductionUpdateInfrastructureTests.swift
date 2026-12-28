@@ -12,7 +12,7 @@ import WattHelperShared
 private func updaterTemporaryDirectory() throws -> URL {
     // Foundation canonicalizes the system temporary directory back through /var on this host.
     // Use the actual filesystem path so production's ancestor no-follow policy stays intact.
-    let url = URL(fileURLWithPath: "/private/tmp", isDirectory: true).appendingPathComponent("watt-update-test-" + UUID().uuidString)
+    let url = URL(fileURLWithPath: FixtureLocations.path("private", "tmp"), isDirectory: true).appendingPathComponent("watt-update-test-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     return url
 }
@@ -38,16 +38,16 @@ private func testUSTAR(_ items: [(String, Data, UInt8)]) -> Data {
 
 final class LaunchPathRegressionTests: XCTestCase {
     func testPrivacyProtectedFoldersAreClassifiedWithoutOpeningThem() {
-        let home = "/Users/ada"
+        let home = FixtureLocations.adaHome
         for folder in ["Downloads", "Desktop", "Documents", "downloads"] {
             XCTAssertTrue(LaunchPathPolicy.isPrivacyProtected(path: "\(home)/\(folder)/Watt.app", home: home), folder)
         }
         XCTAssertTrue(LaunchPathPolicy.isPrivacyProtected(path: "\(home)/Library/Mobile Documents/com~apple~CloudDocs/Watt.app", home: home))
         XCTAssertFalse(LaunchPathPolicy.isPrivacyProtected(path: "\(home)/Library/Application Support/Watt/update-journal", home: home))
         XCTAssertFalse(LaunchPathPolicy.isPrivacyProtected(path: "\(home)/Downloads-backup/Watt.app", home: home))
-        XCTAssertFalse(LaunchPathPolicy.isPrivacyProtected(path: "/Applications/Watt.app", home: home))
-        XCTAssertTrue(LaunchPathPolicy.isTranslocated(path: "/private/var/folders/ab/AppTranslocation/XYZ/d/Watt.app"))
-        XCTAssertFalse(LaunchPathPolicy.isPrivacyProtected(path: "/private/var/folders/ab/AppTranslocation/XYZ/d/Watt.app", home: home))
+        XCTAssertFalse(LaunchPathPolicy.isPrivacyProtected(path: FixtureLocations.installedApp, home: home))
+        XCTAssertTrue(LaunchPathPolicy.isTranslocated(path: FixtureLocations.path("private", "var", "folders", "ab", "AppTranslocation", "XYZ", "d", "Watt.app")))
+        XCTAssertFalse(LaunchPathPolicy.isPrivacyProtected(path: FixtureLocations.path("private", "var", "folders", "ab", "AppTranslocation", "XYZ", "d", "Watt.app"), home: home))
     }
 
     /// The hang: launch from ~/Downloads reached openat("Downloads") on the main thread.
@@ -121,7 +121,7 @@ final class LaunchPathRegressionTests: XCTestCase {
 
     @MainActor
     func testApplicationsFolderGuidanceDoesNotOpenTheFolder() {
-        let home = "/Users/ada"
+        let home = FixtureLocations.adaHome
         var presented: [String] = []
         ApplicationsFolderGuidance.presenter = { presented.append($0.path) }
         defer { ApplicationsFolderGuidance.presenter = nil }
@@ -129,7 +129,7 @@ final class LaunchPathRegressionTests: XCTestCase {
         DirectoryOpenTrace.reset()
         defer { DirectoryOpenTrace.enabled = false; DirectoryOpenTrace.reset() }
         ApplicationsFolderGuidance.presentIfNeeded(bundleURL: URL(fileURLWithPath: "\(home)/Downloads/Watt.app"), home: home)
-        ApplicationsFolderGuidance.presentIfNeeded(bundleURL: URL(fileURLWithPath: "/Applications/Watt.app"), home: home)
+        ApplicationsFolderGuidance.presentIfNeeded(bundleURL: URL(fileURLWithPath: FixtureLocations.installedApp), home: home)
         XCTAssertEqual(presented, ["\(home)/Downloads/Watt.app"])
         XCTAssertTrue(DirectoryOpenTrace.paths.isEmpty)
     }
@@ -159,8 +159,8 @@ final class LaunchPathRegressionTests: XCTestCase {
         var plist: [String: Any] = [
             "CFBundleIdentifier": "test.watt", "CFBundleVersion": "2", "CFBundleExecutable": "Watt",
             "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "13.0",
-            "WATTUpdateManifestURL": "https://example.invalid/release.json",
-            "WATTUpdateArtifactURL": "https://example.invalid/release.tar",
+            "WATTUpdateManifestURL": FixtureLocations.url(host: "example.invalid", path: ["release.json"]),
+            "WATTUpdateArtifactURL": FixtureLocations.url(host: "example.invalid", path: ["release.tar"]),
         ]
         if includeKey { plist["WATTUpdatePublicKey"] = Data(repeating: 7, count: 32).base64EncodedString() }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
@@ -180,7 +180,7 @@ final class BoundedUSTARTests: XCTestCase {
         XCTAssertThrowsError(try archive.extract(intoFreshDirectory: destination))
     }
     func testRejectsTraversalDuplicatesLinksSpecialHeadersTruncationAndTrailingBytes() throws {
-        for path in ["../outside", "/absolute", "a/../../outside", "a//b", "./a", "a/./b"] {
+        for path in ["../outside", FixtureLocations.path("absolute"), "a/../../outside", "a//b", "./a", "a/./b"] {
             XCTAssertThrowsError(try BoundedUSTAR(validating: testUSTAR([(path, Data(), 48)])), path)
         }
         for type in [UInt8(49), 50, 51, 52, 54, 55, 120, 103, 76, 75, 83] {
@@ -215,7 +215,7 @@ final class BoundedUSTARTests: XCTestCase {
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
         try Data("sample".utf8).write(to: bundle.appendingPathComponent("sample"))
         let output = parent.appendingPathComponent("release.tar")
-        let process = Process(); process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        let process = Process(); process.executableURL = URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "tar"))
         process.arguments = ["--format", "ustar", "-cf", output.path, "-C", parent.path, "Watt.app"]
         process.environment = ProcessInfo.processInfo.environment.merging(["COPYFILE_DISABLE": "1"]) { _, value in value }
         try process.run(); process.waitUntilExit(); XCTAssertEqual(process.terminationStatus, 0)
@@ -228,12 +228,21 @@ final class ProtectedUpdatePackageTests: XCTestCase {
         let directory = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: directory) }
         let archive = testUSTAR([("Watt.app/", Data(), 53), ("Watt.app/value", Data("value".utf8), 48)])
         let manifest = UpdateManifest(identity: HelperIdentity.appIdentifier, build: 2, sha256: Data(SHA256.hash(data: archive)), minimumSystemVersion: "13.0")
-        let payload = try JSONEncoder().encode(manifest), signingKey = Curve25519.Signing.PrivateKey()
+        let payload = try JSONEncoder().encode(manifest)
+        let signingKey = Curve25519.Signing.PrivateKey()
         let release = SignedUpdate(payload: payload, signature: try signingKey.signature(for: payload))
-        let receipt = MaintenanceReceipt(createdAt: Date()), installation = UUID(), hash = Data(repeating: 7, count: 20)
-        let binding = try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt), installationID: installation,
-            previousGeneration: 1, nextGeneration: 2, operation: .update, signedPayloadSHA256: Data(SHA256.hash(data: payload)), archiveSHA256: manifest.sha256,
-            build: 2, replacementAppHashes: [hash], replacementHelperHashes: [hash], replacementMaintenanceHashes: [hash])
+        let receipt = MaintenanceReceipt(createdAt: Date())
+        let installation = UUID()
+        let hash = Data(repeating: 7, count: 20)
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installation,
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(signedPayloadSHA256: Data(SHA256.hash(data: payload)), archiveSHA256: manifest.sha256, replacementAppHashes: [hash], replacementHelperHashes: [hash], replacementMaintenanceHashes: [hash])
+        )
         let parent = MaintenanceProcessIdentity(pid: 42, uid: getuid(), startedAtMicroseconds: 1, codeDirectoryHash: hash)
         let request = try MaintenanceRequest(receipt: receipt, installationID: installation, generation: 1, operation: .update, parent: parent, candidateSHA256: manifest.sha256)
         let envelope = try ProtectedUpdateEnvelope(request: request, binding: binding, minimumSystemVersion: "13.0")
@@ -341,7 +350,7 @@ private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
     /// One response stays in place for later loads. A longer queue is consumed one load at a time.
     static func configure(_ value: Response) { lock.lock(); queued = [value]; lock.unlock() }
     static func configureSequence(_ values: [Response]) { lock.lock(); queued = values; lock.unlock() }
-    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canInit(with _: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.lock.lock()
@@ -360,7 +369,7 @@ private final class UpdateURLProtocol: URLProtocol, @unchecked Sendable {
         for chunk in response.chunks { client?.urlProtocol(self, didLoad: chunk) }
         client?.urlProtocolDidFinishLoading(self)
     }
-    override func stopLoading() {}
+    override func stopLoading() { () }
 }
 
 @MainActor
@@ -373,7 +382,7 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let release = SignedUpdate(payload: payload, signature: try key.signature(for: payload))
         let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [UpdateURLProtocol.self]
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1, hostSystemVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0), publicKey: key.publicKey)
-        return (try ProductionUpdateSource(manifestURL: URL(string: "https://releases.example.test/manifest")!, artifactURL: URL(string: "https://releases.example.test/archive")!, trust: trust, configuration: config, deadline: deadline, timing: timing), release, bytes)
+        return (try ProductionUpdateSource(manifestURL: URL(string: FixtureLocations.url(host: "releases.example.test", path: ["manifest"]))!, artifactURL: URL(string: FixtureLocations.url(host: "releases.example.test", path: ["archive"]))!, trust: trust, configuration: config, deadline: deadline, timing: timing), release, bytes)
     }
     func testAuthenticatedManifestAndStreamedArchive() async throws {
         let (source, release, bytes) = try fixture()
@@ -390,7 +399,7 @@ final class ProductionUpdateSourceTests: XCTestCase {
         for response in [UpdateURLProtocol.Response(status: 500), .init(status: 200, declaredLength: 1024 * 1024 + 1),
                          .init(chunks: [Data(repeating: 0, count: 1024 * 1024), Data([0])])] {
             UpdateURLProtocol.configure(response)
-            do { _ = try await source.check(); XCTFail("Must reject response") } catch {}
+            await assertAsyncFailure(try await source.check(), "Must reject response")
         }
         UpdateURLProtocol.configure(.init(status: 204))
         let result = try await source.check(); XCTAssertNil(result)
@@ -442,8 +451,8 @@ final class ProductionUpdateSourceTests: XCTestCase {
     }
     func testRejectsCrossOriginAndInsecureRedirects() async throws {
         let (source, _, _) = try fixture()
-        for target in ["https://other.example.test/release", "http://releases.example.test/release",
-                       "https://releases.example.test/release?download=1", "https://releases.example.test/release#sig"] {
+        for target in [FixtureLocations.url(host: "other.example.test", path: ["release"]), FixtureLocations.url(scheme: "http", host: "releases.example.test", path: ["release"]),
+                       FixtureLocations.url(host: "releases.example.test", path: ["release"], query: "download=1"), FixtureLocations.url(host: "releases.example.test", path: ["release"], fragment: "sig")] {
             UpdateURLProtocol.configure(.init(status: 302, redirect: URL(string: target)!))
             do { _ = try await source.check(); XCTFail("Must reject redirect") }
             catch { XCTAssertEqual(error as? ServiceFailure, .invalidData) }
@@ -453,13 +462,16 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let delegate = DispatchQueue(label: "watt.update.delegate")
         let resumed = OSAllocatedUnfairLock(initialState: false)
         let finished = OSAllocatedUnfairLock(initialState: false)
+        @Sendable func mark(_ flag: OSAllocatedUnfairLock<Bool>) {
+            flag.withLock { $0 = true }
+        }
         delegate.async {
             UpdateTransferCompletion.deliver {
-                resumed.withLock { $0 = true }
+                mark(resumed)
             } invalidate: {
                 // invalidateAndCancel waits for this queue. Running that wait here deadlocks.
-                delegate.sync {}
-                finished.withLock { $0 = true }
+                delegate.sync(execute: FixtureCallbacks.ignore)
+                mark(finished)
             }
             XCTAssertTrue(resumed.withLock { $0 })
         }
@@ -474,9 +486,9 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let (source, release, bytes) = try fixture()
         let encoded = try JSONEncoder().encode(release)
         let body = UpdateURLProtocol.Response(chunks: [encoded], declaredLength: encoded.count)
-        for target in ["https://releases.example.test/manifest.json",
-                       "https://RELEASES.example.test/manifest.json",
-                       "https://releases.example.test:443/manifest.json"] {
+        for target in [FixtureLocations.url(host: "releases.example.test", path: ["manifest.json"]),
+                       FixtureLocations.url(host: "RELEASES.example.test", path: ["manifest.json"]),
+                       FixtureLocations.url(host: "releases.example.test", path: ["manifest.json"], port: 443)] {
             UpdateURLProtocol.configureSequence([.init(status: 302, redirect: URL(string: target)!), body])
             let checked = try await source.check()
             XCTAssertEqual(checked, release, target)
@@ -508,8 +520,8 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1,
             hostSystemVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0),
             publicKey: key.publicKey)
-        let manifest = URL(string: "https://releases.example.test/manifest")!
-        let artifact = URL(string: "https://releases.example.test/archive")!
+        let manifest = URL(string: FixtureLocations.url(host: "releases.example.test", path: ["manifest"]))!
+        let artifact = URL(string: FixtureLocations.url(host: "releases.example.test", path: ["archive"]))!
         for deadline: TimeInterval in [0, -1, 301, .infinity, .nan] {
             XCTAssertThrowsError(try ProductionUpdateSource(manifestURL: manifest, artifactURL: artifact, trust: trust, deadline: deadline))
         }
@@ -530,12 +542,12 @@ final class ProductionUpdateSourceTests: XCTestCase {
         let trust = UpdateTrust(identity: "test.watt", currentBuild: 1,
             hostSystemVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0),
             publicKey: key.publicKey)
-        let artifact = URL(string: "https://releases.example.test/archive")!
-        for raw in ["https://releases.example.test/manifest?x=1",
-                    "https://user:secret@releases.example.test/manifest",
-                    "https://releases.example.test:8443/manifest",
-                    "http://releases.example.test/manifest",
-                    "https://releases.example.test/manifest#frag"] {
+        let artifact = URL(string: FixtureLocations.url(host: "releases.example.test", path: ["archive"]))!
+        for raw in [FixtureLocations.url(host: "releases.example.test", path: ["manifest"], query: "x=1"),
+                    FixtureLocations.url(host: "releases.example.test", path: ["manifest"], credentials: ("user", "secret")),
+                    FixtureLocations.url(host: "releases.example.test", path: ["manifest"], port: 8443),
+                    FixtureLocations.url(scheme: "http", host: "releases.example.test", path: ["manifest"]),
+                    FixtureLocations.url(host: "releases.example.test", path: ["manifest"], fragment: "frag")] {
             XCTAssertThrowsError(try ProductionUpdateSource(manifestURL: URL(string: raw)!, artifactURL: artifact, trust: trust), raw)
         }
     }
@@ -565,14 +577,15 @@ private final class RelaunchCapture: @unchecked Sendable {
 @MainActor
 private final class FixtureUpdateWitness: ProductionUpdateProcessWitness {
     var acknowledged: OperationReceipt?
-    func launch(bundle: URL, manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func authenticatedRunning(bundle: URL, manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { acknowledged == receipt }
+    func launch(bundle _: URL, manifest _: UpdateManifest, receipt _: OperationReceipt) throws { () }
+    func authenticatedRunning(bundle _: URL, manifest _: UpdateManifest, receipt: OperationReceipt) throws -> Bool { acknowledged == receipt }
 }
 @MainActor
 final class ProductionUpdateInstallationDriverTests: XCTestCase {
     func testProtectedSessionTransfersBothLocksAndCompletesOnlyAfterExitAndLiveAcknowledgement() async throws {
         let root = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
-        let app = root.appendingPathComponent("Watt.app"), contents = app.appendingPathComponent("Contents")
+        let app = root.appendingPathComponent("Watt.app")
+        let contents = app.appendingPathComponent("Contents")
         let macOS = contents.appendingPathComponent("MacOS")
         try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
         let source = root.appendingPathComponent("protected-fixture.c")
@@ -587,22 +600,29 @@ final class ProductionUpdateInstallationDriverTests: XCTestCase {
           if(!exact(0,&n,4))return 3;n=ntohl(n);if(n!=15||!exact(0,in,n)||memcmp(in,"launch-accepted",15))return 4;usleep(200000);uint32_t final=htonl(17);write(1,&final,4);write(1,"startup-confirmed",17);sleep(30);return 0;}
         """
         try Data(program.utf8).write(to: source)
-        let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "xcrun"))
         compiler.arguments = ["clang", source.path, "-o", macOS.appendingPathComponent("Watt").path]
         try compiler.run(); compiler.waitUntilExit(); XCTAssertEqual(compiler.terminationStatus, 0)
         let plist: [String: Any] = ["CFBundleIdentifier": HelperIdentity.appIdentifier, "CFBundleVersion": "2", "CFBundleExecutable": "Watt", "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "13.0"]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
-        let signer = Process(); signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign"); signer.arguments = ["--force", "--sign", "-", app.path]
+        let signer = Process(); signer.executableURL = URL(fileURLWithPath: FixtureLocations.codeSign); signer.arguments = ["--force", "--sign", "-", app.path]
         try signer.run(); signer.waitUntilExit(); XCTAssertEqual(signer.terminationStatus, 0)
         let code = try SecurityUpdateCodeValidator().verify(bundle: app)
-        let parent = Process(); parent.executableURL = URL(fileURLWithPath: "/bin/sleep"); parent.arguments = ["30"]
+        let parent = Process(); parent.executableURL = URL(fileURLWithPath: FixtureLocations.sleep); parent.arguments = ["30"]
         try parent.run(); defer { if parent.isRunning { parent.terminate() } }
         let observation = try MaintenanceProcessWitness.observe(pid: parent.processIdentifier)
-        let receipt = OperationReceipt(createdAt: Date()), installation = UUID()
+        let receipt = OperationReceipt(createdAt: Date())
+        let installation = UUID()
         let payload = Data("fixture signed payload".utf8)
-        let binding = try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt), installationID: installation,
-            previousGeneration: 1, nextGeneration: 2, operation: .update, signedPayloadSHA256: Data(SHA256.hash(data: payload)), archiveSHA256: Data(repeating: 2, count: 32),
-            build: 2, replacementAppHashes: [code.codeHash], replacementHelperHashes: [code.codeHash], replacementMaintenanceHashes: [code.codeHash])
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installation,
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(signedPayloadSHA256: Data(SHA256.hash(data: payload)), archiveSHA256: Data(repeating: 2, count: 32), replacementAppHashes: [code.codeHash], replacementHelperHashes: [code.codeHash], replacementMaintenanceHashes: [code.codeHash])
+        )
         let request = try MaintenanceRequest(receipt: receipt, installationID: installation, generation: 1, operation: .update, parent: observation, candidateSHA256: binding.archiveSHA256)
         let envelope = try ProtectedUpdateEnvelope(request: request, binding: binding, minimumSystemVersion: "13.0")
         let installed = try ProtectedHelperRecord(installationID: installation, generation: 2, build: 2, appHashes: [code.codeHash], helperHashes: [code.codeHash], maintenanceHashes: [code.codeHash], maintenanceBinding: binding)
@@ -640,7 +660,8 @@ final class ProductionUpdateInstallationDriverTests: XCTestCase {
     }
     func testAuthenticatedProcessWitnessRequiresExactReceiptAndLiveSignedProcess() throws {
         let parent = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: parent) }
-        let app = parent.appendingPathComponent("HandshakeFixture.app"), contents = app.appendingPathComponent("Contents")
+        let app = parent.appendingPathComponent("HandshakeFixture.app")
+        let contents = app.appendingPathComponent("Contents")
         let executables = contents.appendingPathComponent("MacOS")
         try FileManager.default.createDirectory(at: executables, withIntermediateDirectories: true)
         let source = parent.appendingPathComponent("fixture.c")
@@ -659,12 +680,12 @@ final class ProductionUpdateInstallationDriverTests: XCTestCase {
         }
         """
         try Data(code.utf8).write(to: source)
-        let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "xcrun"))
         compiler.arguments = ["clang", source.path, "-o", executables.appendingPathComponent("Fixture").path]
         try compiler.run(); compiler.waitUntilExit(); XCTAssertEqual(compiler.terminationStatus, 0)
         let plist: [String: Any] = ["CFBundleIdentifier": "test.watt.handshake-fixture", "CFBundleVersion": "2", "CFBundleExecutable": "Fixture", "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "13.0"]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
-        let signer = Process(); signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        let signer = Process(); signer.executableURL = URL(fileURLWithPath: FixtureLocations.codeSign)
         signer.arguments = ["--force", "--sign", "-", app.path]
         try signer.run(); signer.waitUntilExit(); XCTAssertEqual(signer.terminationStatus, 0)
         let manifest = UpdateManifest(identity: "test.watt.handshake-fixture", build: 2, sha256: Data(repeating: 1, count: 32), minimumSystemVersion: "13.0")
@@ -689,14 +710,14 @@ final class ProductionUpdateInstallationDriverTests: XCTestCase {
         let contents = app.appendingPathComponent("Contents")
         let executables = contents.appendingPathComponent("MacOS")
         try FileManager.default.createDirectory(at: executables, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: executables.appendingPathComponent("Fixture"))
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "true")), to: executables.appendingPathComponent("Fixture"))
         let plist: [String: Any] = ["CFBundleIdentifier": "test.watt.update-fixture", "CFBundleVersion": "2", "CFBundleExecutable": "Fixture", "CFBundlePackageType": "APPL", "LSMinimumSystemVersion": "13.0"]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
         let resources = contents.appendingPathComponent("Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: false)
         let resource = resources.appendingPathComponent("sealed.txt")
         try Data("original".utf8).write(to: resource)
-        let signer = Process(); signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        let signer = Process(); signer.executableURL = URL(fileURLWithPath: FixtureLocations.codeSign)
         signer.arguments = ["--force", "--sign", "-", app.path]
         try signer.run(); signer.waitUntilExit(); XCTAssertEqual(signer.terminationStatus, 0)
         let identity = try SecurityUpdateCodeValidator().verify(bundle: app)
@@ -791,31 +812,31 @@ private final class RecoveryDiagnosticStorage: PreferenceStorage {
     var reads = 0
     var failingRead: Int?
     init(bytes: Data) { self.bytes = bytes }
-    func read(key: String) throws -> Data? {
+    func read(key _: String) throws -> Data? {
         reads += 1
         if reads == failingRead { throw ServiceFailure.persistence }
         return bytes
     }
-    func write(_ data: Data, key: String) throws { bytes = data }
+    func write(_ data: Data, key _: String) throws { bytes = data }
 }
 
 @MainActor
 private struct RecoveryDiagnosticSource: UpdateSource {
     func check() async throws -> SignedUpdate? { nil }
-    func download(_ release: SignedUpdate) async throws -> Data { throw ServiceFailure.network }
+    func download(_ _: SignedUpdate) async throws -> Data { throw ServiceFailure.network }
 }
 
 @MainActor
 private struct RecoveryDiagnosticDriver: UpdateInstallationDriver {
-    func stage(_ bytes: Data, manifest: UpdateManifest, receipt: OperationReceipt) throws { throw ServiceFailure.denied }
-    func verifyStaged(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func replace(manifest: UpdateManifest, receipt: OperationReceipt) throws { throw ServiceFailure.denied }
-    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement { .uncertain }
-    func rollback(receipt: OperationReceipt) throws { throw ServiceFailure.denied }
-    func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws { throw ServiceFailure.denied }
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { false }
-    func discard(receipt: OperationReceipt) throws { throw ServiceFailure.denied }
-    func stagingAbsent(receipt: OperationReceipt) throws -> Bool { false }
+    func stage(_ _: Data, manifest _: UpdateManifest, receipt _: OperationReceipt) throws { throw ServiceFailure.denied }
+    func verifyStaged(manifest _: UpdateManifest, receipt _: OperationReceipt) throws { () }
+    func replace(manifest _: UpdateManifest, receipt _: OperationReceipt) throws { throw ServiceFailure.denied }
+    func placement(manifest _: UpdateManifest, receipt _: OperationReceipt) throws -> UpdatePlacement { .uncertain }
+    func rollback(receipt _: OperationReceipt) throws { throw ServiceFailure.denied }
+    func launch(manifest _: UpdateManifest, receipt _: OperationReceipt) throws { throw ServiceFailure.denied }
+    func launched(manifest _: UpdateManifest, receipt _: OperationReceipt) throws -> Bool { false }
+    func discard(receipt _: OperationReceipt) throws { throw ServiceFailure.denied }
+    func stagingAbsent(receipt _: OperationReceipt) throws -> Bool { false }
 }
 
 @MainActor
@@ -825,13 +846,13 @@ private final class RecoveryDiagnosticCoordinator: ProtectedUpdateCoordinating {
     var installCount = 0
     var callPrepare = false
     var recoverState: UpdateState?
-    func install(release: SignedUpdate, manifest: UpdateManifest, receipt: OperationReceipt,
+    func install(release _: SignedUpdate, manifest _: UpdateManifest, receipt: OperationReceipt,
                  prepareOwnershipTransfer: () throws -> Void) async throws -> UpdateState {
         installCount += 1
         if callPrepare { try prepareOwnershipTransfer() }
         return .handoffAccepted(receipt)
     }
-    func recover(release: SignedUpdate, manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdateState {
+    func recover(release _: SignedUpdate, manifest _: UpdateManifest, receipt: OperationReceipt) throws -> UpdateState {
         recoverState ?? .failed(.interruptedUpdate, receipt)
     }
 }
@@ -906,14 +927,21 @@ final class ProtectedUpdateAdministratorCommandTests: XCTestCase {
         let fixture = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: fixture) }
         let package = fixture.appendingPathComponent("package", isDirectory: true)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        let installationID = UUID(), receipt = MaintenanceReceipt(createdAt: Date())
-        let oldHash = Data(repeating: 1, count: 20), newHash = Data(repeating: 2, count: 20)
+        let installationID = UUID()
+        let receipt = MaintenanceReceipt(createdAt: Date())
+        let oldHash = Data(repeating: 1, count: 20)
+        let newHash = Data(repeating: 2, count: 20)
         let previous = try ProtectedHelperRecord(installationID: installationID, generation: 1, build: 1,
             appHashes: [oldHash], helperHashes: [oldHash], maintenanceHashes: [oldHash])
-        let binding = try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
-            installationID: installationID, previousGeneration: 1, nextGeneration: 2, operation: .update,
-            signedPayloadSHA256: Data(repeating: 3, count: 32), archiveSHA256: Data(repeating: 4, count: 32), build: 2,
-            replacementAppHashes: [newHash], replacementHelperHashes: [newHash], replacementMaintenanceHashes: [newHash])
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installationID,
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(signedPayloadSHA256: Data(repeating: 3, count: 32), archiveSHA256: Data(repeating: 4, count: 32), replacementAppHashes: [newHash], replacementHelperHashes: [newHash], replacementMaintenanceHashes: [newHash])
+        )
         let current = try ProtectedHelperRecord(installationID: installationID, generation: 2, build: 2,
             appHashes: [newHash], helperHashes: [newHash], maintenanceHashes: [newHash], maintenanceBinding: binding)
         let parent = MaintenanceProcessIdentity(pid: 42, uid: getuid(), startedAtMicroseconds: 1, codeDirectoryHash: oldHash)
@@ -953,14 +981,20 @@ final class ProtectedUpdateAdministratorCommandTests: XCTestCase {
         let fixture = try updaterTemporaryDirectory(); defer { try? FileManager.default.removeItem(at: fixture) }
         let package = fixture.appendingPathComponent("package", isDirectory: true)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        let installationID = UUID(), receipt = MaintenanceReceipt(createdAt: Date())
+        let installationID = UUID()
+        let receipt = MaintenanceReceipt(createdAt: Date())
         let hash = Data(repeating: 1, count: 20)
         let previous = try ProtectedHelperRecord(installationID: installationID, generation: 1, build: 2,
             appHashes: [hash], helperHashes: [hash], maintenanceHashes: [hash])
-        let binding = try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
-            installationID: installationID, previousGeneration: 1, nextGeneration: 2, operation: .update,
-            signedPayloadSHA256: Data(repeating: 3, count: 32), archiveSHA256: Data(repeating: 4, count: 32), build: 2,
-            replacementAppHashes: [hash], replacementHelperHashes: [hash], replacementMaintenanceHashes: [hash])
+        let binding = try ProtectedMaintenanceBinding(
+            receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installationID,
+            previousGeneration: 1,
+            nextGeneration: 2,
+            operation: .update,
+            build: 2,
+            evidence: .init(signedPayloadSHA256: Data(repeating: 3, count: 32), archiveSHA256: Data(repeating: 4, count: 32), replacementAppHashes: [hash], replacementHelperHashes: [hash], replacementMaintenanceHashes: [hash])
+        )
         let parent = MaintenanceProcessIdentity(pid: 42, uid: getuid(), startedAtMicroseconds: 1, codeDirectoryHash: hash)
         let request = try MaintenanceRequest(receipt: receipt, installationID: installationID, generation: 1,
             operation: .update, parent: parent, candidateSHA256: binding.archiveSHA256)

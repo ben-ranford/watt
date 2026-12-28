@@ -149,108 +149,112 @@ struct WattApp: App {
             AboutPanel.presentWhatsNew = { [weak appRouter] in
                 appRouter?.showInstalledReleaseNotes()
             }
-            let fixturePowerStore = (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
-                ? J121FixtureLaunch.makeStore()
-                : J108FixtureLaunch.requested
-                ? J61FixtureLaunch.makeStore()
-                : J93FixtureLaunch.requested
-                ? J93FixtureLaunch.makeStore()
-                : J125FixtureLaunch.requested
-                ? J125FixtureLaunch.makeStore()
-                : J92FixtureLaunch.requested
-                ? J92FixtureLaunch.makeStore()
-                : J91FixtureLaunch.requested
-                ? J91FixtureLaunch.makeStore()
-                : J83FixtureLaunch.requested
-                ? J83FixtureLaunch.makeStore()
-                : J82FixtureLaunch.requested
-                ? J82FixtureLaunch.makeStore()
-                : J81FixtureLaunch.requested
-                ? J81FixtureLaunch.makeStore()
-                : J74FixtureLaunch.requested
-                ? J74FixtureLaunch.makeStore()
-                : J73FixtureLaunch.requested
-                ? J73FixtureLaunch.makeStore()
-                : J72FixtureLaunch.requested
-                ? J72FixtureLaunch.makeStore()
-                : J71FixtureLaunch.requested
-                ? J71FixtureLaunch.makeStore()
-                : J65FixtureLaunch.requested
-                ? J65FixtureLaunch.makeStore()
-                : J64FixtureLaunch.requested
-                ? J64FixtureLaunch.makeStore()
-                : J63FixtureLaunch.requested
-                ? J63FixtureLaunch.makeStore()
-                : J62FixtureLaunch.requested
-                ? J62FixtureLaunch.makeStore()
-                : J61FixtureLaunch.requested
-                ? J61FixtureLaunch.makeStore()
-                : J112FixtureLaunch.requested
-                ? J112FixtureLaunch.makeStore()
-                : J111FixtureLaunch.requested
-                ? J111FixtureLaunch.makeStore()
-                : J43FixtureLaunch.requested
-                ? J43FixtureLaunch.makeStore()
-                : C049FixtureLaunch.requested
-                ? C049FixtureLaunch.makeStore()
-                : C048FixtureLaunch.requested
-                ? C048FixtureLaunch.makeStore()
-                : C047FixtureLaunch.requested
-                ? C047FixtureLaunch.makeStore()
-                : C046FixtureLaunch.requested
-                ? C046FixtureLaunch.makeStore()
-                : C045FixtureLaunch.requested
-                ? C045FixtureLaunch.makeStore()
-                : C044FixtureLaunch.requested
-                ? C044FixtureLaunch.makeStore()
-                : C043FixtureLaunch.requested
-                ? C043FixtureLaunch.makeStore()
-                : (C042FixtureLaunch.requested || C0412FixtureLaunch.requested)
-                ? C042FixtureLaunch.makeStore()
-                : C02FixtureLaunch.requested
-                    ? PowerReadingStore(currentReading: .sampleOnBattery, clock: FakeWattClock(now: PowerReading.sampleOnBattery.timestamp))
-                    : PowerReadingStore.preview
-            let fixturePreferences = (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested)
-                ? J121FixtureLaunch.makePreferences()
-                : J108FixtureLaunch.requested
-                ? J61FixtureLaunch.makePreferences()
-                : J93FixtureLaunch.requested
-                ? J93FixtureLaunch.makePreferences()
-                : J125FixtureLaunch.requested
-                ? J125FixtureLaunch.makePreferences()
-                : J92FixtureLaunch.requested
-                ? J92FixtureLaunch.makePreferences()
-                : J91FixtureLaunch.requested
-                ? J91FixtureLaunch.makePreferences()
-                : J83FixtureLaunch.requested
-                ? J83FixtureLaunch.makePreferences()
-                : J82FixtureLaunch.requested
-                ? J82FixtureLaunch.makePreferences()
-                : J81FixtureLaunch.requested
-                ? J81FixtureLaunch.makePreferences()
-                : J74FixtureLaunch.requested
-                ? J74FixtureLaunch.makePreferences()
-                : J73FixtureLaunch.requested
-                ? J73FixtureLaunch.makePreferences()
-                : J72FixtureLaunch.requested
-                ? J72FixtureLaunch.makePreferences()
-                : J71FixtureLaunch.requested
-                ? J71FixtureLaunch.makePreferences()
-                : J65FixtureLaunch.requested
-                ? J65FixtureLaunch.makePreferences()
-                : J64FixtureLaunch.requested
-                ? J64FixtureLaunch.makePreferences(variant: J64FixtureLaunch.variant)
-                : J63FixtureLaunch.requested
-                ? J63FixtureLaunch.makePreferences()
-                : J62FixtureLaunch.requested
-                ? J62FixtureLaunch.makePreferences()
-                : J61FixtureLaunch.requested
-                ? J61FixtureLaunch.makePreferences()
-                : J112FixtureLaunch.requested
-                ? J112FixtureLaunch.makePreferences()
-                : J111FixtureLaunch.requested
-                ? J111FixtureLaunch.makePreferences()
-                : PreferencesStore(storage: InMemoryStorage())
+            let fixturePowerStore = if (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested) {
+                J121FixtureLaunch.makeStore()
+            } else if J108FixtureLaunch.requested {
+                J61FixtureLaunch.makeStore()
+            } else if J93FixtureLaunch.requested {
+                J93FixtureLaunch.makeStore()
+            } else if J125FixtureLaunch.requested {
+                J125FixtureLaunch.makeStore()
+            } else if J92FixtureLaunch.requested {
+                J92FixtureLaunch.makeStore()
+            } else if J91FixtureLaunch.requested {
+                J91FixtureLaunch.makeStore()
+            } else if J83FixtureLaunch.requested {
+                J83FixtureLaunch.makeStore()
+            } else if J82FixtureLaunch.requested {
+                J82FixtureLaunch.makeStore()
+            } else if J81FixtureLaunch.requested {
+                J81FixtureLaunch.makeStore()
+            } else if J74FixtureLaunch.requested {
+                J74FixtureLaunch.makeStore()
+            } else if J73FixtureLaunch.requested {
+                J73FixtureLaunch.makeStore()
+            } else if J72FixtureLaunch.requested {
+                J72FixtureLaunch.makeStore()
+            } else if J71FixtureLaunch.requested {
+                J71FixtureLaunch.makeStore()
+            } else if J65FixtureLaunch.requested {
+                J65FixtureLaunch.makeStore()
+            } else if J64FixtureLaunch.requested {
+                J64FixtureLaunch.makeStore()
+            } else if J63FixtureLaunch.requested {
+                J63FixtureLaunch.makeStore()
+            } else if J62FixtureLaunch.requested {
+                J62FixtureLaunch.makeStore()
+            } else if J61FixtureLaunch.requested {
+                J61FixtureLaunch.makeStore()
+            } else if J112FixtureLaunch.requested {
+                J112FixtureLaunch.makeStore()
+            } else if J111FixtureLaunch.requested {
+                J111FixtureLaunch.makeStore()
+            } else if J43FixtureLaunch.requested {
+                J43FixtureLaunch.makeStore()
+            } else if C049FixtureLaunch.requested {
+                C049FixtureLaunch.makeStore()
+            } else if C048FixtureLaunch.requested {
+                C048FixtureLaunch.makeStore()
+            } else if C047FixtureLaunch.requested {
+                C047FixtureLaunch.makeStore()
+            } else if C046FixtureLaunch.requested {
+                C046FixtureLaunch.makeStore()
+            } else if C045FixtureLaunch.requested {
+                C045FixtureLaunch.makeStore()
+            } else if C044FixtureLaunch.requested {
+                C044FixtureLaunch.makeStore()
+            } else if C043FixtureLaunch.requested {
+                C043FixtureLaunch.makeStore()
+            } else if (C042FixtureLaunch.requested || C0412FixtureLaunch.requested) {
+                C042FixtureLaunch.makeStore()
+            } else if C02FixtureLaunch.requested {
+                PowerReadingStore(currentReading: .sampleOnBattery, clock: FakeWattClock(now: PowerReading.sampleOnBattery.timestamp))
+            } else {
+                PowerReadingStore.preview
+            }
+            let fixturePreferences = if (J121FixtureLaunch.requested || J122FixtureLaunch.requested || J113FixtureLaunch.requested) {
+                J121FixtureLaunch.makePreferences()
+            } else if J108FixtureLaunch.requested {
+                J61FixtureLaunch.makePreferences()
+            } else if J93FixtureLaunch.requested {
+                J93FixtureLaunch.makePreferences()
+            } else if J125FixtureLaunch.requested {
+                J125FixtureLaunch.makePreferences()
+            } else if J92FixtureLaunch.requested {
+                J92FixtureLaunch.makePreferences()
+            } else if J91FixtureLaunch.requested {
+                J91FixtureLaunch.makePreferences()
+            } else if J83FixtureLaunch.requested {
+                J83FixtureLaunch.makePreferences()
+            } else if J82FixtureLaunch.requested {
+                J82FixtureLaunch.makePreferences()
+            } else if J81FixtureLaunch.requested {
+                J81FixtureLaunch.makePreferences()
+            } else if J74FixtureLaunch.requested {
+                J74FixtureLaunch.makePreferences()
+            } else if J73FixtureLaunch.requested {
+                J73FixtureLaunch.makePreferences()
+            } else if J72FixtureLaunch.requested {
+                J72FixtureLaunch.makePreferences()
+            } else if J71FixtureLaunch.requested {
+                J71FixtureLaunch.makePreferences()
+            } else if J65FixtureLaunch.requested {
+                J65FixtureLaunch.makePreferences()
+            } else if J64FixtureLaunch.requested {
+                J64FixtureLaunch.makePreferences(variant: J64FixtureLaunch.variant)
+            } else if J63FixtureLaunch.requested {
+                J63FixtureLaunch.makePreferences()
+            } else if J62FixtureLaunch.requested {
+                J62FixtureLaunch.makePreferences()
+            } else if J61FixtureLaunch.requested {
+                J61FixtureLaunch.makePreferences()
+            } else if J112FixtureLaunch.requested {
+                J112FixtureLaunch.makePreferences()
+            } else if J111FixtureLaunch.requested {
+                J111FixtureLaunch.makePreferences()
+            } else {
+                PreferencesStore(storage: InMemoryStorage())
+            }
             if J65FixtureLaunch.requested || J64FixtureLaunch.requested || J63FixtureLaunch.requested || J62FixtureLaunch.requested || J111FixtureLaunch.requested || J61FixtureLaunch.requested {
                 NSApplication.shared.appearance = NSAppearance(named: J61FixtureLaunch.appearanceName)
             }
@@ -297,7 +301,17 @@ struct WattApp: App {
             if C05FixtureLaunch.requested { fixturePreferences.onboarding.completed = true }
             if C03FixtureLaunch.requested || C041FixtureLaunch.requested || C042FixtureLaunch.requested || C043FixtureLaunch.requested || C044FixtureLaunch.requested || C045FixtureLaunch.requested || C046FixtureLaunch.requested || C047FixtureLaunch.requested || C048FixtureLaunch.requested || C049FixtureLaunch.requested || C0410FixtureLaunch.requested || C0411FixtureLaunch.requested || C0412FixtureLaunch.requested {
                 fixturePreferences.onboarding.completed = true
-                fixturePreferences.displayMode = C048FixtureLaunch.requested ? .iconOnly : C047FixtureLaunch.requested ? .components : C046FixtureLaunch.requested ? .draw : (C044FixtureLaunch.requested || C045FixtureLaunch.requested) ? .charger : .delta
+                fixturePreferences.displayMode = if C048FixtureLaunch.requested {
+                    .iconOnly
+                } else if C047FixtureLaunch.requested {
+                    .components
+                } else if C046FixtureLaunch.requested {
+                    .draw
+                } else if (C044FixtureLaunch.requested || C045FixtureLaunch.requested) {
+                    .charger
+                } else {
+                    .delta
+                }
                 fixturePreferences.showSymbol = !C047FixtureLaunch.requested
                 C03FixtureLaunch.preferences = fixturePreferences
             }
@@ -342,7 +356,7 @@ struct WattApp: App {
                 // isolated helper fixture at composition time instead.
                 Task { await J112FixtureLaunch.prepare(router: appRouter) }
             }
-            return WattLaunchModels(router: appRouter, powerStore: fixturePowerStore, preferences: fixturePreferences, finish: { _ in })
+            return WattLaunchModels(router: appRouter, powerStore: fixturePowerStore, preferences: fixturePreferences, finish: { _ in /* Fixture launch does not run production model setup. */ })
         }
         #endif
         let bundleURL = Bundle.main.bundleURL
@@ -368,8 +382,13 @@ struct WattApp: App {
         let updateFailure: ServiceFailure?
         if Self.isHarnessLaunch || protectedFolder || !locationSupported {
             productionUpdate = nil
-            updateFailure = Self.isHarnessLaunch ? nil
-                : (protectedFolder || updatesConfigured ? .untrustedIdentity : .invalidData)
+            updateFailure = if Self.isHarnessLaunch {
+                nil
+            } else if protectedFolder || updatesConfigured {
+                .untrustedIdentity
+            } else {
+                .invalidData
+            }
         } else {
             do { productionUpdate = try ProductionUpdateComposition.configured(); updateFailure = nil }
             catch { productionUpdate = nil; updateFailure = error as? ServiceFailure ?? .untrustedIdentity }
@@ -1062,7 +1081,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         app.terminate(nil)
     }
 
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    func applicationShouldTerminate(_ _: NSApplication) -> NSApplication.TerminateReply {
         if Self.handoffRequiresQuit { return .terminateNow }
         return WattIntentSession.quitReply()
     }
@@ -1127,7 +1146,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
             install: install)
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
+    func applicationWillTerminate(_ _: Notification) {
         guard !isTerminating else { return }
         isTerminating = true
         onReopen = nil
@@ -1210,7 +1229,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    func applicationShouldHandleReopen(_ _: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         guard !isTerminating else { return false }
         // Finder and the Dock still open Settings. A Shortcuts action also
         // delivers this reopen to an accessory app; that one must not.
@@ -1221,7 +1240,7 @@ final class WattApplicationDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldTerminateAfterLastWindowClosed(_ _: NSApplication) -> Bool { false }
 }
 
 private struct ScenePresentationBridge: View {

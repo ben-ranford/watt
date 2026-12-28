@@ -25,7 +25,14 @@ final class J53FinishSetupTests: XCTestCase {
             for item in menu.items where !item.isSeparatorItem {
                 XCTAssertNil(item.view, "Native menu rows must not paint custom chrome")
                 XCTAssertEqual(item.isEnabled, item.title != "Check for Updates…")
-                XCTAssertEqual(item.keyEquivalent, item.title == "Settings…" ? "," : item.title == "Quit Watt?" ? "q" : "")
+                let key = if item.title == "Settings…" {
+                    ","
+                } else if item.title == "Quit Watt?" {
+                    "q"
+                } else {
+                    ""
+                }
+                XCTAssertEqual(item.keyEquivalent, key)
                 XCTAssertEqual(item.keyEquivalentModifierMask, item.keyEquivalent.isEmpty ? [] : .command)
             }
             let submenu = try XCTUnwrap(menu.items.first { $0.title == "Show in Menu Bar" }?.submenu)
@@ -189,8 +196,13 @@ final class J53FinishSetupTests: XCTestCase {
             try invoke(finishItem(menu))
             XCTAssertEqual(storage.writes, writes)
             XCTAssertEqual(preferences.onboarding.checkpoint, .welcome)
-            let expected: [AppDestination] = title == "Open Watt?" ? [.statusPanel] :
-                ["Settings…", "Turn On Helper…"].contains(title) ? [.settings] : []
+            let expected: [AppDestination] = if title == "Open Watt?" {
+                [.statusPanel]
+            } else if ["Settings…", "Turn On Helper…"].contains(title) {
+                [.settings]
+            } else {
+                []
+            }
             XCTAssertEqual(routes, expected)
             XCTAssertEqual(about, title == "About Watt?" ? 1 : 0)
             XCTAssertEqual(quit, title == "Quit Watt?" ? 1 : 0)

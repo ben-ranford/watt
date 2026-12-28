@@ -148,7 +148,15 @@ struct StatusPanelModel {
         guard let value, value.isFinite else { return nil }
         return value
     }
-    var summaryLabel: String { hasNoReading ? NoReadingPresentation.title : isDesktop ? "System draw status" : "Battery status" }
+    var summaryLabel: String {
+        if hasNoReading {
+            NoReadingPresentation.title
+        } else if isDesktop {
+            "System draw status"
+        } else {
+            "Battery status"
+        }
+    }
     var showsComponents: Bool { includesComponents && !setupIncomplete && !hasNoReading && !hasOptimisedChargingHold && !hasFullOnAdapter && !hasInsufficientCharger }
     /// Compact states contain only the three-row power table. Let the native
     /// Form report its content height instead of constraining it to a fixed
@@ -180,7 +188,13 @@ struct StatusPanelModel {
         if hasInsufficientCharger { return WattSpacing.insufficientChargerPanelHeight }
         if hasOptimisedChargingHold { return WattSpacing.chargingHoldPanelHeight }
         if hasFullOnAdapter || !includesComponents { return WattSpacing.compactPanelHeight }
-        return isDesktop ? WattSpacing.desktopPanelHeight : componentsOff ? WattSpacing.panelComponentsOffHeight : WattSpacing.panelHeight
+        return if isDesktop {
+            WattSpacing.desktopPanelHeight
+        } else if componentsOff {
+            WattSpacing.panelComponentsOffHeight
+        } else {
+            WattSpacing.panelHeight
+        }
     }
     var subtitle: String? {
         if hasNoReading { return NoReadingPresentation.subtitle }
@@ -464,12 +478,12 @@ struct StatusPanelView: View {
     var lowPowerModeSetupAction = "Set Up Helper…"
     var lowPowerModeSetupBusy = false
     var lowPowerModeSetupFeedback: String?
-    var onLowPowerModeSetup: () -> Void = {}
-    var onLowPowerModeRetry: () -> Void = {}
+    var onLowPowerModeSetup: () -> Void = OptionalCallback.ignore
+    var onLowPowerModeRetry: () -> Void = OptionalCallback.ignore
     var helperInstallButtonTitle = "Install Helper…"
-    var onInstallHelper: () -> Void = {}
-    var onContinueSetup: () -> Void = {}
-    var onRetry: () -> Void = {}
+    var onInstallHelper: () -> Void = OptionalCallback.ignore
+    var onContinueSetup: () -> Void = OptionalCallback.ignore
+    var onRetry: () -> Void = OptionalCallback.ignore
     var isRetrying = false
     let onSettings: () -> Void
     let onQuit: () -> Void
@@ -478,7 +492,31 @@ struct StatusPanelView: View {
     @Environment(\.carbonSession) private var carbonSession
     @State private var surfaceVisible = false
     private var motionEnabled: Bool { surfaceVisible && !motionSuppressed }
-    private var accessibilityPrefix: String { setupIncomplete ? "J5.2" : model.hasNoReading ? "J8.1" : model.hasInsufficientCharger ? "J6.4" : model.hasFullOnAdapter ? "J6.3" : model.hasOptimisedChargingHold ? "J6.2" : !includesComponents ? (reading.batteryState == .discharging ? "J6.5" : "J6.1") : model.isDesktop ? "J4.3" : reading.batteryState == .discharging ? "C02" : "C01" }
+    private var accessibilityPrefix: String {
+        if setupIncomplete {
+            "J5.2"
+        } else if model.hasNoReading {
+            "J8.1"
+        } else if model.hasInsufficientCharger {
+            "J6.4"
+        } else if model.hasFullOnAdapter {
+            "J6.3"
+        } else if model.hasOptimisedChargingHold {
+            "J6.2"
+        } else if !includesComponents {
+            if reading.batteryState == .discharging {
+                "J6.5"
+            } else {
+                "J6.1"
+            }
+        } else if model.isDesktop {
+            "J4.3"
+        } else if reading.batteryState == .discharging {
+            "C02"
+        } else {
+            "C01"
+        }
+    }
     private var model: StatusPanelModel { StatusPanelModel(reading: reading, chargerDescription: chargerDescription, helperSwitchedOff: helperSwitchedOff, componentReadingsEnabled: componentReadingsEnabled, helperResponding: helperResponding, includesComponents: includesComponents, setupIncomplete: setupIncomplete, setupSaveFailed: setupSaveFailed, insufficientChargerMinimumDuration: insufficientChargerMinimumDuration, componentReadingsUnavailable: componentReadingsUnavailable, previousComponentEstimate: previousComponentEstimate, componentSampleFailure: componentSampleFailure, componentsNeedInstall: helperInstallOffered, componentsInstallSubtitle: helperInstallSubtitle) }
 
     private var modeOn: Bool { lowPowerMode?.active == .low }

@@ -48,18 +48,22 @@ final class AppIntentsTests: XCTestCase {
         assertUnavailable(WattIntentSession.currentReading())
         _ = try await GetPowerReadingIntent().perform()
 
-        let stale = PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64,
-                                 timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                                 batteryState: .charging,
-                                 capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                 freshness: .stale, source: .system, chargerWatts: 65, systemWatts: 22.9)
+        let stale = PowerReading(
+            mode: .charging,
+            watts: 42.1,
+            battery: .init(batteryPercentage: 64, batteryState: .charging),
+            telemetry: .init(chargerWatts: 65, systemWatts: 22.9),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), freshness: .stale, source: .system)
+        )
         assertUnavailable(WattPowerReading.make(from: stale))
 
-        let zeros = PowerReading(mode: .noReading, watts: 0, batteryPercentage: 0,
-                                 timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                                 batteryState: .unknown,
-                                 capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                 freshness: .unavailable, source: .unavailable, chargerWatts: 0, systemWatts: 0)
+        let zeros = PowerReading(
+            mode: .noReading,
+            watts: 0,
+            battery: .init(batteryPercentage: 0, batteryState: .unknown),
+            telemetry: .init(chargerWatts: 0, systemWatts: 0),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), freshness: .unavailable, source: .unavailable)
+        )
         assertUnavailable(WattPowerReading.make(from: zeros))
         let storedZeros = PowerReadingStore(currentReading: zeros, clock: FakeWattClock(now: zeros.timestamp))
         install(store: storedZeros)
@@ -67,11 +71,13 @@ final class AppIntentsTests: XCTestCase {
     }
 
     func testDisconnectedChargerStaysUnmeasuredAndARealZeroIsKept() async throws {
-        let unplugged = PowerReading(mode: .onBattery, watts: -18.4, batteryPercentage: 64,
-                                     timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                                     batteryState: .discharging,
-                                     capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available),
-                                     freshness: .fresh, source: .fixture, systemWatts: 18.4)
+        let unplugged = PowerReading(
+            mode: .onBattery,
+            watts: -18.4,
+            battery: .init(batteryPercentage: 64, batteryState: .discharging),
+            telemetry: .init(systemWatts: 18.4),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available), freshness: .fresh, source: .fixture)
+        )
         let reading = WattPowerReading.make(from: unplugged)
         XCTAssertTrue(reading.available)
         XCTAssertEqual(reading.systemDrawWatts, 18.4)
@@ -80,11 +86,13 @@ final class AppIntentsTests: XCTestCase {
         XCTAssertEqual(reading.batteryState, "On battery")
         XCTAssertEqual(reading.summary(), "System draw 18.4 W, charger Unavailable, battery 64%, On battery.")
 
-        let idle = PowerReading(mode: .systemDraw, watts: nil,
-                                timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                                batteryState: .noBattery,
-                                capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available),
-                                freshness: .fresh, source: .fixture, systemWatts: 0)
+        let idle = PowerReading(
+            mode: .systemDraw,
+            watts: nil,
+            battery: .init(batteryState: .noBattery),
+            telemetry: .init(systemWatts: 0),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available), freshness: .fresh, source: .fixture)
+        )
         let zero = WattPowerReading.make(from: idle)
         XCTAssertEqual(zero.systemDrawWatts, 0)
         XCTAssertNil(zero.chargerWatts)
@@ -92,12 +100,13 @@ final class AppIntentsTests: XCTestCase {
         XCTAssertEqual(zero.batteryState, "No battery")
         XCTAssertEqual(zero.summary(), "System draw 0.0 W, charger Unavailable, battery Unavailable, No battery.")
 
-        let idleOnAC = PowerReading(mode: .chargerInput, watts: 0, batteryPercentage: 80,
-                                    detail: "Power source: AC",
-                                    timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                                    batteryState: .unknown,
-                                    capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                    freshness: .fresh, source: .system, chargerWatts: 24, systemWatts: 18)
+        let idleOnAC = PowerReading(
+            mode: .chargerInput,
+            watts: 0,
+            battery: .init(batteryPercentage: 80, batteryState: .unknown),
+            telemetry: .init(chargerWatts: 24, systemWatts: 18),
+            observation: .init(detail: "Power source: AC", timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), freshness: .fresh, source: .system)
+        )
         XCTAssertEqual(StatusPanelModel(reading: idleOnAC).title, "Not charging")
         let ac = WattPowerReading.make(from: idleOnAC)
         XCTAssertEqual(ac.batteryState, "Not charging")
@@ -106,11 +115,13 @@ final class AppIntentsTests: XCTestCase {
         XCTAssertEqual(ac.batteryPercentage, 80)
         XCTAssertEqual(ac.summary(), "System draw 18.0 W, charger 24.0 W, battery 80%, Not charging.")
 
-        let unclassified = PowerReading(mode: .chargerInput, watts: nil,
-                                        timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                                        batteryState: .unknown,
-                                        capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                                        freshness: .fresh, source: .system, chargerWatts: 10, systemWatts: 10)
+        let unclassified = PowerReading(
+            mode: .chargerInput,
+            watts: nil,
+            battery: .init(batteryState: .unknown),
+            telemetry: .init(chargerWatts: 10, systemWatts: 10),
+            observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), freshness: .fresh, source: .system)
+        )
         XCTAssertEqual(WattPowerReading.make(from: unclassified).batteryState, "Unknown")
         let idleStore = PowerReadingStore(currentReading: idle, clock: FakeWattClock(now: idle.timestamp))
         install(store: idleStore)
@@ -305,7 +316,7 @@ final class AppIntentsTests: XCTestCase {
         WattIntentSession.statusPanelPresenter = { true }
         _ = try await opening.value
         WattIntentSession.statusPanelPresenter = { false }
-        await XCTAssertThrowsErrorAsync(try await OpenStatusPanelIntent().perform(), .panelUnavailable)
+        await assertThrowsIntentError(try await OpenStatusPanelIntent().perform(), .panelUnavailable)
     }
 
     func testProgrammaticPanelUsesNativeWindowWithoutAMenuBarSlot() throws {
@@ -383,8 +394,8 @@ final class AppIntentsTests: XCTestCase {
 
     func testMissingSessionFailsClosed() async {
         assertUnavailable(WattIntentSession.currentReading())
-        await XCTAssertThrowsErrorAsync(try WattIntentSession.setDisplayMode(.draw), WattIntentFailure.notRunning)
-        await XCTAssertThrowsErrorAsync(try await WattIntentSession.open(.settings), WattIntentFailure.notRunning)
+        await assertThrowsIntentError(try WattIntentSession.setDisplayMode(.draw), WattIntentFailure.notRunning)
+        await assertThrowsIntentError(try await WattIntentSession.open(.settings), WattIntentFailure.notRunning)
     }
 
     func testShortcutSurfaceDoesNotExposeHelperOrBypassVerification() throws {
@@ -486,7 +497,7 @@ final class AppIntentsTests: XCTestCase {
         // copy running from /Applications is still replaced, as on main.
         let session = try String(contentsOf: root.appendingPathComponent("Features/Intents/WattIntentSession.swift"), encoding: .utf8)
         XCTAssertTrue(session.contains("intentLaunch: intentLaunchForClaim()"))
-        WattIntentSession.managedBundle = URL(fileURLWithPath: "/Library/Application Support/Watt/generations/a-1/Watt.app")
+        WattIntentSession.managedBundle = URL(fileURLWithPath: FixtureLocations.path("Library", "Application Support", "Watt", "generations", "a-1", "Watt.app"))
         WattIntentSession.resetForTests()
         XCTAssertNil(WattIntentSession.managedBundle)
     }
@@ -586,11 +597,12 @@ final class AppIntentsTests: XCTestCase {
 
     func testLaunchLineRecordsAnAdhocSignatureWithoutATeamID() {
         let line = WattCodeSignature.launchLine(
-            pid: 42, version: "1002000", path: "/Applications/Watt.app",
+            process: .init(pid: 42, version: "1002000", path: FixtureLocations.installedApp),
             signature: WattCodeSignature.Snapshot(teamIdentifier: "none", adhoc: true, cdhash: "abcd", readable: true),
             others: [7],
             other: WattCodeSignature.Snapshot(teamIdentifier: "none", adhoc: true, cdhash: "abcd", readable: true),
-            signal: WattIntentLaunchSignal(parentPID: 1, parentBundleIdentifier: "com.apple.linkd", eventSenderBundleIdentifier: nil))
+            signal: WattIntentLaunchSignal(parentPID: 1, parentBundleIdentifier: "com.apple.linkd", eventSenderBundleIdentifier: nil)
+        )
         XCTAssertTrue(line.contains("pid=42"))
         XCTAssertTrue(line.contains("team=none"))
         XCTAssertTrue(line.contains("adhoc=true"))
@@ -668,8 +680,8 @@ final class AppIntentsTests: XCTestCase {
     }
 
     private func prepareClaim(_ probe: ClaimProbe) {
-        WattIntentSession.exitProcess = {}
-        WattIntentSession.startBridge = {}
+        WattIntentSession.exitProcess = FixtureCallbacks.ignore
+        WattIntentSession.startBridge = FixtureCallbacks.ignore
         WattIntentSession.claimDeferralNanoseconds = 0
         WattIntentSession.keeperIntentInFlight = { false }
         WattIntentSession.launchSignal = {
@@ -687,7 +699,7 @@ final class AppIntentsTests: XCTestCase {
         WattIntentSession.install(router: router,
                                   readings: store ?? PowerReadingStore(currentReading: .unavailable, clock: FakeWattClock()),
                                   preferences: preferences)
-        WattIntentSession.activateForIntent = {}
+        WattIntentSession.activateForIntent = FixtureCallbacks.ignore
     }
 
     private func assertUnavailable(_ reading: WattPowerReading, file: StaticString = #filePath, line: UInt = #line) {
@@ -715,7 +727,7 @@ private final class ClaimProbe {
 }
 
 @MainActor
-private func XCTAssertThrowsErrorAsync<T>(_ expression: @autoclosure () async throws -> T,
+private func assertThrowsIntentError<T>(_ expression: @autoclosure () async throws -> T,
                                           _ expected: WattIntentFailure,
                                           file: StaticString = #filePath, line: UInt = #line) async {
     do {

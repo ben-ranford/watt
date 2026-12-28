@@ -131,7 +131,8 @@ a { color: inherit; }
 pre {
   margin: 0;
   padding: 1rem 1.1rem;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   background: var(--code);
   color: #f4f4f5;
   border-radius: 0.75rem;

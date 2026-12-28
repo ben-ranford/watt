@@ -1042,7 +1042,11 @@ enum StoryFixtureData {
 ]
 """#
         // Invalid checked-in data is a programmer error, not an unknown fixture fallback.
-        return try! JSONDecoder().decode([StoryFixture].self, from: Data(json.utf8))
+        do {
+            return try JSONDecoder().decode([StoryFixture].self, from: Data(json.utf8))
+        } catch {
+            preconditionFailure("Invalid checked-in story fixture data: \(error)")
+        }
     }()
 }
 #endif

@@ -17,7 +17,7 @@ struct ComponentSelectionMenu: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSPopUpButton { context.coordinator.makeButton() }
 
-    func updateNSView(_ button: NSPopUpButton, context: Context) {
+    func updateNSView(_ _: NSPopUpButton, context: Context) {
         context.coordinator.refresh()
     }
 
@@ -56,7 +56,7 @@ struct ComponentSelectionMenu: NSViewRepresentable {
             return button
         }
 
-        func menuNeedsUpdate(_ menu: NSMenu) { refresh() }
+        func menuNeedsUpdate(_ _: NSMenu) { refresh() }
 
         func refresh() {
             guard let button else { return }

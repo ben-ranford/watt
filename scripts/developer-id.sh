@@ -44,6 +44,7 @@ refuse_untrusted() {
   case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
     push:refs/heads/main) trusted=true ;;
     push:refs/tags/*) trusted=true ;;
+    *) trusted=false ;;
   esac
   if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" && -n "${GITHUB_REPOSITORY:-}" && "${GITHUB_HEAD_REPO:-}" == "${GITHUB_REPOSITORY}" ]]; then
     trusted=true

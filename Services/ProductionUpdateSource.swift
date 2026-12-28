@@ -42,7 +42,7 @@ final class ProductionUpdateSource: UpdateSource {
         }
     }
     func download(_ release: SignedUpdate) async throws -> Data {
-        try await download(release, progress: { _ in })
+        try await download(release, progress: { _ in /* This convenience overload does not require progress reporting. */ })
     }
     func download(_ release: SignedUpdate, progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async throws -> Data {
         let manifest = try trust.authenticate(release)
@@ -239,7 +239,7 @@ private final class BoundedUpdateTransfer: NSObject, URLSessionDataDelegate, @un
             return .failure(UpdateFailureClassification.transport(error))
         }
     }
-    func urlSession(_ session: URLSession, task: URLSessionTask,
+    func urlSession(_ _: URLSession, task _: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         lock.lock()
@@ -255,7 +255,7 @@ private final class BoundedUpdateTransfer: NSObject, URLSessionDataDelegate, @un
             finish(.failure(ServiceFailure.invalidData))
         }
     }
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    func urlSession(_ _: URLSession, dataTask _: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
         lock.lock()
         guard !done, let http = response as? HTTPURLResponse, let finalURL = http.url,
@@ -275,22 +275,26 @@ private final class BoundedUpdateTransfer: NSObject, URLSessionDataDelegate, @un
         lock.unlock(); completionHandler(.allow)
         UpdateDiagnostics.response(status: status)
     }
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    func urlSession(_ _: URLSession, dataTask _: URLSessionDataTask, didReceive data: Data) {
         lock.lock()
         guard !done else { lock.unlock(); return }
         guard responseAccepted, !noContent, data.count <= limit - bytes.count else {
             lock.unlock(); finish(.failure(ServiceFailure.invalidData)); return
         }
         bytes.append(data)
-        let received = Int64(bytes.count), total = expected > 0 ? expected : Int64(limit)
+        let received = Int64(bytes.count)
+        let total = expected > 0 ? expected : Int64(limit)
         guard received <= total else { lock.unlock(); finish(.failure(ServiceFailure.invalidData)); return }
         let progress = self.progress
         lock.unlock()
         if let progress { Task { @MainActor in progress(UpdateDownloadProgress(received: received, total: total)) } }
     }
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    func urlSession(_ _: URLSession, task _: URLSessionTask, didCompleteWithError error: Error?) {
         lock.lock()
-        let accepted = responseAccepted, noContent = self.noContent, bytes = self.bytes, expected = self.expected
+        let accepted = responseAccepted
+        let noContent = self.noContent
+        let bytes = self.bytes
+        let expected = self.expected
         let alreadyDone = done
         lock.unlock()
         if alreadyDone { return }

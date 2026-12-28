@@ -14,14 +14,24 @@ final class P01TelemetryTests: XCTestCase {
         try SystemPowerSourceParser.parse(.init(descriptions: descriptions, providingSource: source, timestamp: time))
     }
 
+    private struct DrawInput {
+        var systemTotal: Double? = nil
+        var dcInput: Double? = nil
+    }
+
     private func parseSnapshot(_ descriptions: [[String: Any]], source: String? = kIOPSACPowerValue,
                                properties: [String: Any]? = nil, external: [String: Any]? = nil,
-                               systemTotal: Double? = nil, dcInput: Double? = nil,
-                               at timestamp: Date? = nil, ports: [SystemChargerInput] = []) throws -> PowerReading {
+                               draw: DrawInput = .init(), at timestamp: Date? = nil,
+                               ports: [SystemChargerInput] = []) throws -> PowerReading {
         try SystemPowerSourceParser.parse(.init(
-            descriptions: descriptions, providingSource: source, timestamp: timestamp ?? time,
-            batteryProperties: properties, externalAdapter: external,
-            systemTotalWatts: systemTotal, dcInputWatts: dcInput, chargerInputs: ports))
+            descriptions: descriptions,
+            providingSource: source,
+            timestamp: timestamp ?? time,
+            batteryProperties: properties,
+            externalAdapter: external,
+            draw: .init(systemTotalWatts: draw.systemTotal, dcInputWatts: draw.dcInput),
+            chargerInputs: ports
+        ))
     }
 
     private func chargingTelemetry(description: String = "pd charger") -> [String: Any] {
@@ -813,8 +823,12 @@ final class P01TelemetryTests: XCTestCase {
     }
 
     func testAComponentOnlySampleCannotRefreshCachedChargerIdentity() {
-        let reading = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,
-            freshness: .stale, source: .system, adapterSerial: "Fixture-Stale", chargerConnector: .magSafe)
+        let reading = PowerReading(
+            mode: .noReading,
+            watts: nil,
+            observation: .init(timestamp: .distantPast, freshness: .stale, source: .system),
+            charger: .init(adapterSerial: "Fixture-Stale", chargerConnector: .magSafe)
+        )
         let pair = ComponentEstimatePair(acquisitionID: UUID(), startedAt: time, duration: 1,
                                          cpuWatts: 9.8, gpuWatts: 4.1, provenance: "fixture")
         let presented = reading.presenting(pair)
@@ -1246,7 +1260,7 @@ final class P01TelemetryTests: XCTestCase {
         let samples = [10.0, 18.5, 11.25]
         var published: [Double] = []
         for watts in samples {
-            let onAC = try parseSnapshot([battery()], properties: properties, systemTotal: watts)
+            let onAC = try parseSnapshot([battery()], properties: properties, draw: .init(systemTotal: watts))
             let onBattery = try onBattery(properties: properties, systemTotal: watts)
             XCTAssertEqual(onAC.systemDrawOrigin, .smc)
             XCTAssertEqual(onBattery.systemDrawOrigin, .smc)
@@ -1291,8 +1305,7 @@ final class P01TelemetryTests: XCTestCase {
         var shown: [Double] = []
         for (offset, watts) in raw.enumerated() {
             if offset > 0 { clock.advance(by: 2) }
-            telemetry.outcome = .success(try parseSnapshot(
-                [battery()], properties: stuck, systemTotal: watts, at: clock.now))
+            telemetry.outcome = .success(try parseSnapshot([battery()], properties: stuck, draw: .init(systemTotal: watts), at: clock.now))
             await store.refresh()
             shown.append(try XCTUnwrap(store.currentReading.systemWatts))
         }
@@ -1333,24 +1346,36 @@ final class P01TelemetryTests: XCTestCase {
         XCTAssertEqual(onAC.origin, .systemLoad)
         XCTAssertEqual(try XCTUnwrap(onAC.watts), load, accuracy: 0.001)
 
-        let laptopDC = try parseSnapshot([battery()], properties: [
+        let laptopDC = try parseSnapshot(
+            [battery()],
+            properties: [
             "PowerTelemetryData": ["SystemLoad": 10_000]
-        ], systemTotal: nil, dcInput: 40)
+        ],
+            draw: .init(systemTotal: nil, dcInput: 40)
+        )
         XCTAssertEqual(laptopDC.systemDrawOrigin, .systemLoad)
         XCTAssertEqual(try XCTUnwrap(laptopDC.systemWatts), 10, accuracy: 0.001)
 
         var absent = battery([kIOPSIsPresentKey: false])
         absent["Watts"] = 0
-        let desktopDC = try parseSnapshot([absent], properties: [
+        let desktopDC = try parseSnapshot(
+            [absent],
+            properties: [
             "PowerTelemetryData": ["SystemLoad": 10_000]
-        ], dcInput: 40)
+        ],
+            draw: .init(dcInput: 40)
+        )
         XCTAssertEqual(desktopDC.batteryState, .noBattery)
         XCTAssertEqual(desktopDC.systemDrawOrigin, .smc)
         XCTAssertEqual(try XCTUnwrap(desktopDC.systemWatts), 40, accuracy: 0.001)
 
-        let desktopSensor = try parseSnapshot([absent], properties: [
+        let desktopSensor = try parseSnapshot(
+            [absent],
+            properties: [
             "PowerTelemetryData": ["SystemLoad": 10_000]
-        ], systemTotal: 15, dcInput: 40)
+        ],
+            draw: .init(systemTotal: 15, dcInput: 40)
+        )
         XCTAssertEqual(try XCTUnwrap(desktopSensor.systemWatts), 15, accuracy: 0.001)
     }
 
@@ -1415,11 +1440,17 @@ final class P01TelemetryTests: XCTestCase {
     }
 
     private func onBattery(properties: [String: Any], systemTotal: Double? = nil, at timestamp: Date? = nil) throws -> PowerReading {
-        try parseSnapshot([battery([
+        try parseSnapshot(
+            [battery([
             kIOPSIsChargingKey: false,
             kIOPSIsChargedKey: false,
             kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue
-        ])], source: kIOPSBatteryPowerValue, properties: properties, systemTotal: systemTotal, at: timestamp)
+        ])],
+            source: kIOPSBatteryPowerValue,
+            properties: properties,
+            draw: .init(systemTotal: systemTotal),
+            at: timestamp
+        )
     }
 
     private func packagePair(at now: Date, watts: Double) -> ComponentEstimatePair {
@@ -1639,10 +1670,12 @@ final class ReadingSmoothingTests: XCTestCase {
                         state: BatteryState = .discharging, charger: Double? = nil) -> PowerReading {
         PowerReading(
             mode: state == .discharging ? .onBattery : .charging,
-            watts: battery, batteryPercentage: 64, timestamp: date, batteryState: state,
-            capabilities: .init(battery: .available,
+            watts: battery,
+            battery: .init(batteryPercentage: 64, batteryState: state),
+            telemetry: .init(chargerWatts: charger, systemWatts: system),
+            observation: .init(timestamp: date, capabilities: .init(battery: .available,
                                 charger: charger == nil ? .disconnected : .available,
-                                systemDraw: system == nil ? .unsupported : .available),
-            freshness: .fresh, source: .system, chargerWatts: charger, systemWatts: system)
+                                systemDraw: system == nil ? .unsupported : .available), freshness: .fresh, source: .system)
+        )
     }
 }

@@ -121,13 +121,21 @@ final class J25SettingsConnectedTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(menu(session).items.first?.submenu).items[3].isEnabled)
         session.preferences.componentReadings = true
         for freshness: ReadingFreshness in [.stale, .unavailable] {
-            let reading = PowerReading(mode: .perComponent, watts: nil, components: PowerReading.samplePerComponent.components,
-                capabilities: .init(components: .available), freshness: freshness, source: .fixture)
+            let reading = PowerReading(
+                mode: .perComponent,
+                watts: nil,
+                telemetry: .init(components: PowerReading.samplePerComponent.components),
+                observation: .init(capabilities: .init(components: .available), freshness: freshness, source: .fixture)
+            )
             XCTAssertEqual(MenuBarStatusLabel(reading: reading, preferences: session.preferences).text, "—")
             XCTAssertTrue(StatusPanelModel(reading: reading).components.isEmpty)
         }
-        let reading = PowerReading(mode: .perComponent, watts: nil, components: PowerReading.samplePerComponent.components,
-            capabilities: .init(components: .available), source: .unavailable)
+        let reading = PowerReading(
+            mode: .perComponent,
+            watts: nil,
+            telemetry: .init(components: PowerReading.samplePerComponent.components),
+            observation: .init(capabilities: .init(components: .available), source: .unavailable)
+        )
         XCTAssertEqual(MenuBarStatusLabel(reading: reading, preferences: session.preferences).text, "—")
         XCTAssertTrue(StatusPanelModel(reading: reading).components.isEmpty)
     }

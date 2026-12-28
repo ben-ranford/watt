@@ -170,7 +170,7 @@ private final class ListenerFixture: NSObject, NSXPCListenerDelegate, @unchecked
 
     func releaseSample() { helper.sampleRelease.signal() }
 
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+    func listener(_ _: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: WattHelperXPC.self)
         connection.exportedObject = helper
         connection.resume()
@@ -223,7 +223,8 @@ final class ProductionHelperIPCTests: XCTestCase {
         do {
             _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
             XCTFail("a helper that never replies must time the request out")
-        } catch ProductionHelperIPC.Failure.timedOut {
+        } catch let failure as ProductionHelperIPC.Failure {
+            XCTAssertTrue(failure == .timedOut, "expected timedOut, got \(failure)")
         } catch {
             XCTFail("expected timedOut, got \(error)")
         }
@@ -255,7 +256,8 @@ final class ProductionHelperIPCTests: XCTestCase {
         do {
             _ = try await pending.value
             XCTFail("dropping the helper connection must fail the in-flight request")
-        } catch ProductionHelperIPC.Failure.disconnected {
+        } catch let failure as ProductionHelperIPC.Failure {
+            XCTAssertTrue(failure == .disconnected, "expected disconnected, got \(failure)")
         } catch {
             XCTFail("expected disconnected, got \(error)")
         }
@@ -341,7 +343,8 @@ final class ProductionHelperIPCTests: XCTestCase {
         do {
             _ = try await ipc.connect()
             XCTFail("a ping must be ready before the client stays connected")
-        } catch ProductionHelperIPC.Failure.invalidReply {
+        } catch let failure as ProductionHelperIPC.Failure {
+            XCTAssertTrue(failure == .invalidReply, "expected invalidReply, got \(failure)")
         } catch {
             XCTFail("expected invalidReply, got \(error)")
         }
@@ -377,7 +380,8 @@ final class ProductionHelperIPCTests: XCTestCase {
         do {
             _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
             XCTFail("eight in-flight requests is the cap")
-        } catch ProductionHelperIPC.Failure.busy {
+        } catch let failure as ProductionHelperIPC.Failure {
+            XCTAssertTrue(failure == .busy, "expected busy, got \(failure)")
         } catch {
             XCTFail("expected busy, got \(error)")
         }
@@ -409,7 +413,8 @@ final class ProductionHelperIPCTests: XCTestCase {
         do {
             _ = try await ipc.request(HelperRequest(command: .ping, generation: UUID()))
             XCTFail("a torn-down session must not start another request")
-        } catch ProductionHelperIPC.Failure.disconnected {
+        } catch let failure as ProductionHelperIPC.Failure {
+            XCTAssertTrue(failure == .disconnected, "expected disconnected, got \(failure)")
         } catch {
             XCTFail("expected disconnected, got \(error)")
         }

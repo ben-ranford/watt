@@ -10,7 +10,7 @@ public protocol HelperCaptureRunning: Sendable {
 
 /// Never accepts executable names, command arguments, environment, or output paths from a peer.
 public struct FixedPowerSampler: HelperCaptureRunning {
-    public static let executable = "/usr/bin/powermetrics"
+    public static let executable = SystemFilePaths.powerMetrics
     public static let arguments = ["-f", "plist", "-n", "1", "-i", "1000", "-s", "cpu_power,gpu_power"]
 
     public static let appEnergyArguments = ["-f", "plist", "-a", "0", "-i", "5000", "-n", "1", "-s", "tasks", "--show-process-energy", "--show-process-coalition", "--show-responsible-pid"]
@@ -39,7 +39,7 @@ public struct FixedPowerSampler: HelperCaptureRunning {
     }
 
     static func captureFixture(_ fixture: TestFixture) async -> HelperCapture {
-        await captureCommand(executable: "/bin/sh", arguments: ["-c", fixture.script])
+        await captureCommand(executable: SystemFilePaths.shell, arguments: ["-c", fixture.script])
     }
 
     #if DEBUG

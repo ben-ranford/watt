@@ -21,6 +21,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from release_paths import ArtifactPathError, checked_artifact_path
+
 PRODUCT_TARGETS = (
     'Watt',
     'WattHelper',
@@ -102,7 +104,7 @@ def is_generated(path: str) -> bool:
 def is_preview_file(path: str) -> bool:
     normalized = path.replace('\\', '/')
     name = normalized.rsplit('/', 1)[-1]
-    if name.endswith('Previews.swift') or name.endswith('PreviewProvider.swift'):
+    if name.endswith(('Previews.swift', 'PreviewProvider.swift')):
         return True
     return '/Preview Content/' in normalized
 
@@ -168,42 +170,29 @@ def _candidate_names(value: str) -> list[str]:
     return names
 
 
+def _known_candidate(names: list[str]) -> tuple[str, str] | None:
+    for candidate in names:
+        if candidate in PRODUCT_TARGETS:
+            return ('product', candidate)
+    for candidate in names:
+        if candidate.endswith('Tests'):
+            return ('test', candidate)
+    return None
+
+
 def classify_target(name: str, build_product_path: str) -> tuple[str, str]:
     """Return `(kind, key)` where kind is `product`, `test`, or `other`."""
     from_name = _candidate_names(name)
-    from_path = _candidate_names(build_product_path)
-    for candidate in from_name:
-        if candidate in PRODUCT_TARGETS:
-            return ('product', candidate)
-    for candidate in from_name:
-        if candidate.endswith('Tests'):
-            return ('test', candidate)
-    if '.xctest' in f'{name} {build_product_path}':
-        label = from_name[0] if from_name else name or 'unknown'
-        return ('test', label)
-    for candidate in from_path:
-        if candidate in PRODUCT_TARGETS:
-            return ('product', candidate)
-    for candidate in from_path:
-        if candidate.endswith('Tests'):
-            return ('test', candidate)
     label = from_name[0] if from_name else (name or 'unknown')
-    return ('other', label)
+    classified = _known_candidate(from_name)
+    if classified is not None:
+        return classified
+    if '.xctest' in f'{name} {build_product_path}':
+        return ('test', label)
+    return _known_candidate(_candidate_names(build_product_path)) or ('other', label)
 
 
-def _file_count(file_obj: dict, stats: dict[str, int]) -> LineCount | None:
-    path = file_obj.get('path') or file_obj.get('name') or ''
-    if not isinstance(path, str) or not path:
-        raise CoverageError('a coverage file is missing a path')
-    if is_generated(path):
-        stats['generated'] += 1
-        return None
-    if is_preview_file(path):
-        stats['preview_files'] += 1
-        return None
-    label = path
-    covered = _require_count(file_obj.get('coveredLines'), f'{label} coveredLines')
-    executable = _require_count(file_obj.get('executableLines'), f'{label} executableLines')
+def _exclude_preview_functions(file_obj: dict, label: str, covered: int, executable: int, stats: dict[str, int]) -> tuple[int, int]:
     functions = file_obj.get('functions') or []
     if not isinstance(functions, list):
         raise CoverageError(f'{label} functions must be a list')
@@ -224,9 +213,62 @@ def _file_count(file_obj: dict, stats: dict[str, int]) -> LineCount | None:
         executable -= drop_executable
         covered -= drop_covered
         stats['preview_functions'] += 1
+    return covered, executable
+
+
+def _file_count(file_obj: dict, stats: dict[str, int]) -> LineCount | None:
+    path = file_obj.get('path') or file_obj.get('name') or ''
+    if not isinstance(path, str) or not path:
+        raise CoverageError('a coverage file is missing a path')
+    if is_generated(path):
+        stats['generated'] += 1
+        return None
+    if is_preview_file(path):
+        stats['preview_files'] += 1
+        return None
+    label = path
+    covered = _require_count(file_obj.get('coveredLines'), f'{label} coveredLines')
+    executable = _require_count(file_obj.get('executableLines'), f'{label} executableLines')
+    covered, executable = _exclude_preview_functions(file_obj, label, covered, executable, stats)
     if executable <= 0:
         return None
     return LineCount(covered, executable)
+
+
+def _target_descriptor(target: dict, report_names: list[str]) -> tuple[str, str]:
+    if not isinstance(target, dict):
+        raise CoverageError('a coverage target is not an object')
+    raw_name = target.get('name')
+    if not isinstance(raw_name, str) or not raw_name:
+        raise CoverageError('a coverage target is missing a name')
+    report_names.append(raw_name)
+    path = target.get('buildProductPath') or ''
+    if not isinstance(path, str):
+        raise CoverageError(f'{raw_name} buildProductPath is not a string')
+    return raw_name, path
+
+
+def _target_counts(target: dict, key: str, stats: dict[str, int]) -> tuple[int, int]:
+    files = target.get('files')
+    if not isinstance(files, list):
+        raise CoverageError(f'{key} coverage has no file list, so exclusions cannot be applied')
+    covered = 0
+    executable = 0
+    seen_paths: dict[str, LineCount] = {}
+    for file_obj in files:
+        if not isinstance(file_obj, dict):
+            raise CoverageError(f'{key} has a file that is not an object')
+        count = _file_count(file_obj, stats)
+        if count is None:
+            continue
+        file_path = str(file_obj.get('path') or file_obj.get('name'))
+        previous = seen_paths.get(file_path)
+        if previous is None or (count.executable, count.covered) > (previous.executable, previous.covered):
+            seen_paths[file_path] = count
+    for count in seen_paths.values():
+        covered += count.covered
+        executable += count.executable
+    return covered, executable
 
 
 def measure(report: dict) -> Measurement:
@@ -237,46 +279,17 @@ def measure(report: dict) -> Measurement:
     report_names: list[str] = []
     stats = {'generated': 0, 'preview_files': 0, 'preview_functions': 0}
     for target in report['targets']:
-        if not isinstance(target, dict):
-            raise CoverageError('a coverage target is not an object')
-        raw_name = target.get('name')
-        if not isinstance(raw_name, str) or not raw_name:
-            raise CoverageError('a coverage target is missing a name')
-        report_names.append(raw_name)
-        path = target.get('buildProductPath') or ''
-        if not isinstance(path, str):
-            raise CoverageError(f'{raw_name} buildProductPath is not a string')
+        raw_name, path = _target_descriptor(target, report_names)
         kind, key = classify_target(raw_name, path)
         if kind != 'product':
             if key not in skipped:
                 skipped.append(key)
             continue
-        files = target.get('files')
-        if not isinstance(files, list):
-            raise CoverageError(f'{key} coverage has no file list, so exclusions cannot be applied')
-        covered = 0
-        executable = 0
-        seen_paths: dict[str, LineCount] = {}
-        for file_obj in files:
-            if not isinstance(file_obj, dict):
-                raise CoverageError(f'{key} has a file that is not an object')
-            count = _file_count(file_obj, stats)
-            if count is None:
-                continue
-            file_path = str(file_obj.get('path') or file_obj.get('name'))
-            previous = seen_paths.get(file_path)
-            if previous is None or (count.executable, count.covered) > (previous.executable, previous.covered):
-                seen_paths[file_path] = count
-        for count in seen_paths.values():
-            covered += count.covered
-            executable += count.executable
+        covered, executable = _target_counts(target, key, stats)
         previous_target = totals.get(key)
-        if previous_target is None:
+        # Two slices of one product: keep the slice with more instrumented lines.
+        if previous_target is None or (executable, covered) > (previous_target.executable, previous_target.covered):
             totals[key] = LineCount(covered, executable)
-        else:
-            # Two slices of one product: keep the slice with more instrumented lines.
-            if (executable, covered) > (previous_target.executable, previous_target.covered):
-                totals[key] = LineCount(covered, executable)
     ordered = {name: totals[name] for name in PRODUCT_TARGETS if name in totals}
     for name, count in totals.items():
         if name not in ordered:
@@ -291,7 +304,15 @@ def measure(report: dict) -> Measurement:
     )
 
 
+def _coverage_path(path: Path) -> Path:
+    try:
+        return checked_artifact_path(path)
+    except ArtifactPathError as error:
+        raise CoverageError(str(error)) from error
+
+
 def load_floor(path: Path) -> Floor:
+    path = _coverage_path(path)
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
     except OSError as error:
@@ -363,6 +384,22 @@ def notice_for(row: Row) -> str | None:
     )
 
 
+def _evaluate_target(name: str, measurement: Measurement, floor: Floor) -> tuple[Row, str | None, bool]:
+    count = measurement.targets.get(name)
+    if name not in floor.targets:
+        row = Row(name, None if count is None else count.covered, None if count is None else count.executable, 0)
+        return row, f'{name} is in the coverage report and has no floor', False
+    floor_value = floor.targets[name]
+    if count is None:
+        row = Row(name, None, None, floor_value)
+        listed = ', '.join(measurement.report_targets) or '(none)'
+        return row, f'{render_row(row)}. Report targets: {listed}', False
+    row = Row(name, count.covered, count.executable, floor_value)
+    if count.executable <= 0:
+        return row, render_row(row), False
+    return row, render_row(row) if _row_failed(row) else None, True
+
+
 def evaluate(measurement: Measurement, floor: Floor) -> Evaluation:
     rows: list[Row] = []
     failures: list[str] = []
@@ -374,32 +411,11 @@ def evaluate(measurement: Measurement, floor: Floor) -> Evaluation:
     # them has executable lines. A short target still counts toward that sum.
     comparable = True
     for name in ordered:
-        count = measurement.targets.get(name)
-        if name not in floor.targets:
-            comparable = False
-            rows.append(Row(
-                name,
-                None if count is None else count.covered,
-                None if count is None else count.executable,
-                0,
-            ))
-            failures.append(f'{name} is in the coverage report and has no floor')
-            continue
-        floor_value = floor.targets[name]
-        if count is None:
-            comparable = False
-            row = Row(name, None, None, floor_value)
-            rows.append(row)
-            listed = ', '.join(measurement.report_targets) or '(none)'
-            failures.append(f'{render_row(row)}. Report targets: {listed}')
-            continue
-        row = Row(name, count.covered, count.executable, floor_value)
+        row, failure, comparable_target = _evaluate_target(name, measurement, floor)
         rows.append(row)
-        if count.executable <= 0:
-            comparable = False
-            failures.append(render_row(row))
-        elif _row_failed(row):
-            failures.append(render_row(row))
+        if failure:
+            failures.append(failure)
+        comparable = comparable and comparable_target
     if comparable:
         covered = sum(measurement.targets[name].covered for name in floor.targets)
         executable = sum(measurement.targets[name].executable for name in floor.targets)
@@ -472,7 +488,7 @@ def format_markdown(evaluation: Evaluation) -> str:
         result = _result_label(row, enforce=evaluation.enforce)
         body.append(f'| {row.name} | {lines} | {percent} | {row.floor}% | {result} |')
     notes = format_text(evaluation).splitlines()
-    extra = [line for line in notes if line.startswith('skipped targets:') or line.startswith('excluded:')]
+    extra = [line for line in notes if line.startswith(('skipped targets:', 'excluded:'))]
     if extra or evaluation.notices:
         body.append('')
     body.extend(extra)
@@ -483,6 +499,7 @@ def format_markdown(evaluation: Evaluation) -> str:
 
 
 def append_summary(path: Path, markdown: str) -> None:
+    path = _coverage_path(path)
     preexisting = path.exists() and path.stat().st_size > 0
     with path.open('a', encoding='utf-8') as handle:
         if preexisting:
@@ -493,6 +510,7 @@ def append_summary(path: Path, markdown: str) -> None:
 
 
 def load_report_file(path: Path) -> dict:
+    path = _coverage_path(path)
     try:
         text = path.read_text(encoding='utf-8')
     except OSError as error:
@@ -501,6 +519,7 @@ def load_report_file(path: Path) -> dict:
 
 
 def export_xccov(xcresult: Path) -> dict:
+    xcresult = _coverage_path(xcresult)
     if not xcresult.exists():
         raise CoverageError(f'result bundle not found: {xcresult}')
     result = subprocess.run(
@@ -523,6 +542,29 @@ def _parse_report(text: str, label: str) -> dict:
     if not isinstance(data, dict):
         raise CoverageError(f'coverage report is not an object: {label}')
     return data
+
+
+def _report_result(evaluation: Evaluation) -> int:
+    for notice in evaluation.notices:
+        print('notice: ' + notice)
+        print('::notice::' + notice)
+    if evaluation.failures and not evaluation.enforce:
+        print('warning: coverage is below the floor; enforcement is off')
+        for row in evaluation.rows:
+            if not _row_failed(row):
+                continue
+            message = render_row(row)
+            print('warning: ' + message)
+            print('::warning::' + message)
+        return 0
+    if evaluation.failures:
+        print('error: coverage is below the floor', file=sys.stderr)
+        for row in evaluation.rows:
+            print('error: ' + render_row(row), file=sys.stderr)
+        print('::error::coverage is below the floor. ' + ' '.join(evaluation.failures))
+        return 1
+    print('PASS: coverage meets the floor')
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -556,27 +598,12 @@ def main(argv: list[str] | None = None) -> int:
         if environment_summary:
             summary_path = Path(environment_summary)
     if summary_path is not None:
-        append_summary(summary_path, format_markdown(evaluation))
-    for notice in evaluation.notices:
-        print('notice: ' + notice)
-        print('::notice::' + notice)
-    if evaluation.failures and not evaluation.enforce:
-        print('warning: coverage is below the floor; enforcement is off')
-        for row in evaluation.rows:
-            if not _row_failed(row):
-                continue
-            message = render_row(row)
-            print('warning: ' + message)
-            print('::warning::' + message)
-        return 0
-    if evaluation.failures:
-        print('error: coverage is below the floor', file=sys.stderr)
-        for row in evaluation.rows:
-            print('error: ' + render_row(row), file=sys.stderr)
-        print('::error::coverage is below the floor. ' + ' '.join(evaluation.failures))
-        return 1
-    print('PASS: coverage meets the floor')
-    return 0
+        try:
+            append_summary(summary_path, format_markdown(evaluation))
+        except (CoverageError, OSError) as error:
+            print('error: ' + str(error), file=sys.stderr)
+            return 2
+    return _report_result(evaluation)
 
 
 if __name__ == '__main__':

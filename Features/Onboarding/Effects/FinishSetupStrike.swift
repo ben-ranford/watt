@@ -80,7 +80,8 @@ struct LightningBolt: Equatable, Sendable {
     private static func subdivide(_ a: CGPoint, _ b: CGPoint, _ displacement: CGFloat, _ depth: Int,
                                   _ random: inout StrikeRandom, _ out: inout [CGPoint]) {
         guard depth > 0 else { out.append(b); return }
-        let dx = b.x - a.x, dy = b.y - a.y
+        let dx = b.x - a.x
+        let dy = b.y - a.y
         let length = max(hypot(dx, dy), 1)
         let offset = (random.next() - 0.5) * displacement
         let mid = CGPoint(x: (a.x + b.x) / 2 - dy / length * offset, y: (a.y + b.y) / 2 + dx / length * offset)
@@ -168,8 +169,13 @@ struct StatusItemPlacement: Equatable, Sendable {
 /// Everything the renderer needs, in the overlay's top-left coordinates.
 struct FinishSetupStrikeScene: Equatable, Sendable {
     struct Particle: Equatable, Sendable {
-        var angle: CGFloat, speed: CGFloat, life: CGFloat, size: CGFloat, rotation: CGFloat
-        var isSpark: Bool, tint: Int
+        var angle: CGFloat
+        var speed: CGFloat
+        var life: CGFloat
+        var size: CGFloat
+        var rotation: CGFloat
+        var isSpark: Bool
+        var tint: Int
     }
 
     var size: CGSize
@@ -439,20 +445,20 @@ final class FinishSetupStrikeAnchor {
 }
 
 private final class FinishSetupStrikeAnchorView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ _: NSPoint) -> NSView? { nil }
     override func isAccessibilityElement() -> Bool { false }
 }
 
 private struct FinishSetupStrikeAnchorRepresentable: NSViewRepresentable {
     let anchor: FinishSetupStrikeAnchor
 
-    func makeNSView(context: Context) -> NSView {
+    func makeNSView(context _: Context) -> NSView {
         let view = FinishSetupStrikeAnchorView()
         anchor.view = view
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) { anchor.view = nsView }
+    func updateNSView(_ nsView: NSView, context _: Context) { anchor.view = nsView }
 }
 
 extension View {

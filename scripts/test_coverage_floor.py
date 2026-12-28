@@ -441,7 +441,7 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(
                 args_file.read_text(encoding='utf-8').splitlines(),
-                ['xccov', 'view', '--report', '--json', str(xcresult)],
+                ['xccov', 'view', '--report', '--json', str(xcresult.resolve())],
             )
 
     def test_missing_inputs_fail_before_a_comparison(self) -> None:

@@ -12,7 +12,7 @@ private final class EchoHelper: NSObject, WattHelperXPC {
 }
 
 private final class EchoListenerDelegate: NSObject, NSXPCListenerDelegate {
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+    func listener(_ _: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: WattHelperXPC.self)
         connection.exportedObject = EchoHelper()
         connection.resume()
@@ -54,7 +54,7 @@ final class HelperXPCTests: XCTestCase {
         wait(for: [received], timeout: 3)
         let response = try HelperWire.decodeReply(XCTUnwrap(box.data), for: request)
         XCTAssertEqual(response.status, .ready)
-        withExtendedLifetime(delegate) {}
+        withExtendedLifetime(delegate) { /* The lifetime extension itself is the operation under test. */ }
     }
 
     func testInvalidTeamCannotBuildRequirementInjection() {
@@ -70,6 +70,6 @@ final class HelperXPCTests: XCTestCase {
             XCTAssertEqual(SecRequirementCreateWithString(value as CFString, [], &requirement), errSecSuccess)
             XCTAssertNotNil(requirement)
         }
-        XCTAssertThrowsError(try policy.verifyExecutable(at: URL(fileURLWithPath: "/usr/bin/true"), helper: true))
+        XCTAssertThrowsError(try policy.verifyExecutable(at: URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "true")), helper: true))
     }
 }

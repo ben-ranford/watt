@@ -100,7 +100,7 @@ final class J65OnBatteryTests: XCTestCase {
             expired.fulfill()
         }
         wait(for: [expired], timeout: 2)
-        withExtendedLifetime(observation) {}
+        withExtendedLifetime(observation) { /* The lifetime extension itself is the operation under test. */ }
         XCTAssertEqual(store.currentReading, sample)
     }
 
@@ -131,10 +131,13 @@ final class J65OnBatteryTests: XCTestCase {
                          systemCapability: Capability = .available,
                          freshness: ReadingFreshness = .fresh, source: ReadingSource = .fixture,
                          timestamp: Date = PowerReading.sampleOnBattery.timestamp) -> PowerReading {
-        PowerReading(mode: .onBattery, watts: watts, batteryPercentage: percentage, detail: detail,
-            timestamp: timestamp, batteryState: .discharging,
-            capabilities: .init(battery: batteryCapability, charger: chargerCapability, systemDraw: systemCapability),
-            freshness: freshness, source: source, systemWatts: system)
+        PowerReading(
+            mode: .onBattery,
+            watts: watts,
+            battery: .init(batteryPercentage: percentage, batteryState: .discharging),
+            telemetry: .init(systemWatts: system),
+            observation: .init(detail: detail, timestamp: timestamp, capabilities: .init(battery: batteryCapability, charger: chargerCapability, systemDraw: systemCapability), freshness: freshness, source: source)
+        )
     }
 
     func testNativeDarkHostGeometryAndFooterButtonCallbacks() throws {
@@ -180,7 +183,7 @@ final class J65OnBatteryTests: XCTestCase {
 
     func testNativeAccessibilityExposesThreePowerRowsWithoutComponents() throws {
         let host = NSHostingView(rootView: StatusPanelView(reading: .sampleOnBattery,
-            includesComponents: false, onSettings: {}, onQuit: {}))
+            includesComponents: false, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 265),
             styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -275,7 +278,7 @@ final class J65FixtureTests: XCTestCase {
         XCTAssertNil(WattFixtureLaunchGate.rejection(arguments: args))
         XCTAssertTrue(J65FixtureLaunch.matches(arguments: args))
         #endif
-        for selector in ["J6.5/light", "J6.5/unknown", "J6.5/base/extra", "J6.5/", "/base", "j6.5/base"] {
+        for selector in ["J6.5/light", "J6.5/unknown", "J6.5/base/extra", "J6.5/", FixtureLocations.baseVariantSuffix, "j6.5/base"] {
             let args = ["Watt", "--watt-fixture", selector]
             XCTAssertThrowsError(try FixtureLaunchSelection.parse(args))
             XCTAssertNotNil(WattFixtureLaunchGate.rejection(arguments: args))

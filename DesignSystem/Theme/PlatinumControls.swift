@@ -11,7 +11,14 @@ struct PlatinumBevel: View {
     var body: some View {
         ZStack {
             edge(color: pressed ? tokens.bevelDarkShadow : tokens.bevelHighlight, top: true)
-            edge(color: pressed ? tokens.bevelShadow : (deep ? tokens.bevelDarkShadow : tokens.bevelShadow), top: false)
+            let shadow: UInt32 = if pressed {
+                tokens.bevelShadow
+            } else if deep {
+                tokens.bevelDarkShadow
+            } else {
+                tokens.bevelShadow
+            }
+            edge(color: shadow, top: false)
         }
         .allowsHitTesting(false)
     }
@@ -41,9 +48,23 @@ struct PlatinumPushButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let tokens = tokens ?? PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)
         let pressed = configuration.isPressed && isEnabled
-        let face = !isEnabled ? tokens.controlFaceDisabled : (pressed ? tokens.controlFacePressed : tokens.controlFace)
+        let face = if !isEnabled {
+            tokens.controlFaceDisabled
+        } else if pressed {
+            tokens.controlFacePressed
+        } else {
+            tokens.controlFace
+        }
         let border = isEnabled ? tokens.controlBorder : tokens.controlBorderDisabled
-        let text = !isEnabled ? tokens.textDisabled : (pressed ? tokens.textInverse : (destructive ? tokens.alertStop : tokens.textPrimary))
+        let text = if !isEnabled {
+            tokens.textDisabled
+        } else if pressed {
+            tokens.textInverse
+        } else if destructive {
+            tokens.alertStop
+        } else {
+            tokens.textPrimary
+        }
         let button = configuration.label
             .font(PlatinumFontRegistration.font(.system))
             .foregroundStyle(tokens.color(text))
@@ -456,7 +477,7 @@ struct BoltShape: Shape {
 enum PlatinumAssets {
     static func icon(pixels: Int) -> NSImage? {
         let name = pixels <= 16 ? "watt-icon-16@1x" : "watt-icon-32@1x"
-        for bundle in [Bundle.main, Bundle(for: PlatinumFontBundleToken.self)] {
+        for bundle in [Bundle.main, PlatinumFontBundleToken.bundle] {
             if let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "Platinum/icon")
                 ?? bundle.url(forResource: name, withExtension: "png") {
                 let image = NSImage(contentsOf: url)
@@ -517,14 +538,14 @@ struct PlatinumWindowBridge: NSViewRepresentable {
     var tokens: PlatinumTokens
     var title: String
 
-    func makeNSView(context: Context) -> PlatinumWindowBridgeView {
+    func makeNSView(context _: Context) -> PlatinumWindowBridgeView {
         let view = PlatinumWindowBridgeView()
         view.tokens = tokens
         view.drawnTitle = title
         return view
     }
 
-    func updateNSView(_ view: PlatinumWindowBridgeView, context: Context) {
+    func updateNSView(_ view: PlatinumWindowBridgeView, context _: Context) {
         view.tokens = tokens
         view.drawnTitle = title
         view.apply()
@@ -540,7 +561,7 @@ final class PlatinumWindowBridgeView: NSView {
     private var containerWasHidden = false
 
     override var intrinsicContentSize: NSSize { .zero }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ _: NSPoint) -> NSView? { nil }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil { restore() }
@@ -582,7 +603,7 @@ final class PlatinumWindowBridgeView: NSView {
                                                name: NSWindow.didResizeNotification, object: window)
     }
 
-    @objc private func windowChanged(_ notification: Notification) { hideSystemButtons() }
+    @objc private func windowChanged(_ _: Notification) { hideSystemButtons() }
 
     private func hideSystemButtons() {
         guard let window else { return }
@@ -657,13 +678,13 @@ final class PlatinumWindowBridgeView: NSView {
 struct PlatinumControlStyler: NSViewRepresentable {
     var tokens: PlatinumTokens
 
-    func makeNSView(context: Context) -> StylerView {
+    func makeNSView(context _: Context) -> StylerView {
         let view = StylerView()
         view.tokens = tokens
         return view
     }
 
-    func updateNSView(_ view: StylerView, context: Context) {
+    func updateNSView(_ view: StylerView, context _: Context) {
         view.tokens = tokens
         view.schedule()
     }
@@ -672,7 +693,7 @@ struct PlatinumControlStyler: NSViewRepresentable {
         var tokens: PlatinumTokens?
         private var scheduled = false
         override var intrinsicContentSize: NSSize { .zero }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ _: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); schedule() }
         override func layout() { super.layout(); schedule() }
 
@@ -736,9 +757,23 @@ final class PlatinumButtonCell: NSButtonCell {
         let enabled = isEnabled
         let prominent = keyEquivalent == "\r"
         let destructive = (controlView as? NSButton)?.hasDestructiveAction == true
-        let face = !enabled ? tokens.controlFaceDisabled : (pressed ? tokens.controlFacePressed : tokens.controlFace)
+        let face = if !enabled {
+            tokens.controlFaceDisabled
+        } else if pressed {
+            tokens.controlFacePressed
+        } else {
+            tokens.controlFace
+        }
         let border = enabled ? tokens.controlBorder : tokens.controlBorderDisabled
-        let textHex = !enabled ? tokens.textDisabled : (pressed ? tokens.textInverse : (destructive ? tokens.alertStop : tokens.textPrimary))
+        let textHex = if !enabled {
+            tokens.textDisabled
+        } else if pressed {
+            tokens.textInverse
+        } else if destructive {
+            tokens.alertStop
+        } else {
+            tokens.textPrimary
+        }
         var buttonRect = cellFrame.insetBy(dx: 0.5, dy: 0.5)
         if prominent {
             let ring = NSBezierPath(roundedRect: cellFrame.insetBy(dx: 1.5, dy: 1.5), xRadius: 8, yRadius: 8)
@@ -757,7 +792,7 @@ final class PlatinumButtonCell: NSButtonCell {
         path.stroke()
         if enabled {
             let highlight = tokens.nsColor(pressed ? tokens.bevelDarkShadow : tokens.bevelHighlight)
-            let shadow = tokens.nsColor(pressed ? tokens.bevelShadow : tokens.bevelShadow)
+            let shadow = tokens.nsColor(tokens.bevelShadow)
             highlight.setFill()
             NSRect(x: buttonRect.minX, y: buttonRect.maxY - 1, width: buttonRect.width, height: 1).fill()
             NSRect(x: buttonRect.minX, y: buttonRect.minY, width: 1, height: buttonRect.height).fill()

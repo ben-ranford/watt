@@ -87,7 +87,7 @@ struct CarbonSettingsView: View {
         }
         .confirmationDialog("Clear carbon history?", isPresented: $delete, titleVisibility: .visible) {
             Button("Clear History", role: .destructive) { failed = !session.clearHistory() }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { /* The alert handles dismissal automatically. */ }
         } message: {
             Text("This removes all saved carbon estimates and pending energy history on this Mac. New history can still be recorded while enabled.")
         }
@@ -122,9 +122,9 @@ struct CarbonSettingsView: View {
                 }
                 Text(region.basis).foregroundStyle(.secondary)
                 if region.supportsForecast {
-                    Link("NESO · Carbon Intensity API (CC BY 4.0)", destination: URL(string: "https://api.carbonintensity.org.uk/")!)
+                    Link("NESO · Carbon Intensity API (CC BY 4.0)", destination: AppLinks.neso)
                 } else {
-                    Link("AEMO · Carbon Dioxide Equivalent Intensity Index", destination: URL(string: "https://www.aemo.com.au/energy-systems/electricity/national-electricity-market-nem/market-operations/settlements-and-payments/settlements/carbon-dioxide-equivalent-intensity-index")!)
+                    Link("AEMO · Carbon Dioxide Equivalent Intensity Index", destination: AppLinks.aemoIntensityIndex)
                 }
                 Text(region.supportsForecast ? "Forecast and estimated actuals kept separate" : "Daily factors published weekly").foregroundStyle(.secondary)
                 }
@@ -442,7 +442,15 @@ struct CarbonHistoryChartView: View {
     private func dayLabel(_ date: Date, region: CarbonRegion, hourly: Bool) -> String {
         let formatter = DateFormatter()
         formatter.timeZone = region.timeZone
-        formatter.dateFormat = hourly ? (region == .greatBritain ? "HH:mm z" : "HH:mm") : "d MMM"
+        formatter.dateFormat = if hourly {
+            if region == .greatBritain {
+                "HH:mm z"
+            } else {
+                "HH:mm"
+            }
+        } else {
+            "d MMM"
+        }
         return formatter.string(from: date)
     }
 

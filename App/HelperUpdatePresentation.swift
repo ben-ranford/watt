@@ -29,7 +29,7 @@ final class HelperUpdatePrompt: ObservableObject {
         updateHelper = { await helper.update(receipt: $0) }
     }
 
-    var returnToPanel: () -> Void = {}
+    var returnToPanel: () -> Void = OptionalCallback.ignore
 
     var message: String {
         if busy { return "Verifying helper update…" }
@@ -116,7 +116,7 @@ private struct HelperUpdateAlertBridge: NSViewRepresentable {
         var token: UUID?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context _: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         let coordinator = context.coordinator
         if let alert = coordinator.alert,
@@ -156,7 +156,7 @@ private struct HelperUpdateAlertBridge: NSViewRepresentable {
             }
         }
     }
-    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+    static func dismantleNSView(_ _: NSView, coordinator: Coordinator) {
         if let alert = coordinator.alert { NSApp.abortModal(); alert.window.orderOut(nil) }
     }
 }

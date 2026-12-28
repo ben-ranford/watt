@@ -101,7 +101,8 @@ final class ProductionUpdateInstallationDriver: UpdateInstallationDriver {
         if LaunchPathPolicy.isPrivacyProtected(url) { throw ServiceFailure.untrustedIdentity }
         let fd = try BoundedUSTAR.openDirectory(url)
         defer { close(fd) }
-        var before = stat(), after = stat()
+        var before = stat()
+        var after = stat()
         guard fstat(fd, &before) == 0, before.st_uid == (url == application ? applicationOwnerUID : geteuid()), before.st_mode & 0o022 == 0 else {
             throw ServiceFailure.untrustedIdentity
         }
@@ -117,7 +118,8 @@ final class ProductionUpdateInstallationDriver: UpdateInstallationDriver {
     private func rejectLinks(_ url: URL) throws {
         if LaunchPathPolicy.isPrivacyProtected(url) { throw ServiceFailure.untrustedIdentity }
         guard let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) else { throw ServiceFailure.invalidData }
-        var count = 0, total: Int64 = 0
+        var count = 0
+        var total: Int64 = 0
         for case let file as URL in files {
             var info = stat()
             guard lstat(file.path, &info) == 0, info.st_uid == (url == application ? applicationOwnerUID : geteuid()), info.st_mode & 0o022 == 0,
@@ -181,13 +183,15 @@ final class ProductionUpdateInstallationDriver: UpdateInstallationDriver {
             binding = current
         } else {
         guard manifest.build > installation.build else { throw ServiceFailure.incompatibleVersion }
-        binding = try ProtectedMaintenanceBinding(receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
-            installationID: installation.installationID, previousGeneration: installation.generation, nextGeneration: installation.generation + 1,
-            operation: .update, signedPayloadSHA256: Data(SHA256.hash(data: release.payload)), archiveSHA256: manifest.sha256,
+        binding = try ProtectedMaintenanceBinding(
+            receipt: ProtectedMaintenanceReceipt(id: receipt.id, createdAt: receipt.createdAt),
+            installationID: installation.installationID,
+            previousGeneration: installation.generation,
+            nextGeneration: installation.generation + 1,
+            operation: .update,
             build: manifest.build,
-            replacementAppHashes: ExactCodeIdentity.allHashes(at: staged.appendingPathComponent("Watt"), identifier: HelperIdentity.appIdentifier),
-            replacementHelperHashes: ExactCodeIdentity.allHashes(at: staged.appendingPathComponent("WattHelper"), identifier: HelperIdentity.helperIdentifier),
-            replacementMaintenanceHashes: ExactCodeIdentity.allHashes(at: staged.appendingPathComponent("WattMaintenance"), identifier: HelperIdentity.appIdentifier + ".maintenance"))
+            evidence: .init(signedPayloadSHA256: Data(SHA256.hash(data: release.payload)), archiveSHA256: manifest.sha256, replacementAppHashes: ExactCodeIdentity.allHashes(at: staged.appendingPathComponent("Watt"), identifier: HelperIdentity.appIdentifier), replacementHelperHashes: ExactCodeIdentity.allHashes(at: staged.appendingPathComponent("WattHelper"), identifier: HelperIdentity.helperIdentifier), replacementMaintenanceHashes: ExactCodeIdentity.allHashes(at: staged.appendingPathComponent("WattMaintenance"), identifier: HelperIdentity.appIdentifier + ".maintenance"))
+        )
         }
         let parent = try MaintenanceProcessWitness.observe(pid: getpid())
         guard installation.appHashes.contains(parent.codeDirectoryHash) else { throw ServiceFailure.untrustedIdentity }

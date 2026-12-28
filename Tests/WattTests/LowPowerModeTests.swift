@@ -34,7 +34,7 @@ final class LowPowerModeWireTests: XCTestCase, @unchecked Sendable {
     func testFixedInvocationForBothBooleansUsesOnlyInjectedRunner() async {
         for enabled in [true, false] {
             let setter = FixedLowPowerModeSetter { executable, arguments in
-                XCTAssertEqual(executable, "/usr/bin/pmset")
+                XCTAssertEqual(executable, FixtureLocations.path("usr", "bin", "pmset"))
                 XCTAssertEqual(arguments, ["-a", "lowpowermode", enabled ? "1" : "0"])
                 return fixtureCapture()
             }
@@ -45,8 +45,13 @@ final class LowPowerModeWireTests: XCTestCase, @unchecked Sendable {
 }
 
 private func fixtureCapture(status: HelperCaptureStatus = .completed, exit: Int32? = 0, reaped: Bool = true) -> HelperCapture {
-    .init(startedAt: Date(), duration: 0, stdout: Data(), stderr: Data(),
-          exitStatus: exit, status: status, terminationConfirmed: reaped)
+    .init(
+        startedAt: Date(),
+        duration: 0,
+        stdout: Data(),
+        stderr: Data(),
+        termination: .init(exitStatus: exit, status: status, terminationConfirmed: reaped)
+    )
 }
 
 private actor HeldSetter: LowPowerModeSetting {
@@ -59,7 +64,7 @@ private actor HeldSetter: LowPowerModeSetting {
         self.cancelled = cancelled
     }
 
-    func setEnabled(_ enabled: Bool) async -> HelperCapture {
+    func setEnabled(_ _: Bool) async -> HelperCapture {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 finish = continuation
@@ -85,7 +90,7 @@ private final class ModeTestFlag: @unchecked Sendable {
 
 private struct StubSetter: LowPowerModeSetting {
     let capture: HelperCapture
-    func setEnabled(_ enabled: Bool) async -> HelperCapture { capture }
+    func setEnabled(_ _: Bool) async -> HelperCapture { capture }
 }
 
 final class LowPowerModeMutationTests: XCTestCase, @unchecked Sendable {
@@ -371,11 +376,14 @@ final class LowPowerModeTests: XCTestCase {
     }
 
     func testUnavailableComponentsReplaceOldReadingsInInlineSetup() {
-        let reading = PowerReading(mode: .charging, watts: 42.1, batteryPercentage: 64,
-                                   components: [.init(name: "CPU", watts: 9.8)], batteryState: .charging,
-                                   capabilities: .init(battery: .available, charger: .available,
-                                                       systemDraw: .available, components: .available),
-                                   source: .fixture, chargerWatts: 65, systemWatts: 22.9)
+        let reading = PowerReading(
+            mode: .charging,
+            watts: 42.1,
+            battery: .init(batteryPercentage: 64, batteryState: .charging),
+            telemetry: .init(components: [.init(name: "CPU", watts: 9.8)], chargerWatts: 65, systemWatts: 22.9),
+            observation: .init(capabilities: .init(battery: .available, charger: .available,
+                                                       systemDraw: .available, components: .available), source: .fixture)
+        )
         let panel = StatusPanelModel(reading: reading, componentReadingsEnabled: false,
                                      componentReadingsUnavailable: "Helper not installed")
         XCTAssertTrue(panel.showsComponentSection)
@@ -399,7 +407,7 @@ final class LowPowerModeTests: XCTestCase {
         XCTAssertEqual(first.title, "Status unavailable")
         XCTAssertEqual(first.state, .off)
         XCTAssertFalse(first.isEnabled)
-        let panel = StatusPanelView(reading: .unavailable, lowPowerMode: model.presentation, onSettings: {}, onQuit: {})
+        let panel = StatusPanelView(reading: .unavailable, lowPowerMode: model.presentation, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         XCTAssertFalse(panel.panelAccessibilitySummary.contains("Low Power Mode on"))
     }
 

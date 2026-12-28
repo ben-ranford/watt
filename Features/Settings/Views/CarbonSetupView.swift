@@ -310,10 +310,10 @@ struct CarbonCommunityConsent: View {
 struct CarbonCommunityLinks: View {
     var body: some View {
         HStack(spacing: 12) {
-            Link("Open Electricity", destination: URL(string: "https://openelectricity.org.au/")!)
-            Link("CC BY-NC 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-nc/4.0/")!)
-            Link("Community licence", destination: URL(string: "https://platform.openelectricity.org.au/license")!)
-            Link("Terms", destination: URL(string: "https://platform.openelectricity.org.au/terms")!)
+            Link("Open Electricity", destination: AppLinks.openElectricity)
+            Link("CC BY-NC 4.0", destination: AppLinks.ccByNC)
+            Link("Community licence", destination: AppLinks.communityLicense)
+            Link("Terms", destination: AppLinks.communityTerms)
         }
         .wattThemedFont(.caption, role: .small)
     }

@@ -429,7 +429,7 @@ class ProjectTests(unittest.TestCase):
         self.assertIsNotNone(phase)
         compiled = {item.strip().strip('"') for item in phase.group(1).split(',') if item.strip()}
         expected = {build for build, ref in build_files.items() if ref in references}
-        self.assertTrue({'A5A8B1000000000000000004', 'BATTTEST0000000000000002'} <= expected)
+        self.assertLessEqual({'A5A8B1000000000000000004', 'BATTTEST0000000000000002'}, expected)
         missing = sorted(references[build_files[build]] for build in expected - compiled)
         self.assertEqual(missing, [])
 
@@ -1219,7 +1219,9 @@ class HomebrewCaskTests(unittest.TestCase):
     def test_readiness_reads_signing_authority(self):
         # `codesign -dv` omits Authority lines; the identity check needs `-dvv`.
         text = (ROOT / 'scripts/verify-release-readiness.py').read_text()
-        self.assertIn("'/usr/bin/codesign', '-dvv'", text)
+        self.assertIn("CODESIGN = '/usr/bin/codesign'", text)
+        self.assertIn("CODESIGN, '-dvv'", text)
+        self.assertNotIn("CODESIGN, '-dv'", text)
         self.assertNotIn("'/usr/bin/codesign', '-dv'", text)
 
 
@@ -2276,7 +2278,7 @@ class PullRequestTitleTests(unittest.TestCase):
         triggers = workflow.get('on', workflow.get(True))
         self.assertEqual(set(triggers), {'pull_request'})
         types = set(triggers['pull_request']['types'])
-        self.assertTrue({'opened', 'edited', 'synchronize', 'reopened'} <= types)
+        self.assertLessEqual({'opened', 'edited', 'synchronize', 'reopened'}, types)
         self.assertNotIn('pull_request_target', triggers)
         self.assertEqual(workflow['permissions'], {'contents': 'read'})
         job = workflow['jobs']['conventional-commit']

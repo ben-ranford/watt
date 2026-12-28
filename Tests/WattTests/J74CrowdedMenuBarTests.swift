@@ -76,8 +76,12 @@ final class J74CrowdedMenuBarTests: XCTestCase {
         let preferences = J74FixtureLaunch.makePreferences()
         let invalid = [PowerReading.unavailable, reading(source: .unavailable), reading(freshness: .stale),
                        reading(freshness: .unavailable), reading(watts: .nan), reading(watts: .infinity),
-                       PowerReading(mode: .onBattery, watts: 1, timestamp: .init(timeIntervalSince1970: 1_700_000_000),
-                                    batteryState: .discharging, capabilities: .init(battery: .available, charger: .available)),
+                       PowerReading(
+                           mode: .onBattery,
+                           watts: 1,
+                           battery: .init(batteryState: .discharging),
+                           observation: .init(timestamp: .init(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available))
+                       ),
                        reading(battery: .unsupported), reading(battery: .unknown),
                        reading(battery: .permissionRequired), reading(battery: .disconnected)]
         for sample in invalid {
@@ -245,8 +249,11 @@ final class J74CrowdedMenuBarTests: XCTestCase {
     private func reading(source: ReadingSource = .system, freshness: ReadingFreshness = .fresh,
                          watts: Double? = 42.1, battery: Capability = .available,
                          charger: Capability = .available) -> PowerReading {
-        PowerReading(mode: .charging, watts: watts, timestamp: .init(timeIntervalSince1970: 1_700_000_000),
-                     batteryState: .charging, capabilities: .init(battery: battery, charger: charger),
-                     freshness: freshness, source: source)
+        PowerReading(
+            mode: .charging,
+            watts: watts,
+            battery: .init(batteryState: .charging),
+            observation: .init(timestamp: .init(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: battery, charger: charger), freshness: freshness, source: source)
+        )
     }
 }

@@ -55,7 +55,13 @@ final class HelperInstallerHostTests: XCTestCase {
         let root = directory ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".watt-installer-host-" + UUID().uuidString)
             .resolvingSymlinksInPath()
-        let leaf = directory == nil ? "Watt.app" : (variant == 0 ? "source-\(build).app" : "source-\(build)-\(variant).app")
+        let leaf = if directory == nil {
+            "Watt.app"
+        } else if variant == 0 {
+            "source-\(build).app"
+        } else {
+            "source-\(build)-\(variant).app"
+        }
         let app = root.appendingPathComponent(leaf)
         let binaries = app.appendingPathComponent("Contents/MacOS")
         try FileManager.default.createDirectory(at: binaries, withIntermediateDirectories: true)
@@ -79,10 +85,10 @@ final class HelperInstallerHostTests: XCTestCase {
             ("WattMaintenance", "io.github.ben-ranford.watt.maintenance")
         ] {
             let binary = binaries.appendingPathComponent(name)
-            try command("/usr/bin/clang", [source.path, "-o", binary.path])
-            try command("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", identifier, binary.path])
+            try command(FixtureLocations.path("usr", "bin", "clang"), [source.path, "-o", binary.path])
+            try command(FixtureLocations.codeSign, ["--force", "--sign", "-", "--identifier", identifier, binary.path])
         }
-        try command("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", "io.github.ben-ranford.watt", app.path])
+        try command(FixtureLocations.codeSign, ["--force", "--sign", "-", "--identifier", "io.github.ben-ranford.watt", app.path])
         return app
     }
 
@@ -99,7 +105,7 @@ final class HelperInstallerHostTests: XCTestCase {
         let relative = try runInstaller(["--preflight", "--source", "Watt.app"])
         XCTAssertEqual(relative.status, 78)
         let uppercase = try runInstaller([
-            "--bootstrap-reviewed", "--source", "/Applications/Watt.app",
+            "--bootstrap-reviewed", "--source", FixtureLocations.installedApp,
             "--approval", String(repeating: "AB", count: 32)
         ])
         XCTAssertEqual(uppercase.status, 78)
@@ -167,9 +173,9 @@ final class HelperInstallerHostTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let environment = ["WATT_INSTALLER_TEST_ROOT": root.path]
         let library = try runInstaller([
-            "--bootstrap-reviewed", "--source", "/Applications/Watt.app",
+            "--bootstrap-reviewed", "--source", FixtureLocations.installedApp,
             "--approval", String(repeating: "ab", count: 32)
-        ], environment: ["WATT_INSTALLER_TEST_ROOT": "/Library"])
+        ], environment: ["WATT_INSTALLER_TEST_ROOT": FixtureLocations.path("Library")])
         XCTAssertEqual(library.status, 78)
         XCTAssertTrue(library.error.contains("refused"))
         XCTAssertFalse(library.error.contains("Installed protected generation"))
@@ -193,7 +199,7 @@ final class HelperInstallerHostTests: XCTestCase {
         XCTAssertEqual(installed.status, 0, installed.error)
         XCTAssertTrue(installed.output.contains("Installed protected generation 1"))
         XCTAssertTrue(installed.output.contains(root.appendingPathComponent("protected").path))
-        XCTAssertFalse(installed.output.contains("/Library/Application Support/Watt"))
+        XCTAssertFalse(installed.output.contains(FixtureLocations.path("Library", "Application Support", "Watt")))
         let record = try trustRecord(in: root)
         XCTAssertEqual(record.generation, 1)
         XCTAssertEqual(record.build, 3)
@@ -421,6 +427,6 @@ final class HelperInstallerHostTests: XCTestCase {
     }
 
     private func breakSignature(_ app: URL) throws {
-        try command("/usr/bin/codesign", ["--remove-signature", app.appendingPathComponent("Contents/MacOS/Watt").path])
+        try command(FixtureLocations.codeSign, ["--remove-signature", app.appendingPathComponent("Contents/MacOS/Watt").path])
     }
 }

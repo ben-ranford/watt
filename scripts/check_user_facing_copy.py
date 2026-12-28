@@ -16,6 +16,7 @@ from pathlib import Path
 EM_DASH = '\u2014'
 UNAVAILABLE_TOKEN = EM_DASH
 SWIFT_ESCAPE = '\\u{2014}'
+SWIFT_SUFFIX = '.swift'
 
 # Paths readers can see: the app, the site, README, changelog, templates,
 # and the Homebrew cask description.
@@ -28,10 +29,10 @@ COPY_FILES = (
 COPY_DIRECTORIES = (
     ('docs', ('.html', '.md', '.txt', '.xml')),
     ('.github/ISSUE_TEMPLATE', ('.yml', '.yaml', '.md')),
-    ('App', ('.swift',)),
-    ('Features', ('.swift',)),
-    ('DesignSystem', ('.swift',)),
-    ('Models', ('.swift',)),
+    ('App', (SWIFT_SUFFIX,)),
+    ('Features', (SWIFT_SUFFIX,)),
+    ('DesignSystem', (SWIFT_SUFFIX,)),
+    ('Models', (SWIFT_SUFFIX,)),
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +54,35 @@ def _advance_line(char: str, line: int) -> int:
     return line + 1 if char == '\n' else line
 
 
+def _skip_block_comment(source: str, index: int, line: int) -> tuple[int, int]:
+    length = len(source)
+    index += 2
+    while index + 1 < length and not (source[index] == '*' and source[index + 1] == '/'):
+        line = _advance_line(source[index], line)
+        index += 1
+    index = min(index + 2, length)
+    return index, line
+
+
+def _read_swift_string(source: str, index: int, line: int) -> tuple[int, int, tuple[int, str]]:
+    length = len(source)
+    start_line = line
+    delimiter = '"""' if source.startswith('"""', index) else '"'
+    index += len(delimiter)
+    chunks: list[str] = []
+    while index < length and not source.startswith(delimiter, index):
+        if source[index] == '\\' and index + 1 < length:
+            chunks.append(source[index:index + 2])
+            line = _advance_line(source[index + 1], line)
+            index += 2
+            continue
+        line = _advance_line(source[index], line)
+        chunks.append(source[index])
+        index += 1
+    index += len(delimiter)
+    return index, line, (start_line, ''.join(chunks))
+
+
 def swift_string_literals(source: str) -> list[tuple[int, str]]:
     """Return (line number, unescaped-as-written content) for Swift strings."""
     literals: list[tuple[int, str]] = []
@@ -71,48 +101,36 @@ def swift_string_literals(source: str) -> list[tuple[int, str]]:
                 index += 1
             continue
         if char == '/' and index + 1 < length and source[index + 1] == '*':
-            index += 2
-            while index + 1 < length and not (source[index] == '*' and source[index + 1] == '/'):
-                line = _advance_line(source[index], line)
-                index += 1
-            index = min(index + 2, length)
+            index, line = _skip_block_comment(source, index, line)
             continue
         if char == '"':
-            start_line = line
-            delimiter = '"""' if source.startswith('"""', index) else '"'
-            index += len(delimiter)
-            chunks: list[str] = []
-            while index < length and not source.startswith(delimiter, index):
-                if source[index] == '\\' and index + 1 < length:
-                    chunks.append(source[index:index + 2])
-                    line = _advance_line(source[index + 1], line)
-                    index += 2
-                    continue
-                line = _advance_line(source[index], line)
-                chunks.append(source[index])
-                index += 1
-            literals.append((start_line, ''.join(chunks)))
-            index += len(delimiter)
+            index, line, literal = _read_swift_string(source, index, line)
+            literals.append(literal)
             continue
         index += 1
     return literals
 
 
+def _swift_findings(relative: str, text: str) -> list[str]:
+    found: list[str] = []
+    for line_number, content in swift_string_literals(text):
+        escaped = SWIFT_ESCAPE.lower() in content.lower()
+        has_em = EM_DASH in content
+        if not has_em and not escaped:
+            continue
+        if content == UNAVAILABLE_TOKEN and not escaped:
+            continue
+        found.append(
+            f'{relative}:{line_number}: em dash (U+2014) in a user-facing string'
+        )
+    return found
+
+
 def findings_in_text(relative: str, text: str) -> list[str]:
     """Return human-readable findings for one copy file."""
     found: list[str] = []
-    if relative.endswith('.swift'):
-        for line_number, content in swift_string_literals(text):
-            escaped = SWIFT_ESCAPE.lower() in content.lower()
-            has_em = EM_DASH in content
-            if not has_em and not escaped:
-                continue
-            if content == UNAVAILABLE_TOKEN and not escaped:
-                continue
-            found.append(
-                f'{relative}:{line_number}: em dash (U+2014) in a user-facing string'
-            )
-        return found
+    if relative.endswith(SWIFT_SUFFIX):
+        return _swift_findings(relative, text)
 
     for line_number, line in enumerate(text.splitlines(), 1):
         if EM_DASH in line:

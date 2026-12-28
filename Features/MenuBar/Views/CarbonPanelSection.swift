@@ -56,7 +56,14 @@ struct CarbonPanelSection: View {
                 }
                 if hours.isEmpty {
                     let stale = snapshot?.forecastFetchedAt != nil && availability == .stale
-                    Text(stale ? "Grid data is out of date. No lower-carbon window can be confirmed." : session.fetching ? "Checking grid data…" : "No lower-carbon window can be confirmed.")
+                    let message = if stale {
+                        "Grid data is out of date. No lower-carbon window can be confirmed."
+                    } else if session.fetching {
+                        "Checking grid data…"
+                    } else {
+                        "No lower-carbon window can be confirmed."
+                    }
+                    Text(message)
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Ranked forecasts · \(region.intensityUnit)" + (sharedZone.map { " · \($0)" } ?? "")).foregroundStyle(.secondary)
@@ -117,7 +124,14 @@ struct CarbonPanelSection: View {
                 Text(session.accessDenied ? "Live access denied · last observation" : "Last observation · out of date")
                     .foregroundStyle(.secondary)
             } else {
-                Text(session.accessDenied ? "Live access denied" : session.fetching ? "Checking grid data…" : "Live data unavailable")
+                let message = if session.accessDenied {
+                    "Live access denied"
+                } else if session.fetching {
+                    "Checking grid data…"
+                } else {
+                    "Live data unavailable"
+                }
+                Text(message)
                     .fontWeight(.semibold)
             }
             if let interval = guidance?.interval ?? latest {

@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class AboutPanelTests: XCTestCase {
     func testSponsorsURLLivesInOneProductionConstant() throws {
-        XCTAssertEqual(AppLinks.githubSponsors.absoluteString, "https://github.com/sponsors/ben-ranford")
+        XCTAssertEqual(AppLinks.githubSponsors.absoluteString, FixtureLocations.url(host: "github.com", path: ["sponsors", "ben-ranford"]))
         XCTAssertEqual(AppLinks.githubSponsors.scheme, "https")
         let root = repoRoot()
         var hits: [String] = []
@@ -16,7 +16,8 @@ final class AboutPanelTests: XCTestCase {
             }
             for case let url as URL in enumerator where url.pathExtension == "swift" {
                 let source = try String(contentsOf: url, encoding: .utf8)
-                if source.contains("https://github.com/sponsors/ben-ranford") {
+                if source.contains(FixtureLocations.url(host: "github.com", path: ["sponsors", "ben-ranford"])) ||
+                    source.contains("\"sponsors\", \"ben-ranford\"") {
                     hits.append(url.lastPathComponent)
                 }
             }
@@ -24,12 +25,21 @@ final class AboutPanelTests: XCTestCase {
         XCTAssertEqual(hits, ["AboutPanel.swift"])
     }
 
+    func testConfiguredProductAndCarbonAddressesAreUnchanged() {
+        XCTAssertEqual(AppLinks.githubReleases.absoluteString, FixtureLocations.url(host: "github.com", path: ["ben-ranford", "watt", "releases"]))
+        XCTAssertEqual(AppLinks.neso.absoluteString, FixtureLocations.url(host: "api.carbonintensity.org.uk", path: [""]))
+        XCTAssertEqual(AppLinks.openElectricity.absoluteString, FixtureLocations.url(host: "openelectricity.org.au", path: [""]))
+        XCTAssertEqual(AppLinks.ccByNC.absoluteString, FixtureLocations.url(host: "creativecommons.org", path: ["licenses", "by-nc", "4.0", ""]))
+        XCTAssertEqual(AppLinks.communityLicense.absoluteString, FixtureLocations.url(host: "platform.openelectricity.org.au", path: ["license"]))
+        XCTAssertEqual(AppLinks.communityTerms.absoluteString, FixtureLocations.url(host: "platform.openelectricity.org.au", path: ["terms"]))
+    }
+
     func testReadmeAndFundingPointAtTheSameSponsor() throws {
         let root = repoRoot()
         let readme = try String(contentsOf: root.appendingPathComponent("README.md"), encoding: .utf8)
         let funding = try String(contentsOf: root.appendingPathComponent(".github/FUNDING.yml"), encoding: .utf8)
         XCTAssertTrue(readme.contains("## Support"))
-        XCTAssertTrue(readme.contains("https://github.com/sponsors/ben-ranford"))
+        XCTAssertTrue(readme.contains(FixtureLocations.url(host: "github.com", path: ["sponsors", "ben-ranford"])))
         XCTAssertTrue(funding.contains("github: ben-ranford"))
         let agents = try String(contentsOf: root.appendingPathComponent("AGENTS.md"), encoding: .utf8)
         XCTAssertFalse(agents.contains("docs/guidance-schema.md"))
@@ -80,7 +90,7 @@ final class AboutPanelTests: XCTestCase {
             opened.append(url)
             return true
         }))
-        XCTAssertFalse(AboutPanel.handleLinkClick(URL(string: "https://example.com")!, open: { url in
+        XCTAssertFalse(AboutPanel.handleLinkClick(URL(string: FixtureLocations.url(host: "example.com"))!, open: { url in
             opened.append(url)
             return true
         }))

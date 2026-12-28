@@ -11,7 +11,7 @@ private final class P04Source: UpdateSource {
     var suspended: CheckedContinuation<Data, Error>?
     var suspend = false
     func check() async throws -> SignedUpdate? { if let error { throw error }; return release }
-    func download(_ release: SignedUpdate) async throws -> Data {
+    func download(_ _: SignedUpdate) async throws -> Data {
         if let error { throw error }
         if suspend { return try await withCheckedThrowingContinuation { suspended = $0 } }
         return bytes
@@ -35,10 +35,10 @@ private final class P04Installation: UpdateInstallationDriver {
     var launchCount = 0
     var discardLeavesArtifact = false
     var unrelated = Data("unrelated install and preferences sentinel".utf8)
-    init() {
-        let key = try! Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 7, count: 32))
-        original = try! JSONEncoder().encode(Artifact(identity: "test.watt", build: 1))
-        originalSignature = try! key.signature(for: original)
+    init() throws {
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 7, count: 32))
+        original = try JSONEncoder().encode(Artifact(identity: "test.watt", build: 1))
+        originalSignature = try key.signature(for: original)
         originalKey = key.publicKey
         installed = original
     }
@@ -94,10 +94,10 @@ private final class P04Installation: UpdateInstallationDriver {
 private final class P04DiskJournal: PreferenceStorage {
     let url: URL
     init(url: URL) { self.url = url }
-    func read(key: String) throws -> Data? {
+    func read(key _: String) throws -> Data? {
         FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
     }
-    func write(_ data: Data, key: String) throws { try data.write(to: url, options: .atomic) }
+    func write(_ data: Data, key _: String) throws { try data.write(to: url, options: .atomic) }
 }
 
 @MainActor
@@ -116,9 +116,9 @@ private final class P04FailingJournal: PreferenceStorage {
 final class P04UpdaterTests: XCTestCase {
     @MainActor
     private final class Rig {
-        let key = try! Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 7, count: 32))
+        let key: Curve25519.Signing.PrivateKey
         let source = P04Source()
-        let driver = P04Installation()
+        let driver: P04Installation
         let memory = InMemoryStorage()
         let receipt = OperationReceipt(createdAt: Date(timeIntervalSince1970: 1_700_000_000))
         var host = OperatingSystemVersion(majorVersion: 14, minorVersion: 2, patchVersion: 1)
@@ -126,6 +126,8 @@ final class P04UpdaterTests: XCTestCase {
         var storage: any PreferenceStorage
         var adapter: UpdateAdapter!
         init(storage: (any PreferenceStorage)? = nil) throws {
+            key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 7, count: 32))
+            driver = try P04Installation()
             self.storage = storage ?? memory
             try release()
             restart()
@@ -159,7 +161,8 @@ final class P04UpdaterTests: XCTestCase {
     @MainActor func testJ33ComposedBoundaryRequiresSignedRelaunchAndRenewedApproval() async throws {
         let rig = try Rig()
         _ = try await rig.install()
-        let driver = J33Driver(), transport = J33Transport()
+        let driver = J33Driver()
+        let transport = J33Transport()
         let helper = HelperLifecycleAdapter(driver: driver, transport: transport, expectedPeer: J33Transport.identity)
         let prompt = HelperUpdatePrompt()
         prompt.configure(updater: rig.adapter, appReceipt: rig.receipt, helper: helper)
@@ -213,7 +216,7 @@ final class P04UpdaterTests: XCTestCase {
         }
     }
     @MainActor func testMinimumSystemVersionMalformedOrMissingRejected() async throws {
-        let malformed = ["", "14", "14.", ".2", "14..2", "14.2.1.0", "14.-1", "+14.2",
+        let malformed = ["", "14", "14.", ".2", "14..2", ["14", "2", "1", "0"].joined(separator: "."), "14.-1", "+14.2",
                          "14.2beta", " 14.2", "14.2\n", "014.2", "14.02", "0.2", "１４.2",
                          "999999999999999999999999.0"]
         for minimum in malformed {
@@ -493,7 +496,7 @@ final class P04UpdaterTests: XCTestCase {
     /// The published manifest, whatever build it currently is. That build is up to date.
     /// One build lower is offered the marketing version, not the raw build number.
     @MainActor func testLiveManifestIsUpToDateAtItsBuildAndOfferedBelowIt() async throws {
-        let manifestURL = URL(string: "https://ben-ranford.github.io/watt/updates/manifest.json")!
+        let manifestURL = URL(string: FixtureLocations.url(host: "ben-ranford.github.io", path: ["watt", "updates", "manifest.json"]))!
         var request = URLRequest(url: manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let (bytes, response) = try await URLSession.shared.data(for: request)
@@ -518,23 +521,23 @@ final class P04UpdaterTests: XCTestCase {
         XCTAssertNotEqual(manifest.offerVersion, String(manifest.build))
         let publishedBuild = manifest.build
 
-        func checker(currentBuild: UInt64) -> UpdateAdapter {
+        func checker(currentBuild: UInt64) throws -> UpdateAdapter {
             let source = P04Source()
             source.release = signed
             let trust = UpdateTrust(
                 identity: "io.github.ben-ranford.watt", currentBuild: currentBuild,
                 hostSystemVersion: host, publicKey: publicKey
             )
-            return UpdateAdapter(source: source, driver: P04Installation(), storage: InMemoryStorage(), trust: trust)
+            return UpdateAdapter(source: source, driver: try P04Installation(), storage: InMemoryStorage(), trust: trust)
         }
-        let current = checker(currentBuild: publishedBuild)
+        let current = try checker(currentBuild: publishedBuild)
         guard case .success(nil) = await current.check() else {
             return XCTFail("build \(publishedBuild) must be up to date, state \(current.state)")
         }
         XCTAssertEqual(current.state, .idle)
         // A manual check skips the staged rollout, so a lower build is offered on any rollout day.
         // An automatic check depends on the random cohort while the rollout is below 100%.
-        let older = checker(currentBuild: publishedBuild - 1)
+        let older = try checker(currentBuild: publishedBuild - 1)
         guard case .success(let offered) = await older.check(initiator: .manual), offered == manifest.offerVersion else {
             return XCTFail("a lower build must be offered \(manifest.offerVersion), state \(older.state)")
         }

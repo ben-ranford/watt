@@ -196,3 +196,5 @@ swift test
 ```
 
 `scripts/configure-release-identity.py` applies a reviewed bundle identifier and build number. `scripts/verify-release-readiness.sh` checks one built `.app` without publishing it. Administrator installation of the privileged helper is described in [HelperInstaller/README.md](HelperInstaller/README.md). Signing and publishing are in [RELEASING.md](RELEASING.md).
+
+Release and coverage command-line file arguments are resolved within the checkout, the current working directory, or the system and GitHub runner temporary directories. Run a tool from another reviewed artifact directory if you need to use files there. Symlinks resolving outside those directories are rejected before file access.

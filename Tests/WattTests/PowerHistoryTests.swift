@@ -279,11 +279,11 @@ final class PowerHistoryTests: XCTestCase {
     }
 
     func testHistoryFileIsInTheUserApplicationSupportDirectory() {
-        let support = URL(fileURLWithPath: "/tmp/watt-user-support", isDirectory: true)
+        let support = URL(fileURLWithPath: FixtureLocations.path("tmp", "watt-user-support"), isDirectory: true)
         let url = PowerHistoryFileStore.fileURL(in: support)
         XCTAssertEqual(url.lastPathComponent, "history.json")
         XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "Watt")
-        XCTAssertFalse(url.path.hasPrefix("/Library/"))
+        XCTAssertFalse(url.path.hasPrefix(FixtureLocations.path("Library", "")))
     }
 
     func testStoreForwardsAFreshCpuAndGpuEstimate() async {
@@ -364,9 +364,12 @@ final class PowerHistoryTests: XCTestCase {
     func testPanelHistoryFitsPopulatedRangesAndHealthInBothThemes() throws {
         let now = Date()
         let clock = FakeWattClock(now: now)
-        let reading = PowerReading(mode: .charging, watts: 10, timestamp: now, batteryState: .charging,
-                                   capabilities: .init(battery: .available), source: .system,
-                                   batteryHealth: BatteryHealth(cycleCount: 120, designCapacity: 6000, fullChargeCapacity: 5800))
+        let reading = PowerReading(
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging, batteryHealth: BatteryHealth(cycleCount: 120, designCapacity: 6000, fullChargeCapacity: 5800)),
+            observation: .init(timestamp: now, capabilities: .init(battery: .available), source: .system)
+        )
         let store = PowerReadingStore(currentReading: reading, clock: clock)
         let url = try temporaryDirectory().appendingPathComponent("health.json")
         let history = BatteryHealthHistory(fileURL: url, now: now)
@@ -397,7 +400,7 @@ final class PowerHistoryTests: XCTestCase {
                                                              window: .constant(range),
                                                              showingHealth: .constant(showHealth))
                     let panel = StatusPanelView(reading: .sampleCharging, includesComponents: false,
-                                                batteryHistory: section, onSettings: {}, onQuit: {})
+                                                batteryHistory: section, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
                         .environment(\.wattTheme, theme)
                         .environment(\.platinumTokens, tokens)
                         .environment(\.colorScheme, scheme)
@@ -413,7 +416,13 @@ final class PowerHistoryTests: XCTestCase {
                         let bitmap = try XCTUnwrap(imageHost.bitmapImageRepForCachingDisplay(in: imageHost.bounds))
                         imageHost.cacheDisplay(in: imageHost.bounds, to: bitmap)
                         let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                        let page = showHealth ? "health" : (range == .hours ? "hours" : "days")
+                        let page = if showHealth {
+                            "health"
+                        } else if range == .hours {
+                            "hours"
+                        } else {
+                            "days"
+                        }
                         try png.write(to: export.appendingPathComponent("\(theme)-\(appearance)-\(page).png"))
                     }
                     return size
@@ -439,11 +448,14 @@ final class PowerHistoryTests: XCTestCase {
     }
 
     private func reading(at date: Date, battery: Double, charger: Double?, system: Double) -> PowerReading {
-        PowerReading(mode: battery < 0 ? .onBattery : .charging, watts: battery, batteryPercentage: 50,
-                     timestamp: date, batteryState: battery < 0 ? .discharging : .charging,
-                     capabilities: .init(battery: .available, charger: charger == nil ? .disconnected : .available,
-                                         systemDraw: .available),
-                     freshness: .fresh, source: .fixture, chargerWatts: charger, systemWatts: system)
+        PowerReading(
+            mode: battery < 0 ? .onBattery : .charging,
+            watts: battery,
+            battery: .init(batteryPercentage: 50, batteryState: battery < 0 ? .discharging : .charging),
+            telemetry: .init(chargerWatts: charger, systemWatts: system),
+            observation: .init(timestamp: date, capabilities: .init(battery: .available, charger: charger == nil ? .disconnected : .available,
+                                         systemDraw: .available), freshness: .fresh, source: .fixture)
+        )
     }
 
     private func estimatePair(at date: Date) -> ComponentEstimatePair {
@@ -480,10 +492,13 @@ private final class HistoryClockTelemetry: TelemetryService {
     let clock: FakeWattClock
     init(clock: FakeWattClock) { self.clock = clock }
     func sample() async -> ServiceOutcome<PowerReading> {
-        PowerReading(mode: .charging, watts: 10, batteryPercentage: 50, timestamp: clock.now,
-                     batteryState: .charging,
-                     capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                     freshness: .fresh, source: .fixture, chargerWatts: 30, systemWatts: 20)
+        PowerReading(
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryPercentage: 50, batteryState: .charging),
+            telemetry: .init(chargerWatts: 30, systemWatts: 20),
+            observation: .init(timestamp: clock.now, capabilities: .init(battery: .available, charger: .available, systemDraw: .available), freshness: .fresh, source: .fixture)
+        )
             .historyOutcome
     }
 }
@@ -643,8 +658,12 @@ final class BatteryHealthHistoryTests: XCTestCase {
     func testCurrentHealthExpiresAndIsHiddenAfterRefreshFailure() async {
         let clock = FakeWattClock()
         let health = BatteryHealth(cycleCount: 12, designCapacity: 6000, fullChargeCapacity: 5900)
-        let reading = PowerReading(mode: .charging, watts: 10, timestamp: clock.now, batteryState: .charging,
-                                   capabilities: .init(battery: .available), source: .system, batteryHealth: health)
+        let reading = PowerReading(
+            mode: .charging,
+            watts: 10,
+            battery: .init(batteryState: .charging, batteryHealth: health),
+            observation: .init(timestamp: clock.now, capabilities: .init(battery: .available), source: .system)
+        )
         let telemetry = FakeTelemetryService(outcome: .failure(.disconnected))
         let store = PowerReadingStore(currentReading: reading, clock: clock, telemetry: telemetry)
         XCTAssertEqual(store.currentBatteryHealth, health)
@@ -665,8 +684,12 @@ final class BatteryHealthHistoryTests: XCTestCase {
         let url = directory.appendingPathComponent("health.json")
         let now = Date(timeIntervalSince1970: 40_000 * 86_400 + 3600)
         let health = BatteryHealth(cycleCount: 12, designCapacity: 6000, fullChargeCapacity: 5900)
-        let reading = PowerReading(mode: .charging, watts: nil, timestamp: now, batteryState: .charging,
-                                   source: .system, batteryHealth: health)
+        let reading = PowerReading(
+            mode: .charging,
+            watts: nil,
+            battery: .init(batteryState: .charging, batteryHealth: health),
+            observation: .init(timestamp: now, source: .system)
+        )
         let history = BatteryHealthHistory(fileURL: url, now: now)
         history.record(reading: reading, now: now)
         XCTAssertTrue(history.failed)
@@ -688,8 +711,12 @@ final class BatteryHealthHistoryTests: XCTestCase {
         let health = BatteryHealth(cycleCount: 10, designCapacity: 6000, fullChargeCapacity: 5800)
         let history = BatteryHealthHistory(fileURL: url, now: now)
         func reading(at time: Date, state: BatteryState = .charging, health: BatteryHealth? = health) -> PowerReading {
-            PowerReading(mode: .charging, watts: nil, timestamp: time, batteryState: state,
-                         source: .system, batteryHealth: health)
+            PowerReading(
+                mode: .charging,
+                watts: nil,
+                battery: .init(batteryState: state, batteryHealth: health),
+                observation: .init(timestamp: time, source: .system)
+            )
         }
         history.record(reading: reading(at: now.addingTimeInterval(-366 * 86_400)), now: now)
         history.record(reading: reading(at: now.addingTimeInterval(-30 * 86_400)), now: now)

@@ -191,22 +191,22 @@ final class J31ApprovalNotGivenTests: XCTestCase {
 private final class J31SuspendedHelper: HelperService {
     var queries = 0
     var reply: CheckedContinuation<HelperReconciliation, Never>?
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation {
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation {
         queries += 1
         if queries == 2 { return await withCheckedContinuation { reply = $0 } }
         return .pending
     }
-    func register(receipt: OperationReceipt) async -> ServiceOutcome<HelperState> { .failure(.unknownStatus) }
-    func remove(receipt: OperationReceipt) async -> RemovalOutcome { .failed(.unknownStatus) }
+    func register(receipt _: OperationReceipt) async -> ServiceOutcome<HelperState> { .failure(.unknownStatus) }
+    func remove(receipt _: OperationReceipt) async -> RemovalOutcome { .failed(.unknownStatus) }
 }
 
 @MainActor
 private final class J31FailingConfirmation: HelperService {
     var queries = 0
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation {
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation {
         queries += 1
         return queries == 1 ? .pending : .failed(.denied)
     }
-    func register(receipt: OperationReceipt) async -> ServiceOutcome<HelperState> { .failure(.unknownStatus) }
-    func remove(receipt: OperationReceipt) async -> RemovalOutcome { .failed(.unknownStatus) }
+    func register(receipt _: OperationReceipt) async -> ServiceOutcome<HelperState> { .failure(.unknownStatus) }
+    func remove(receipt _: OperationReceipt) async -> RemovalOutcome { .failed(.unknownStatus) }
 }

@@ -225,16 +225,16 @@ private final class J24SuspendedConfirmation: HelperService {
     var queries = 0
     var suspend = true
     var reply: CheckedContinuation<HelperReconciliation, Never>?
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation {
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation {
         queries += 1
         if queries == 2 && suspend { return await withCheckedContinuation { reply = $0 } }
         return .pending
     }
-    func register(receipt: OperationReceipt) async -> ServiceOutcome<HelperState> {
+    func register(receipt _: OperationReceipt) async -> ServiceOutcome<HelperState> {
         XCTFail("Discovered pending registration must not register again")
         return .failure(.unknownStatus)
     }
-    func remove(receipt: OperationReceipt) async -> RemovalOutcome {
+    func remove(receipt _: OperationReceipt) async -> RemovalOutcome {
         XCTFail("Cancel must not unregister a shared helper")
         return .failed(.unknownStatus)
     }

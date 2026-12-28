@@ -25,14 +25,14 @@ struct WattComponentGallery: View {
 
             Section("Actions") {
                 WattFormRow {
-                    WattActionButton(title: "Back") {}
+                    WattActionButton(title: "Back") { /* This gallery demonstrates appearance without triggering actions. */ }
                 } trailing: {
-                    WattActionButton(title: "Continue", style: .prominent) {}
+                    WattActionButton(title: "Continue", style: .prominent) { /* This gallery demonstrates appearance without triggering actions. */ }
                 }
                 WattFormRow {
-                    WattActionButton(title: "Disabled") {}.disabled(true)
+                    WattActionButton(title: "Disabled") { /* This gallery demonstrates appearance without triggering actions. */ }.disabled(true)
                 } trailing: {
-                    WattActionButton(title: "Disabled primary", style: .prominent) {}.disabled(true)
+                    WattActionButton(title: "Disabled primary", style: .prominent) { /* This gallery demonstrates appearance without triggering actions. */ }.disabled(true)
                 }
                 WattFormRow {
                     WattActionButton(title: "Remove…", style: .destructive) {
@@ -40,7 +40,7 @@ struct WattComponentGallery: View {
                     }
                     .accessibilityIdentifier("gallery.remove")
                 } trailing: {
-                    WattActionButton(title: "Disabled removal", style: .destructive) {}.disabled(true)
+                    WattActionButton(title: "Disabled removal", style: .destructive) { /* This gallery demonstrates appearance without triggering actions. */ }.disabled(true)
                 }
             }
 
@@ -126,7 +126,7 @@ struct WattComponentGallery: View {
             fieldFocused = true
         }
         .alert("Remove demonstration item?", isPresented: $showsConfirmation) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { /* The alert handles dismissal automatically. */ }
             Button("Remove", role: .destructive) {
                 confirmationResult = "Demonstration item removed"
             }
@@ -174,7 +174,7 @@ struct WattReferenceSpecimen: View {
         .environment(\.locale, Locale(identifier: "en_US"))
         .environment(\.colorScheme, colorScheme)
         .alert("Remove demonstration helper?", isPresented: $confirmsRemoval) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { /* The alert handles dismissal automatically. */ }
             Button("Remove", role: .destructive) { removed = true }
         } message: {
             Text("Specimen only. No helper, files or preferences are changed.")
@@ -192,8 +192,8 @@ struct WattReferenceSpecimen: View {
                 .padding(.horizontal, 24)
             HStack {
                 Spacer()
-                WattActionButton(title: "Back") {}
-                WattActionButton(title: "Continue", style: .prominent) {}
+                WattActionButton(title: "Back") { /* This gallery demonstrates appearance without triggering actions. */ }
+                WattActionButton(title: "Continue", style: .prominent) { /* This gallery demonstrates appearance without triggering actions. */ }
             }
         }
         .padding(.horizontal, 32)

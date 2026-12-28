@@ -36,7 +36,7 @@ public enum MaintenanceProcessWitness {
             }
             guard let end = buffer.firstIndex(of: 0), end > 0,
                   let path = String(bytes: buffer[..<end].map({ UInt8(bitPattern: $0) }), encoding: .utf8) else { return false }
-            if path == ProtectedHelperRecord.helperURL.path || path == "/usr/bin/powermetrics"
+            if path == ProtectedHelperRecord.helperURL.path || path == SystemFilePaths.powerMetrics
                 || URL(fileURLWithPath: path).lastPathComponent == "WattHelper" { return false }
         }
         return mutationProcessesAbsent(helperPath: ProtectedHelperRecord.helperURL.path)
@@ -46,7 +46,7 @@ public enum MaintenanceProcessWitness {
     /// different parent proves that a matching writer belongs to another job.
     /// A reparented writer has lost that evidence, even after launchd stops Watt.
     public static func mutationProcessesAbsent(helperPath: String, owner: uid_t = 0,
-                                              executable: String = "/usr/bin/pmset") -> Bool {
+                                              executable: String = SystemFilePaths.powerManagement) -> Bool {
         let estimate = proc_listallpids(nil, 0)
         guard estimate > 0, estimate < 32_640 else { return false }
         var pids = [pid_t](repeating: 0, count: Int(estimate) + 128)

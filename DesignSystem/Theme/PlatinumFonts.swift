@@ -35,7 +35,7 @@ enum PlatinumFontRegistration {
     }
 
     static func bundledFontURLs() -> (pixelify: URL?, vt323: URL?) {
-        let bundles = [Bundle.main, Bundle(for: PlatinumFontBundleToken.self)]
+        let bundles = [Bundle.main, PlatinumFontBundleToken.bundle]
         func find(_ name: String) -> URL? {
             for bundle in bundles {
                 if let url = bundle.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts") { return url }
@@ -92,7 +92,9 @@ enum PlatinumFontRegistration {
 }
 
 /// Anchor so font lookup can see the app bundle from a test host.
-final class PlatinumFontBundleToken {}
+final class PlatinumFontBundleToken {
+    static var bundle: Bundle { Bundle(for: self) }
+}
 
 extension View {
     /// Standard theme keeps `standard`. Platinum uses the role's pixel font.

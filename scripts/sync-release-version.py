@@ -49,7 +49,7 @@ def main() -> None:
         elif root == root_default:
             print('SKIP: configure-release-identity.py needs /usr/bin/plutil')
         print(f'PASS: {identity} marketing {version} build {compiled}')
-    except (release_lib.ReleaseError, subprocess.CalledProcessError, OSError, ValueError) as error:
+    except (subprocess.CalledProcessError, OSError, ValueError) as error:
         print('BLOCKED: ' + str(error), file=sys.stderr)
         sys.exit(1)
 

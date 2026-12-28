@@ -173,7 +173,7 @@ final class UpdateRolloutTests: XCTestCase {
         let receipt = OperationReceipt(id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!, createdAt: Date(timeIntervalSince1970: 1_700_000_000))
         let entry = UpdateTransaction(receipt: receipt, release: rig.source.release!, phase: .completed)
         try rig.storage.write(JSONEncoder().encode([entry]), key: UpdateAdapter.transactionStorageKey)
-        let restarted = UpdateAdapter(source: rig.source, driver: IdleInstallation(), storage: rig.storage, trust: rig.trust)
+        let restarted = UpdateAdapter(source: rig.source, driver: IdleUpdateInstallationDriver(), storage: rig.storage, trust: rig.trust)
         XCTAssertEqual(restarted.releaseNotesForInstalledBuild(manifest.build), "### Fixes\n\n* steadier numbers")
         var tampered = rig.source.release!
         var payload = tampered.payload
@@ -181,7 +181,7 @@ final class UpdateRolloutTests: XCTestCase {
         tampered = SignedUpdate(payload: payload, signature: tampered.signature)
         let bad = UpdateTransaction(receipt: receipt, release: tampered, phase: .completed)
         try rig.storage.write(JSONEncoder().encode([bad]), key: UpdateAdapter.transactionStorageKey)
-        let rejected = UpdateAdapter(source: rig.source, driver: IdleInstallation(), storage: rig.storage, trust: rig.trust)
+        let rejected = UpdateAdapter(source: rig.source, driver: IdleUpdateInstallationDriver(), storage: rig.storage, trust: rig.trust)
         XCTAssertNil(rejected.releaseNotesForInstalledBuild(manifest.build))
     }
 
@@ -213,7 +213,7 @@ final class UpdateRolloutTests: XCTestCase {
         let trust = UpdateTrust(identity: "dev.watt.example", currentBuild: 1_002_000,
                                 hostSystemVersion: .init(majorVersion: 14, minorVersion: 2, patchVersion: 0),
                                 publicKey: key.publicKey)
-        let adapter = UpdateAdapter(source: source, driver: IdleInstallation(), storage: storage, trust: trust)
+        let adapter = UpdateAdapter(source: source, driver: IdleUpdateInstallationDriver(), storage: storage, trust: trust)
         adapter.rolloutBucket = bucket
         adapter.rolloutNow = { Date(timeIntervalSince1970: now) }
         return RolloutRig(adapter: adapter, source: source, storage: storage, trust: trust)
@@ -259,21 +259,10 @@ private final class RolloutSource: UpdateSource {
     var release: SignedUpdate?
     var bytes = Data()
     func check() async throws -> SignedUpdate? { release }
-    func download(_ release: SignedUpdate) async throws -> Data { bytes }
+    func download(_ _: SignedUpdate) async throws -> Data { bytes }
 }
 
-@MainActor
-private final class IdleInstallation: UpdateInstallationDriver {
-    func stage(_ bytes: Data, manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func verifyStaged(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func replace(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func placement(manifest: UpdateManifest, receipt: OperationReceipt) throws -> UpdatePlacement { .original }
-    func rollback(receipt: OperationReceipt) throws {}
-    func launch(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
-    func launched(manifest: UpdateManifest, receipt: OperationReceipt) throws -> Bool { false }
-    func discard(receipt: OperationReceipt) throws {}
-    func stagingAbsent(receipt: OperationReceipt) throws -> Bool { true }
-}
+
 
 @MainActor
 private struct RolloutRig {

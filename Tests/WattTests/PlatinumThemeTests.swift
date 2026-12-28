@@ -143,10 +143,10 @@ final class PlatinumThemeTests: XCTestCase {
     }
 
     func testDefaultActionButtonKeepsItsSizeWhenThemeIsStandard() {
-        let standard = NSHostingView(rootView: WattActionButton(title: "Continue", style: .prominent) {})
+        let standard = NSHostingView(rootView: WattActionButton(title: "Continue", style: .prominent) { () })
         standard.frame = NSRect(x: 0, y: 0, width: 200, height: 80)
         standard.layoutSubtreeIfNeeded()
-        let explicit = NSHostingView(rootView: WattActionButton(title: "Continue", style: .prominent) {}
+        let explicit = NSHostingView(rootView: WattActionButton(title: "Continue", style: .prominent) { () }
             .environment(\.wattTheme, .standard))
         explicit.frame = standard.frame
         explicit.layoutSubtreeIfNeeded()
@@ -155,15 +155,15 @@ final class PlatinumThemeTests: XCTestCase {
     }
 
     func testPlatinumPanelUsesTheSharedLowPowerModeSummaryAndRecovery() throws {
-        let ordinary = StatusPanelView(reading: .sampleCharging, onSettings: {}, onQuit: {})
+        let ordinary = StatusPanelView(reading: .sampleCharging, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         let enabled = StatusPanelView(reading: .sampleCharging,
-            lowPowerMode: .init(active: .low, control: .ready), onSettings: {}, onQuit: {})
+            lowPowerMode: .init(active: .low, control: .ready), onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
         var setupRequests = 0
         let needsSetup = StatusPanelView(reading: .sampleCharging,
             lowPowerMode: .init(active: .low, control: .helperUpdateRequired,
                                 showsSetup: true, requestedEnabled: false),
             lowPowerModeSetupAction: "Update Helper…", onLowPowerModeSetup: { setupRequests += 1 },
-            onSettings: {}, onQuit: {})
+            onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
 
         XCTAssertEqual(enabled.panelAccessibilitySummary, ordinary.panelAccessibilitySummary + ", Low Power Mode on")
         let recovery = try XCTUnwrap(needsSetup.lowPowerPresentation.recovery)
@@ -190,16 +190,19 @@ final class PlatinumThemeTests: XCTestCase {
 
     func testPlatinumRetryPanelRetainsConnectorAndSerialWhenWattsAreUnavailable() {
         func metadataOnly(connector: ChargerConnector?, serial: String?) -> PowerReading {
-            PowerReading(mode: .noReading, watts: nil, source: .system,
-                         adapterRatedWatts: 96, adapterSerial: serial, chargerConnector: connector,
-                         adapterSerialRatedWatts: serial == nil ? nil : 96)
+            PowerReading(
+                mode: .noReading,
+                watts: nil,
+                observation: .init(source: .system),
+                charger: .init(adapterRatedWatts: 96, adapterSerial: serial, chargerConnector: connector, adapterSerialRatedWatts: serial == nil ? nil : 96)
+            )
         }
 
         func size(for reading: PowerReading, tokens: PlatinumTokens, scheme: ColorScheme) -> NSSize {
             let model = StatusPanelModel(reading: reading)
             let panel = PlatinumStatusPanel(model: model, reading: reading, accessibilityPrefix: "J8.1",
-                                            onContinueSetup: {}, onRetry: {}, isRetrying: false,
-                                            onInstallHelper: {}, onSettings: {}, onQuit: {})
+                                            onContinueSetup: FixtureCallbacks.ignore, onRetry: FixtureCallbacks.ignore, isRetrying: false,
+                                            onInstallHelper: FixtureCallbacks.ignore, onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore)
             let host = NSHostingView(rootView: themed(panel, tokens: tokens, scheme: scheme))
             pump(host)
             return host.fittingSize
@@ -295,7 +298,7 @@ final class PlatinumThemeTests: XCTestCase {
         XCTAssertTrue(setup.canRemoveHelper)
 
         func helperHeight() -> CGFloat {
-            let view = PlatinumHelperBlock(removing: false, remove: {}, message: nil)
+            let view = PlatinumHelperBlock(removing: false, remove: FixtureCallbacks.ignore, message: nil)
                 .environmentObject(router)
                 .environmentObject(preferences)
                 .frame(width: 390)
@@ -343,7 +346,7 @@ final class PlatinumThemeTests: XCTestCase {
 
     func testPlatinumPushButtonUsesTheApprovedMetrics() {
         let host = NSHostingView(rootView:
-            PlatinumPushButton(title: "Continue", prominent: true) {}
+            PlatinumPushButton(title: "Continue", prominent: true) { () }
                 .environment(\.wattTheme, .platinum)
                 .environment(\.platinumTokens, PlatinumTokens.resolve(mode: .blueLight, increaseContrast: false)))
         host.frame = NSRect(x: 0, y: 0, width: 240, height: 80)
@@ -397,8 +400,8 @@ final class PlatinumThemeTests: XCTestCase {
             let panel = themed(PlatinumStatusPanel(
                 model: StatusPanelModel(reading: .sampleCharging, chargerDescription: "96 W USB-C charger"),
                 reading: .sampleCharging, accessibilityPrefix: "C01",
-                onContinueSetup: {}, onRetry: {}, isRetrying: false, onInstallHelper: {},
-                onSettings: {}, onQuit: {}), tokens: tokens, scheme: scheme)
+                onContinueSetup: FixtureCallbacks.ignore, onRetry: FixtureCallbacks.ignore, isRetrying: false, onInstallHelper: FixtureCallbacks.ignore,
+                onSettings: FixtureCallbacks.ignore, onQuit: FixtureCallbacks.ignore), tokens: tokens, scheme: scheme)
             let settings = themed(SettingsPlatinumView()
                 .environmentObject(preferences)
                 .environmentObject(router)
@@ -407,7 +410,7 @@ final class PlatinumThemeTests: XCTestCase {
                 message: "Remove the helper?",
                 detail: SettingsRootView.removeHelperMessage,
                 buttons: [.init(title: "Remove", prominent: true, response: .alertFirstButtonReturn)],
-                caution: true, onChoose: { _ in }), tokens: tokens, scheme: scheme)
+                caution: true, onChoose: FixtureCallbacks.ignore), tokens: tokens, scheme: scheme)
             let welcome = themed(PlatinumOnboardingFlow()
                 .environmentObject(preferences)
                 .environmentObject(router)
@@ -481,9 +484,9 @@ private struct ThemeCapture: NSViewRepresentable {
     var theme: WattTheme
     var mode: PlatinumMode?
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context _: Context) -> NSView { NSView() }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
+    func updateNSView(_ _: NSView, context _: Context) {
         probe.theme = theme
         probe.mode = mode
     }

@@ -22,7 +22,7 @@ struct ProductionUpdateComposition {
     let adapter: UpdateAdapter
     let coordinator: ProtectedUpdateCoordinator?
     /// Ends the handshake child after a detached relaunch of the installed bundle is armed.
-    var releaseLaunchedProcess: @MainActor () -> Void = {}
+    var releaseLaunchedProcess: @MainActor () -> Void = OptionalCallback.ignore
 
     static func configured(bundle: Bundle = .main, home: String = NSHomeDirectory()) throws -> Self {
         // A bundle in Desktop, Documents, Downloads, or iCloud Drive must not be opened.
@@ -203,7 +203,7 @@ enum UpdateInstallLocation {
     private static func normalized(_ path: String) -> String {
         var path = path
         if path.count > 1, path.hasSuffix("/") { path.removeLast() }
-        if path == "/tmp" || path.hasPrefix("/tmp/") { path = "/private" + path }
+        if path == SystemFilePaths.temporaryDirectory || path.hasPrefix(SystemFilePaths.path("tmp", "")) { path = SystemFilePaths.privateDirectory + path }
         return path
     }
 

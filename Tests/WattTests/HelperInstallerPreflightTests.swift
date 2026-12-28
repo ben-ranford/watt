@@ -47,7 +47,8 @@ final class HelperInstallerPreflightTests: XCTestCase {
 
     func testStagingRefusesToOverwriteExistingObject() throws {
         let root = try workspace(); defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("source"), destination = root.appendingPathComponent("destination")
+        let source = root.appendingPathComponent("source")
+        let destination = root.appendingPathComponent("destination")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
         try Data("new".utf8).write(to: source.appendingPathComponent("payload"))

@@ -119,9 +119,14 @@ final class CarbonHistoryStore {
                                        gramsPerKWh: $0.gramsPerKWh, source: $0.source)
                 }
                 let grids = legacy.grids.values.map {
-                    CarbonGridSnapshot(region: $0.region, actuals: $0.actuals, forecasts: $0.forecasts,
-                                       forecastFetchedAt: $0.forecastFetchedAt, fetchedAt: $0.fetchedAt,
-                                       actualFetchedAt: $0.actualFetchedAt, retryAfter: $0.retryAfter, source: $0.source)
+                    CarbonGridSnapshot(
+                        region: $0.region,
+                        actuals: $0.actuals,
+                        forecasts: $0.forecasts,
+                        forecastFetchedAt: $0.forecastFetchedAt,
+                        fetchedAt: $0.fetchedAt,
+                        metadata: .init(actualFetchedAt: $0.actualFetchedAt, retryAfter: $0.retryAfter, source: $0.source)
+                    )
                 }
                 let migrated = Contents(buckets: buckets,
                     grids: Dictionary(uniqueKeysWithValues: grids.map { (Self.gridKey($0.region, $0.source), $0) }),

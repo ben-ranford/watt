@@ -269,20 +269,26 @@ final class NotificationThresholdTests: XCTestCase {
     }
 
     private func chargerReading(duration: TimeInterval) -> PowerReading {
-        PowerReading(mode: .onBattery, watts: -13, batteryPercentage: 64, timestamp: timestamp,
-                     batteryState: .discharging,
-                     capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-                     source: .fixture, chargerWatts: 65, systemWatts: 78,
-                     chargerThreshold: .init(episodeID: "episode", observedAt: timestamp, sustainedDuration: duration))
+        PowerReading(
+            mode: .onBattery,
+            watts: -13,
+            battery: .init(batteryPercentage: 64, batteryState: .discharging),
+            telemetry: .init(chargerWatts: 65, systemWatts: 78),
+            observation: .init(timestamp: timestamp, capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture),
+            charger: .init(chargerThreshold: .init(episodeID: "episode", observedAt: timestamp, sustainedDuration: duration))
+        )
     }
 
     private func battery(percentage: Int, state: BatteryState, watts: Double, at timestamp: Date? = nil) -> PowerReading {
         let when = timestamp ?? self.timestamp
         let charging = watts >= 0
-        return PowerReading(mode: charging ? .charging : .onBattery, watts: watts, batteryPercentage: percentage,
-                            timestamp: when, batteryState: state,
-                            capabilities: .init(battery: .available, charger: charging ? .available : .disconnected, systemDraw: .available),
-                            source: .fixture, chargerWatts: charging ? 65 : nil, systemWatts: abs(watts))
+        return PowerReading(
+            mode: charging ? .charging : .onBattery,
+            watts: watts,
+            battery: .init(batteryPercentage: percentage, batteryState: state),
+            telemetry: .init(chargerWatts: charging ? 65 : nil, systemWatts: abs(watts)),
+            observation: .init(timestamp: when, capabilities: .init(battery: .available, charger: charging ? .available : .disconnected, systemDraw: .available), source: .fixture)
+        )
     }
 }
 

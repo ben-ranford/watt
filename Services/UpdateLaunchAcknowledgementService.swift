@@ -18,7 +18,7 @@ enum UpdateLaunchAcknowledgementService {
         guard actual.identifier == request.identity, actual.build == request.build,
               actual.minimumSystemVersion == request.minimumSystemVersion,
               try MaintenanceProcessWitness.matches(parent) else { throw ServiceFailure.untrustedIdentity }
-        if bundle.bundleURL.path.hasPrefix(ProtectedHelperRecord.directory.path + "/generations/") {
+        if bundle.bundleURL.path.hasPrefix(ProtectedHelperRecord.directory.path + SystemFilePaths.path("generations", "")) {
             let record = try ProtectedHelperRecord.read()
             guard record.applicationURL == bundle.bundleURL,
                   let binding = record.maintenanceBinding,

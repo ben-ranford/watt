@@ -73,29 +73,33 @@ enum J73FixtureLaunch {
         let timer = Timer(timeInterval: 1, repeats: false) { [weak button, weak window] _ in
             MainActor.assumeIsolated {
                 guard let button, let window else { return }
-                let windows: [[String: Any]] = NSApplication.shared.windows.filter {
-                    $0.isVisible && !existing.contains($0.windowNumber)
-                }.map { ["windowNumber": $0.windowNumber, "class": String(describing: type(of: $0))] }
-                let record: [String: Any] = [
-                    "fixture": "J7.3/base",
-                    "processIdentifier": ProcessInfo.processInfo.processIdentifier,
-                    "settingsWindowNumber": window.windowNumber, "title": window.title,
-                    "appearance": window.effectiveAppearance.name.rawValue,
-                    "buttonClass": String(describing: type(of: button)),
-                    "buttonIdentifier": button.accessibilityIdentifier(),
-                    "menuWindows": windows,
-                    "items": button.itemArray.map {
-                        ["title": $0.title, "checked": $0.state == .on, "enabled": $0.isEnabled] as [String: Any]
-                    },
-                    "visualPass": false
-                ]
-                do {
-                    try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
-                        .write(to: output.appendingPathComponent("capture-attempt.json"))
-                } catch { FileHandle.standardError.write(Data("J7.3 observation failed: \(error)\n".utf8)) }
+                captureTracking(button: button, window: window, existing: existing, output: output)
             }
         }
         RunLoop.main.add(timer, forMode: .eventTracking)
+    }
+
+    private static func captureTracking(button: NSPopUpButton, window: NSWindow, existing: Set<Int>, output: URL) {
+        let windows: [[String: Any]] = NSApplication.shared.windows.filter {
+            $0.isVisible && !existing.contains($0.windowNumber)
+        }.map { ["windowNumber": $0.windowNumber, "class": String(describing: type(of: $0))] }
+        let record: [String: Any] = [
+            "fixture": "J7.3/base",
+            "processIdentifier": ProcessInfo.processInfo.processIdentifier,
+            "settingsWindowNumber": window.windowNumber, "title": window.title,
+            "appearance": window.effectiveAppearance.name.rawValue,
+            "buttonClass": String(describing: type(of: button)),
+            "buttonIdentifier": button.accessibilityIdentifier(),
+            "menuWindows": windows,
+            "items": button.itemArray.map {
+                ["title": $0.title, "checked": $0.state == .on, "enabled": $0.isEnabled] as [String: Any]
+            },
+            "visualPass": false
+        ]
+        do {
+            try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys])
+                .write(to: output.appendingPathComponent("capture-attempt.json"))
+        } catch { FileHandle.standardError.write(Data("J7.3 observation failed: \(error)\n".utf8)) }
     }
 }
 #endif

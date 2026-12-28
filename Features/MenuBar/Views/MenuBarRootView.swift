@@ -23,7 +23,13 @@ struct MenuBarRootView: View {
 
     private var chargerDescription: String? {
         #if DEBUG
-        J64FixtureLaunch.requested ? "67 W USB-C charger" : (J111FixtureLaunch.requested || J63FixtureLaunch.requested || J62FixtureLaunch.requested || J61FixtureLaunch.requested || C01FixtureLaunch.requested || J17FixtureLaunch.requested || J18FixtureLaunch.requested) ? "96 W USB-C charger" : nil
+        if J64FixtureLaunch.requested {
+            "67 W USB-C charger"
+        } else if (J111FixtureLaunch.requested || J63FixtureLaunch.requested || J62FixtureLaunch.requested || J61FixtureLaunch.requested || C01FixtureLaunch.requested || J17FixtureLaunch.requested || J18FixtureLaunch.requested) {
+            "96 W USB-C charger"
+        } else {
+            nil
+        }
         #else
         // Release copy comes from the system reading. Fixture strings stay in Debug.
         nil
@@ -145,8 +151,8 @@ struct MenuBarRootView: View {
                 }
             } else if router.updateUnavailableReason == nil {
                 router.checkForUpdatesNow()
-            } else if let releases = URL(string: "https://github.com/ben-ranford/watt/releases") {
-                NSWorkspace.shared.open(releases)
+            } else {
+                NSWorkspace.shared.open(AppLinks.githubReleases)
             }
         } else if setup.canInstallHelper {
             Task { await setup.installFromInterface(preferences: preferences) }
@@ -301,8 +307,8 @@ private final class StatusPanelPopoverBox: NSObject {
 
 /// Asks the open dropdown to adopt the panel's fitted height after each layout.
 private struct StatusPanelFitHost: NSViewRepresentable {
-    func makeNSView(context: Context) -> StatusPanelFitView { StatusPanelFitView() }
-    func updateNSView(_ view: StatusPanelFitView, context: Context) { view.scheduleFit() }
+    func makeNSView(context _: Context) -> StatusPanelFitView { StatusPanelFitView() }
+    func updateNSView(_ view: StatusPanelFitView, context _: Context) { view.scheduleFit() }
 }
 
 private final class StatusPanelFitView: NSView {

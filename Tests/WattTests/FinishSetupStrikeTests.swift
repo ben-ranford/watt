@@ -30,7 +30,7 @@ private final class ManualStrikeScheduler: FinishSetupStrikeScheduling {
 private final class RecordingStrike: FinishSetupStrikePlaying {
     var plays = 0
     var finish: (() -> Void)?
-    func play(_ request: FinishSetupStrikeRequest, onDismiss: @escaping () -> Void) {
+    func play(_ _: FinishSetupStrikeRequest, onDismiss: @escaping () -> Void) {
         plays += 1
         finish = onDismiss
     }
@@ -101,7 +101,8 @@ final class FinishSetupStrikeTests: XCTestCase {
     }
 
     func testMidpointDisplacementKeepsItsEndpoints() {
-        let start = CGPoint(x: 10, y: 0), end = CGPoint(x: 200, y: 400)
+        let start = CGPoint(x: 10, y: 0)
+        let end = CGPoint(x: 200, y: 400)
         let points = LightningBolt.displaced(from: start, to: end, displacement: 100, depth: 4, seed: 5)
         XCTAssertEqual(points.count, 17)
         XCTAssertEqual(points.first, start)
@@ -241,7 +242,7 @@ final class FinishSetupStrikeTests: XCTestCase {
     func testPlaysOnlyOnce() throws {
         try XCTSkipIf(NSScreen.screens.isEmpty, "Needs a display")
         let scheduler = ManualStrikeScheduler()
-        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: {})
+        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: FixtureCallbacks.ignore)
         var dismissals = 0
         controller.play(request(host: nil)) { dismissals += 1 }
         let scheduled = scheduler.delays.count
@@ -272,8 +273,8 @@ final class FinishSetupStrikeTests: XCTestCase {
     func testHiddenStatusItemGetsNoArcOrPulse() throws {
         try XCTSkipIf(NSScreen.screens.isEmpty, "Needs a display")
         let scheduler = ManualStrikeScheduler()
-        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: {})
-        controller.play(request(host: nil, placement: { nil })) {}
+        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: FixtureCallbacks.ignore)
+        controller.play(request(host: nil, placement: { nil })) { () }
         XCTAssertNil(controller.state?.scene.arc)
         XCTAssertEqual(controller.state?.showsMenuBarArc, false)
         scheduler.run()
@@ -291,10 +292,10 @@ final class FinishSetupStrikeTests: XCTestCase {
                                 auxiliaryTopLeft: nil, auxiliaryTopRight: nil)
         }
         let scheduler = ManualStrikeScheduler()
-        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: {})
+        let controller = FinishSetupStrikeController(reduceMotion: { false }, scheduler: { scheduler }, haptics: FixtureCallbacks.ignore)
         let host = makeHost()
         defer { host.close() }
-        controller.play(request(host: host, placement: placement)) {}
+        controller.play(request(host: host, placement: placement)) { () }
         let state = try XCTUnwrap(controller.state)
         XCTAssertNotNil(state.scene.arc)
         XCTAssertTrue(state.showsMenuBarArc)
@@ -340,7 +341,7 @@ final class FinishSetupStrikeTests: XCTestCase {
         let done = CGRect(x: screen.frame.midX - 30, y: screen.frame.midY - 12, width: 60, height: 24)
         for reduced in [true, false] {
             // The real main-queue scheduler, not the manual one. Nothing else keeps it alive.
-            let controller = FinishSetupStrikeController(reduceMotion: { reduced }, haptics: {})
+            let controller = FinishSetupStrikeController(reduceMotion: { reduced }, haptics: FixtureCallbacks.ignore)
             let dismissed = expectation(description: "dismissed reduced=\(reduced)")
             controller.play(FinishSetupStrikeRequest(doneButtonFrame: done, hostWindow: nil, statusItemPlacement: { nil })) {
                 dismissed.fulfill()

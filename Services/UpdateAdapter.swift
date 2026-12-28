@@ -258,7 +258,7 @@ protocol UpdateSource {
 }
 
 extension UpdateSource {
-    func download(_ release: SignedUpdate, progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async throws -> Data {
+    func download(_ release: SignedUpdate, progress _: @escaping @MainActor (UpdateDownloadProgress) -> Void) async throws -> Data {
         try await download(release)
     }
 }
@@ -288,7 +288,7 @@ protocol UpdateInstallationDriver {
 }
 
 extension UpdateInstallationDriver {
-    func preflightReplacement(manifest: UpdateManifest, receipt: OperationReceipt) throws {}
+    func preflightReplacement(manifest _: UpdateManifest, receipt _: OperationReceipt) throws { /* Implementations without a replacement preflight require no extra checks. */ }
     /// Removes a receipt's staged payload. The default is `discard`. A driver that
     /// refuses `discard` after the app bundle has already been replaced overrides this.
     func purgeStagedFiles(receipt: OperationReceipt) throws {
@@ -643,7 +643,7 @@ final class UpdateAdapter: UpdateService {
     }
 
     func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
-        await download(version: version, receipt: receipt, progress: { _ in })
+        await download(version: version, receipt: receipt, progress: { _ in /* This convenience overload does not require progress reporting. */ })
     }
     func download(version: String, receipt: OperationReceipt,
                   progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {

@@ -134,40 +134,63 @@ struct PowerReading: Equatable, Sendable {
     let systemDrawOrigin: SystemDrawOrigin?
     let batteryHealth: BatteryHealth?
 
-    init(mode: PowerMode, watts: Double?, batteryPercentage: Int? = nil,
-         detail: String? = nil, components: [PowerComponent] = [],
-         timestamp: Date = Date(), batteryState: BatteryState = .unknown,
-         capabilities: PowerCapabilities = .init(), freshness: ReadingFreshness = .fresh,
-         source: ReadingSource = .unavailable, chargerWatts: Double? = nil, systemWatts: Double? = nil,
-         chargingHoldReason: BatteryChargingHoldReason? = nil,
-         chargerThreshold: ChargerThresholdProvenance? = nil,
-         componentEstimate: ComponentEstimatePair? = nil,
-         adapterRatedWatts: Int? = nil, adapterName: String? = nil,
-         adapterSerial: String? = nil, chargerConnector: ChargerConnector? = nil,
-         adapterSerialRatedWatts: Int? = nil, systemDrawOrigin: SystemDrawOrigin? = nil,
-         batteryHealth: BatteryHealth? = nil) {
+    struct BatteryDetails {
+        var batteryPercentage: Int? = nil
+        var batteryState: BatteryState = .unknown
+        var chargingHoldReason: BatteryChargingHoldReason? = nil
+        var batteryHealth: BatteryHealth? = nil
+    }
+
+    struct SupplementaryTelemetry {
+        var components: [PowerComponent] = []
+        var chargerWatts: Double? = nil
+        var systemWatts: Double? = nil
+        var componentEstimate: ComponentEstimatePair? = nil
+        var systemDrawOrigin: SystemDrawOrigin? = nil
+    }
+
+    struct Observation {
+        var detail: String? = nil
+        var timestamp: Date = Date()
+        var capabilities: PowerCapabilities = .init()
+        var freshness: ReadingFreshness = .fresh
+        var source: ReadingSource = .unavailable
+    }
+
+    struct ChargerDetails {
+        var chargerThreshold: ChargerThresholdProvenance? = nil
+        var adapterRatedWatts: Int? = nil
+        var adapterName: String? = nil
+        var adapterSerial: String? = nil
+        var chargerConnector: ChargerConnector? = nil
+        var adapterSerialRatedWatts: Int? = nil
+    }
+
+    init(mode: PowerMode, watts: Double?, battery: BatteryDetails = .init(),
+         telemetry: SupplementaryTelemetry = .init(), observation: Observation = .init(),
+         charger: ChargerDetails = .init()) {
         self.mode = mode
         self.watts = watts
-        self.batteryPercentage = batteryPercentage
-        self.detail = detail
-        self.components = components
-        self.timestamp = timestamp
-        self.batteryState = batteryState
-        self.capabilities = capabilities
-        self.freshness = freshness
-        self.source = source
-        self.chargerWatts = chargerWatts
-        self.systemWatts = systemWatts
-        self.chargingHoldReason = chargingHoldReason
-        self.chargerThreshold = chargerThreshold
-        self.componentEstimate = componentEstimate
-        self.adapterRatedWatts = adapterRatedWatts
-        self.adapterName = adapterName
-        self.adapterSerial = adapterSerial
-        self.chargerConnector = chargerConnector
-        self.adapterSerialRatedWatts = adapterSerialRatedWatts
-        self.systemDrawOrigin = systemDrawOrigin
-        self.batteryHealth = batteryHealth
+        self.batteryPercentage = battery.batteryPercentage
+        self.detail = observation.detail
+        self.components = telemetry.components
+        self.timestamp = observation.timestamp
+        self.batteryState = battery.batteryState
+        self.capabilities = observation.capabilities
+        self.freshness = observation.freshness
+        self.source = observation.source
+        self.chargerWatts = telemetry.chargerWatts
+        self.systemWatts = telemetry.systemWatts
+        self.chargingHoldReason = battery.chargingHoldReason
+        self.chargerThreshold = charger.chargerThreshold
+        self.componentEstimate = telemetry.componentEstimate
+        self.adapterRatedWatts = charger.adapterRatedWatts
+        self.adapterName = charger.adapterName
+        self.adapterSerial = charger.adapterSerial
+        self.chargerConnector = charger.chargerConnector
+        self.adapterSerialRatedWatts = charger.adapterSerialRatedWatts
+        self.systemDrawOrigin = telemetry.systemDrawOrigin
+        self.batteryHealth = battery.batteryHealth
     }
 
     func replacingSystemDraw(_ systemWatts: Double, origin: SystemDrawOrigin) -> PowerReading {
@@ -175,14 +198,13 @@ struct PowerReading: Equatable, Sendable {
         capabilities.systemDraw = .available
         let mode: PowerMode = self.mode == .noReading ? .systemDraw : self.mode
         return PowerReading(
-            mode: mode, watts: watts, batteryPercentage: batteryPercentage, detail: detail,
-            components: components, timestamp: timestamp, batteryState: batteryState,
-            capabilities: capabilities, freshness: freshness, source: source, chargerWatts: chargerWatts,
-            systemWatts: systemWatts, chargingHoldReason: chargingHoldReason,
-            chargerThreshold: chargerThreshold, componentEstimate: componentEstimate,
-            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
-            adapterSerial: adapterSerial, chargerConnector: chargerConnector,
-            adapterSerialRatedWatts: adapterSerialRatedWatts, systemDrawOrigin: origin, batteryHealth: batteryHealth)
+            mode: mode,
+            watts: watts,
+            battery: .init(batteryPercentage: batteryPercentage, batteryState: batteryState, chargingHoldReason: chargingHoldReason, batteryHealth: batteryHealth),
+            telemetry: .init(components: components, chargerWatts: chargerWatts, systemWatts: systemWatts, componentEstimate: componentEstimate, systemDrawOrigin: origin),
+            observation: .init(detail: detail, timestamp: timestamp, capabilities: capabilities, freshness: freshness, source: source),
+            charger: .init(chargerThreshold: chargerThreshold, adapterRatedWatts: adapterRatedWatts, adapterName: adapterName, adapterSerial: adapterSerial, chargerConnector: chargerConnector, adapterSerialRatedWatts: adapterSerialRatedWatts)
+        )
     }
 
     /// Rated wattage and name for the charger row. Nil when the hardware did not report either.
@@ -280,8 +302,13 @@ struct PowerReading: Equatable, Sendable {
             if chargerFallback == .systemDrawWhenDisconnected && capabilities.charger == .disconnected {
                 return freshness == .fresh && capabilities.systemDraw == .available ? systemWatts : nil
             }
-            return capabilities.charger == .available ? chargerWatts :
-            (capabilities.battery == .available ? watts : nil)
+            return if capabilities.charger == .available {
+                chargerWatts
+            } else if capabilities.battery == .available {
+                watts
+            } else {
+                nil
+            }
         case .draw: return capabilities.systemDraw == .available ? systemWatts : nil
         case .components, .iconOnly: return nil
         }
@@ -293,88 +320,103 @@ struct PowerReading: Equatable, Sendable {
         capabilities.components = pair == nil ? .unknown : .available
         let componentOnly = mode == .noReading && pair != nil
         let carriesChargerIdentity = !componentOnly || hasCurrentObservation
-        return PowerReading(mode: componentOnly ? .perComponent : mode, watts: watts,
-            batteryPercentage: batteryPercentage, detail: detail, components: pair?.components ?? [],
-            timestamp: componentOnly ? pair!.startedAt : timestamp, batteryState: batteryState,
-            capabilities: capabilities, freshness: componentOnly ? .fresh : freshness,
-            source: componentOnly ? .helper : source, chargerWatts: chargerWatts, systemWatts: systemWatts,
-            chargingHoldReason: chargingHoldReason, chargerThreshold: chargerThreshold, componentEstimate: pair,
-            adapterRatedWatts: adapterRatedWatts, adapterName: adapterName,
-            adapterSerial: carriesChargerIdentity ? adapterSerial : nil,
-            chargerConnector: carriesChargerIdentity ? chargerConnector : nil,
-            adapterSerialRatedWatts: carriesChargerIdentity ? adapterSerialRatedWatts : nil,
-            systemDrawOrigin: systemDrawOrigin, batteryHealth: componentOnly ? nil : batteryHealth)
+        return PowerReading(
+            mode: componentOnly ? .perComponent : mode,
+            watts: watts,
+            battery: .init(batteryPercentage: batteryPercentage, batteryState: batteryState, chargingHoldReason: chargingHoldReason, batteryHealth: componentOnly ? nil : batteryHealth),
+            telemetry: .init(components: pair?.components ?? [], chargerWatts: chargerWatts, systemWatts: systemWatts, componentEstimate: pair, systemDrawOrigin: systemDrawOrigin),
+            observation: .init(detail: detail, timestamp: componentOnly ? pair!.startedAt : timestamp, capabilities: capabilities, freshness: componentOnly ? .fresh : freshness, source: componentOnly ? .helper : source),
+            charger: .init(chargerThreshold: chargerThreshold, adapterRatedWatts: adapterRatedWatts, adapterName: adapterName, adapterSerial: carriesChargerIdentity ? adapterSerial : nil, chargerConnector: carriesChargerIdentity ? chargerConnector : nil, adapterSerialRatedWatts: carriesChargerIdentity ? adapterSerialRatedWatts : nil)
+        )
     }
 
-    static let unavailable = PowerReading(mode: .noReading, watts: nil, timestamp: .distantPast,
-                                         freshness: .unavailable)
+    static let unavailable = PowerReading(
+        mode: .noReading,
+        watts: nil,
+        observation: .init(timestamp: .distantPast, freshness: .unavailable)
+    )
     #if DEBUG
     static let sampleInsufficientCharger = PowerReading(
-        mode: .onBattery, watts: -13, batteryPercentage: 64,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .discharging,
-        capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-        source: .fixture, chargerWatts: 65, systemWatts: 78,
-        chargerThreshold: .init(episodeID: "J6.4", observedAt: Date(timeIntervalSince1970: 1_700_000_000),
+        mode: .onBattery,
+        watts: -13,
+        battery: .init(batteryPercentage: 64, batteryState: .discharging),
+        telemetry: .init(chargerWatts: 65, systemWatts: 78),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture),
+        charger: .init(chargerThreshold: .init(episodeID: "J6.4", observedAt: Date(timeIntervalSince1970: 1_700_000_000),
                                 sustainedDuration: 300))
+    )
 
     static let sampleFullOnAdapter = PowerReading(
-        mode: .charged, watts: 0, batteryPercentage: 100,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .full,
-        capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-        source: .fixture, chargerWatts: 19.8, systemWatts: 19.8)
+        mode: .charged,
+        watts: 0,
+        battery: .init(batteryPercentage: 100, batteryState: .full),
+        telemetry: .init(chargerWatts: 19.8, systemWatts: 19.8),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture)
+    )
 
     static let sampleChargingHold = PowerReading(
-        mode: .charged, watts: 0, batteryPercentage: 80,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .chargingHold,
-        capabilities: .init(battery: .available, charger: .available, systemDraw: .available),
-        source: .fixture, chargerWatts: 21.4, systemWatts: 21.4,
-        chargingHoldReason: .optimisedBatteryCharging)
+        mode: .charged,
+        watts: 0,
+        battery: .init(batteryPercentage: 80, batteryState: .chargingHold, chargingHoldReason: .optimisedBatteryCharging),
+        telemetry: .init(chargerWatts: 21.4, systemWatts: 21.4),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available), source: .fixture)
+    )
 
     static let samplePerComponent = PowerReading(
-        mode: .perComponent, watts: nil,
-        components: [PowerComponent(name: "CPU", watts: 9.8),
-                     PowerComponent(name: "GPU", watts: 4.1)],
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-        capabilities: .init(components: .available), source: .fixture)
+        mode: .perComponent,
+        watts: nil,
+        telemetry: .init(components: [PowerComponent(name: "CPU", watts: 9.8),
+                     PowerComponent(name: "GPU", watts: 4.1)]),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(components: .available), source: .fixture)
+    )
     static let sampleDesktopSystemDraw = PowerReading(
-        mode: .systemDraw, watts: nil,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .noBattery,
-        capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available),
-        source: .fixture, systemWatts: 38.2)
+        mode: .systemDraw,
+        watts: nil,
+        battery: .init(batteryState: .noBattery),
+        telemetry: .init(systemWatts: 38.2),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .unsupported, charger: .unsupported, systemDraw: .available), source: .fixture)
+    )
     static let sampleUnpluggedCharger = PowerReading(
-        mode: .chargerInput, watts: -18.4, batteryPercentage: 64,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .discharging,
-        capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available),
-        source: .fixture, systemWatts: 18.4)
+        mode: .chargerInput,
+        watts: -18.4,
+        battery: .init(batteryPercentage: 64, batteryState: .discharging),
+        telemetry: .init(systemWatts: 18.4),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available), source: .fixture)
+    )
     static let sampleChargerInput = PowerReading(
-        mode: .charging, watts: 42.1, batteryPercentage: 64,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .charging,
-        capabilities: .init(battery: .available, charger: .available,
-                            systemDraw: .unknown, components: .unknown),
-        source: .fixture, chargerWatts: 65.0)
+        mode: .charging,
+        watts: 42.1,
+        battery: .init(batteryPercentage: 64, batteryState: .charging),
+        telemetry: .init(chargerWatts: 65.0),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available,
+                            systemDraw: .unknown, components: .unknown), source: .fixture)
+    )
     static let sampleChargedOnAdapter = PowerReading(
-        mode: .charged, watts: 0, batteryPercentage: 100,
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .full,
-        capabilities: .init(battery: .available, charger: .available,
-                            systemDraw: .unknown, components: .unknown),
-        source: .fixture)
+        mode: .charged,
+        watts: 0,
+        battery: .init(batteryPercentage: 100, batteryState: .full),
+        observation: .init(timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available,
+                            systemDraw: .unknown, components: .unknown), source: .fixture)
+    )
     static let sampleOnBattery = PowerReading(
-        mode: .onBattery, watts: -18.4, batteryPercentage: 64, detail: "about 4 h 10 min left",
-        components: [PowerComponent(id: "cpu", name: "CPU", watts: 6.2),
+        mode: .onBattery,
+        watts: -18.4,
+        battery: .init(batteryPercentage: 64, batteryState: .discharging),
+        telemetry: .init(components: [PowerComponent(id: "cpu", name: "CPU", watts: 6.2),
                      PowerComponent(id: "gpu", name: "GPU", watts: 1.9),
                      PowerComponent(id: "display", name: "Display", watts: 4.8),
-                     PowerComponent(id: "other", name: "Other", watts: 5.5)],
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .discharging,
-        capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available, components: .available),
-        source: .fixture, systemWatts: 18.4)
+                     PowerComponent(id: "other", name: "Other", watts: 5.5)], systemWatts: 18.4),
+        observation: .init(detail: "about 4 h 10 min left", timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .disconnected, systemDraw: .available, components: .available), source: .fixture)
+    )
     #endif
     static let sampleCharging = PowerReading(
-        mode: .charging, watts: 42.1, batteryPercentage: 64, detail: "full in about 38 min",
-        components: [PowerComponent(name: "CPU", watts: 9.8), PowerComponent(name: "GPU", watts: 4.1),
-                     PowerComponent(name: "Display", watts: 5.2), PowerComponent(name: "Other", watts: 3.8)],
-        timestamp: Date(timeIntervalSince1970: 1_700_000_000), batteryState: .charging,
-        capabilities: .init(battery: .available, charger: .available, systemDraw: .available, components: .available),
-        source: .fixture, chargerWatts: 65, systemWatts: 22.9)
+        mode: .charging,
+        watts: 42.1,
+        battery: .init(batteryPercentage: 64, batteryState: .charging),
+        telemetry: .init(components: [PowerComponent(name: "CPU", watts: 9.8), PowerComponent(name: "GPU", watts: 4.1),
+                     PowerComponent(name: "Display", watts: 5.2), PowerComponent(name: "Other", watts: 3.8)], chargerWatts: 65, systemWatts: 22.9),
+        observation: .init(detail: "full in about 38 min", timestamp: Date(timeIntervalSince1970: 1_700_000_000), capabilities: .init(battery: .available, charger: .available, systemDraw: .available, components: .available), source: .fixture)
+    )
 }
 
 struct PowerComponent: Identifiable, Equatable, Sendable {

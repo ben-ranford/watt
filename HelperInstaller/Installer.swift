@@ -63,7 +63,7 @@ struct InstallerEnvironment {
     let resolved = supplied.resolvingSymlinksInPath()
     guard supplied.isFileURL, raw.hasPrefix("/"), !raw.contains("\0"),
           resolved.path == supplied.standardizedFileURL.path,
-          resolved.path != "/", !resolved.path.hasPrefix("/Library") else { throw InstallerError.refused }
+          resolved.path != "/", !resolved.path.hasPrefix(SystemFilePaths.library) else { throw InstallerError.refused }
     var info = stat()
     guard lstat(resolved.path, &info) == 0, info.st_uid == geteuid(),
           info.st_mode & S_IFMT == S_IFDIR, info.st_mode & 0o777 == 0o700 else { throw InstallerError.unsafeFile }
@@ -72,8 +72,8 @@ struct InstallerEnvironment {
         helperURL: resolved.appendingPathComponent("helpers/WattHelper"),
         plistURL: resolved.appendingPathComponent("launchd/helper.plist"),
         owner: geteuid(),
-        launchd: { _ in },
-        stopped: { _, _ in })
+        launchd: { _ in /* The test environment must avoid changing system services. */ },
+        stopped: { _, _ in /* The test environment must avoid changing system services. */ })
 }
 #endif
 
@@ -145,7 +145,8 @@ private func itemExists(_ path: String) -> Bool {
     } catch { close(input); throw error }
     defer { close(input) }
     try ensureDirectory(destination, mode: 0o700)
-    var entries = 0, total = 0
+    var entries = 0
+    var total = 0
     var digest = SHA256()
     func copy(_ directory: Int32, _ target: URL, _ relative: String, _ depth: Int) throws {
         guard depth <= 64, let stream = fdopendir(dup(directory)) else { throw InstallerError.unsafeFile }
@@ -162,7 +163,7 @@ private func itemExists(_ path: String) -> Bool {
         }
         for name in names.sorted() {
             entries += 1
-            let path = relative + "/" + name
+            let path = relative + SystemFilePaths.separator + name
             guard entries <= 10000, path.utf8.count <= 4096, !name.contains("/"), !name.isEmpty else { throw InstallerError.unsafeFile }
             let fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             guard fd >= 0 else { throw InstallerError.unsafeFile }
@@ -185,7 +186,8 @@ private func itemExists(_ path: String) -> Bool {
                 let output = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
                 guard output >= 0 else { throw InstallerError.unsafeFile }
                 defer { close(output) }
-                var remaining = Int(info.st_size), buffer = [UInt8](repeating: 0, count: 65536)
+                var remaining = Int(info.st_size)
+                var buffer = [UInt8](repeating: 0, count: 65536)
                 while remaining > 0 {
                     let count = Darwin.read(fd, &buffer, min(remaining, buffer.count))
                     guard count > 0 else { throw InstallerError.unsafeFile }
@@ -223,7 +225,7 @@ private func itemExists(_ path: String) -> Bool {
 
 @MainActor private func launchctl(_ arguments: [String], allowAbsent: Bool = false) throws {
     if let launchd = installerEnvironment.launchd { try launchd(arguments); return }
-    let process = Process(); process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    let process = Process(); process.executableURL = URL(fileURLWithPath: SystemFilePaths.launchControl)
     process.arguments = arguments
     try process.run(); process.waitUntilExit()
     guard launchctlSucceeded(status: process.terminationStatus, allowAbsent: allowAbsent) else { throw InstallerError.interrupted }
@@ -259,13 +261,12 @@ func launchctlSucceeded(status: Int32, allowAbsent: Bool) -> Bool {
         try injectedStop(applicationPaths, includeHelper)
         if !includeHelper || mutationStopped == nil { return }
     }
-    let watched = (includeHelper ? [helperURL.path, "/usr/bin/powermetrics"] : []) + applicationPaths
+    let watched = (includeHelper ? [helperURL.path, SystemFilePaths.powerMetrics] : []) + applicationPaths
     let deadline = ContinuousClock.now.advanced(by: .seconds(5))
     repeat {
-        if try injectedStop != nil || watchedProcessesAbsent(watched) {
-            if !includeHelper || (mutationStopped?() ?? MaintenanceProcessWitness.mutationProcessesAbsent(
+        if try injectedStop != nil || watchedProcessesAbsent(watched),
+           !includeHelper || (mutationStopped?() ?? MaintenanceProcessWitness.mutationProcessesAbsent(
                 helperPath: helperURL.path, owner: installerEnvironment.owner)) { return }
-        }
         Thread.sleep(forTimeInterval: 0.05)
     } while ContinuousClock.now < deadline
     throw InstallerError.interrupted
@@ -305,7 +306,7 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
     // Validate all ancestors before creating any owned destination.
     for parent in [root.deletingLastPathComponent(), helperURL.deletingLastPathComponent(), plistURL.deletingLastPathComponent()] {
         let probe = parent.appendingPathComponent(".")
-        var current = URL(fileURLWithPath: "/")
+        var current = URL(fileURLWithPath: SystemFilePaths.root)
         for component in probe.pathComponents.dropFirst() where component != "." {
             current.appendPathComponent(component)
             var info = stat()
@@ -374,7 +375,8 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
         enumerationFailed = true
         return false
     }) else { throw InstallerError.unsafeFile }
-    var count = 0, total: Int64 = 0
+    var count = 0
+    var total: Int64 = 0
     for entry in entries {
         guard let url = entry as? URL else { throw InstallerError.unsafeFile }
         count += 1
@@ -755,8 +757,6 @@ private func watchedProcessesAbsent(_ watched: [String]) throws -> Bool {
         }
         let generations = root.appendingPathComponent("generations")
         if rmdir(generations.path) != 0 && errno != ENOENT { throw InstallerError.interrupted }
-    }
-    if journal.action == "uninstall" {
         guard Set(try fm.contentsOfDirectory(atPath: root.path)) == Set(["installer.lock", "installer-journal.json"]) else { throw InstallerError.interrupted }
     }
     journal.phase = "removed"; try persistJournal(journal)
@@ -859,7 +859,8 @@ private struct InstallerReleaseManifest: Codable {
     let output = open(destination.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard output >= 0 else { throw InstallerError.unsafeFile }
     defer { close(output) }
-    var remaining = Int(information.st_size), buffer = [UInt8](repeating: 0, count: 65536)
+    var remaining = Int(information.st_size)
+    var buffer = [UInt8](repeating: 0, count: 65536)
     while remaining > 0 {
         let count = Darwin.read(descriptor, &buffer, min(remaining, buffer.count))
         guard count > 0 else { throw InstallerError.unsafeFile }
@@ -966,7 +967,8 @@ enum InstallerCommand: Equatable {
               arguments.reduce(0, { $0 + $1.utf8.count }) <= 32768 else { throw InstallerError.usage }
         var options: [String: String] = [:]
         for index in stride(from: 1, to: arguments.count, by: 2) {
-            let name = arguments[index], value = arguments[index + 1]
+            let name = arguments[index]
+            let value = arguments[index + 1]
             guard name.hasPrefix("--"), !value.isEmpty, !value.hasPrefix("--"),
                   options.updateValue(value, forKey: name) == nil else { throw InstallerError.usage }
         }
@@ -1010,7 +1012,8 @@ enum InstallerCommand: Equatable {
         case "--uninstall", "--remove-helper":
             let uninstall = operation == "--uninstall"
             try require([], optional: uninstall ? ["--installation", "--generation", "--request"] : ["--installation", "--generation"])
-            let hasInstallation = options["--installation"] != nil, hasGeneration = options["--generation"] != nil
+            let hasInstallation = options["--installation"] != nil
+            let hasGeneration = options["--generation"] != nil
             guard hasInstallation == hasGeneration, hasInstallation || (uninstall && options["--request"] != nil) else { throw InstallerError.usage }
             return .remove(installation: hasInstallation ? try installation() : nil,
                            generation: hasGeneration ? try generation() : nil, uninstall: uninstall,

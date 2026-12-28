@@ -173,15 +173,13 @@ struct ReadingSmoother {
             return reading
         }
         return PowerReading(
-            mode: reading.mode, watts: watts, batteryPercentage: reading.batteryPercentage,
-            detail: reading.detail, components: reading.components, timestamp: reading.timestamp,
-            batteryState: reading.batteryState, capabilities: reading.capabilities,
-            freshness: reading.freshness, source: reading.source, chargerWatts: charger,
-            systemWatts: system, chargingHoldReason: reading.chargingHoldReason,
-            chargerThreshold: reading.chargerThreshold, componentEstimate: reading.componentEstimate,
-            adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName,
-            adapterSerial: reading.adapterSerial, chargerConnector: reading.chargerConnector,
-            adapterSerialRatedWatts: reading.adapterSerialRatedWatts, systemDrawOrigin: reading.systemDrawOrigin, batteryHealth: reading.batteryHealth)
+            mode: reading.mode,
+            watts: watts,
+            battery: .init(batteryPercentage: reading.batteryPercentage, batteryState: reading.batteryState, chargingHoldReason: reading.chargingHoldReason, batteryHealth: reading.batteryHealth),
+            telemetry: .init(components: reading.components, chargerWatts: charger, systemWatts: system, componentEstimate: reading.componentEstimate, systemDrawOrigin: reading.systemDrawOrigin),
+            observation: .init(detail: reading.detail, timestamp: reading.timestamp, capabilities: reading.capabilities, freshness: reading.freshness, source: reading.source),
+            charger: .init(chargerThreshold: reading.chargerThreshold, adapterRatedWatts: reading.adapterRatedWatts, adapterName: reading.adapterName, adapterSerial: reading.adapterSerial, chargerConnector: reading.chargerConnector, adapterSerialRatedWatts: reading.adapterSerialRatedWatts)
+        )
     }
 
     /// A nil latest value stays nil. Unsigned channels drop negatives. Signed
@@ -622,7 +620,8 @@ final class PowerReadingStore: ObservableObject {
         let started = clock.uptime
         guard lastComponentStart.map({ started - $0 >= Self.retryInterval }) ?? true else { return }
         lastComponentStart = started
-        let request = UUID(), expectedGeneration = generation
+        let request = UUID()
+        let expectedGeneration = generation
         componentRequest = request
         defer { if componentRequest == request { componentRequest = nil } }
         let outcome = await componentTelemetry.sampleComponents()
@@ -631,14 +630,11 @@ final class PowerReadingStore: ObservableObject {
         case .failure(let failure):
             // Busy, empty, and rejected follow-ups are not a new pair. Keep the rows
             // that are already on screen while this helper is still being sampled.
-            if componentFreshnessRequiredAfterAppEnergy {
+            if componentFreshnessRequiredAfterAppEnergy || componentEstimate == nil {
                 componentFailure = failure
                 ComponentDiagnostics.rows("empty")
-            } else if failure != .disconnected, componentEstimate != nil {
+            } else if failure != .disconnected {
                 holdComponentRows()
-            } else if componentEstimate == nil {
-                componentFailure = failure
-                ComponentDiagnostics.rows("empty")
             }
         case .success(let pair):
             let elapsed = clock.uptime - started
@@ -803,13 +799,13 @@ struct UpdateDownloadProgress: Equatable, Sendable {
 }
 
 extension UpdateService {
-    func check(initiator: UpdateCheckInitiator) async -> ServiceOutcome<String?> {
+    func check(initiator _: UpdateCheckInitiator) async -> ServiceOutcome<String?> {
         await check()
     }
-    func releaseNotes(for version: String) -> String? { nil }
-    func releaseNotesForInstalledBuild(_ build: UInt64) -> String? { nil }
+    func releaseNotes(for _: String) -> String? { nil }
+    func releaseNotesForInstalledBuild(_ _: UInt64) -> String? { nil }
     func download(version: String, receipt: OperationReceipt,
-                  progress: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
+                  progress _: @escaping @MainActor (UpdateDownloadProgress) -> Void) async -> ServiceOutcome<UpdateState> {
         await download(version: version, receipt: receipt)
     }
 }
@@ -978,7 +974,7 @@ final class FakeHelperService: HelperService {
     var removalOutcome: RemovalOutcome = .verifiedAbsent
     private(set) var registeredReceipts: Set<UUID> = []
     private var removals: [UUID: RemovalOutcome] = [:]
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation { status }
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation { status }
     func register(receipt: OperationReceipt) async -> ServiceOutcome<HelperState> {
         guard !Task.isCancelled else { return .failure(.cancelled) }
         registeredReceipts.insert(receipt.id)
@@ -1175,7 +1171,7 @@ final class FakeUpdateService: UpdateService {
         guard case .success(let available) = availableVersion, available == version else { return nil }
         return offeredNotes
     }
-    func download(version: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
+    func download(version _: String, receipt: OperationReceipt) async -> ServiceOutcome<UpdateState> {
         if let failure { return .failure(failure) }
         guard !Task.isCancelled else { return .failure(.cancelled) }
         guard !discarded.contains(receipt.id) else { return .failure(.invalidData) }
@@ -1244,7 +1240,7 @@ final class FakeNotificationBridge: NotificationBridge {
         permission = requestedPermission
         return .success(permission)
     }
-    func deliver(identifier: String, title: String, body: String) async -> ServiceOutcome<Bool> {
+    func deliver(identifier: String, title _: String, body _: String) async -> ServiceOutcome<Bool> {
         guard !Task.isCancelled else { return .failure(.cancelled) }
         guard permission == .authorized else { return .failure(.denied) }
         return .success(deliveredIDs.insert(identifier).inserted)
@@ -1431,7 +1427,7 @@ final class HelperLifecycleAdapter: HelperService, ObservableObject {
         }
     }
 
-    func reconcile(receipt: OperationReceipt?) async -> HelperReconciliation {
+    func reconcile(receipt _: OperationReceipt?) async -> HelperReconciliation {
         guard !busy else { return .unknown }
         busy = true; defer { busy = false }
         let captured = generation

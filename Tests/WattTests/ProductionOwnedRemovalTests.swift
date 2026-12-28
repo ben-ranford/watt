@@ -106,12 +106,13 @@ final class ProductionRemovalCompositionTests: XCTestCase {
         guard let canonical = realpath(FileManager.default.temporaryDirectory.path, nil) else { throw CocoaError(.fileNoSuchFile) }
         defer { free(canonical) }
         let root = URL(fileURLWithPath: String(cString: canonical)).appendingPathComponent(UUID().uuidString)
-        let app = root.appendingPathComponent("Watt.app"), contents = app.appendingPathComponent("Contents")
+        let app = root.appendingPathComponent("Watt.app")
+        let contents = app.appendingPathComponent("Contents")
         let binaries = contents.appendingPathComponent("MacOS")
         try FileManager.default.createDirectory(at: binaries, withIntermediateDirectories: true)
         let source = root.appendingPathComponent("fixture.c")
         try Data("int main(void) { return 0; }".utf8).write(to: source)
-        let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        let compiler = Process(); compiler.executableURL = URL(fileURLWithPath: FixtureLocations.path("usr", "bin", "xcrun"))
         compiler.arguments = ["clang", source.path, "-o", binaries.appendingPathComponent("Watt").path]
         try compiler.run(); compiler.waitUntilExit(); guard compiler.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
         try FileManager.default.copyItem(at: binaries.appendingPathComponent("Watt"), to: binaries.appendingPathComponent("WattMaintenance"))
@@ -121,7 +122,7 @@ final class ProductionRemovalCompositionTests: XCTestCase {
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
         for (path, identifier) in [(binaries.appendingPathComponent("WattMaintenance"), HelperIdentity.appIdentifier + ".maintenance"),
                                    (app, HelperIdentity.appIdentifier)] {
-            let signer = Process(); signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+            let signer = Process(); signer.executableURL = URL(fileURLWithPath: FixtureLocations.codeSign)
             signer.arguments = ["--force", "--sign", "-", "--identifier", identifier, path.path]
             try signer.run(); signer.waitUntilExit(); guard signer.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
         }
@@ -156,12 +157,13 @@ final class ProductionRemovalCompositionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: environment.identityDirectory.path))
     }
     func testProtectedPlacementParsingRequiresExactInstallationGenerationPath() throws {
-        let id = UUID(), app = ProtectedHelperRecord.directory.appendingPathComponent("generations/" + id.uuidString + "-2/Watt.app")
+        let id = UUID()
+        let app = ProtectedHelperRecord.directory.appendingPathComponent("generations/" + id.uuidString + "-2/Watt.app")
         let coordinates = try XCTUnwrap(MaintenanceRemovalPlan.protectedCoordinates(application: app))
         XCTAssertEqual(coordinates.0, id); XCTAssertEqual(coordinates.1, 2)
         for suffix in [id.uuidString + "-0/Watt.app", id.uuidString + "-02/Watt.app", id.uuidString + "-2/Other.app", id.uuidString + "-2/Watt.app/Other"] {
             XCTAssertThrowsError(try MaintenanceRemovalPlan.protectedCoordinates(application: ProtectedHelperRecord.directory.appendingPathComponent("generations/" + suffix)))
         }
-        XCTAssertNil(try MaintenanceRemovalPlan.protectedCoordinates(application: URL(fileURLWithPath: "/Applications/Watt.app")))
+        XCTAssertNil(try MaintenanceRemovalPlan.protectedCoordinates(application: URL(fileURLWithPath: FixtureLocations.installedApp)))
     }
 }
